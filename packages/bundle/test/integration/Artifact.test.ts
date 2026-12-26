@@ -40,6 +40,34 @@ const build = Effect.gen(function* () {
 });
 
 layer(NodeServices.layer)("Artifact", (it) => {
+  it.effect("removes source labels without changing template data", () =>
+    Effect.gen(function* () {
+      const { packageRoot, writeFile } = yield* ProjectFixture.make;
+      yield* writeFile(
+        "convex/labels.ts",
+        `import { queryGeneric } from "convex/server";
+        export const read = queryGeneric({
+          handler: () => String.raw\`first
+// a line inside a template
+last\`
+        });`,
+      );
+      const project = yield* Project.discover(packageRoot);
+      const projectBundle = yield* Bundle.fromProject(project);
+      const artifact = yield* Artifact.fromProjectBundle(projectBundle);
+      const sources = Array.map(
+        artifact.contents.modules,
+        (module) => module.source,
+      );
+      expect(
+        Array.some(sources, String.includes("// a line inside a template")),
+      ).toBe(true);
+      expect(Array.some(sources, String.includes("// convex/labels.ts"))).toBe(
+        false,
+      );
+    }),
+  );
+
   it.effect("prunes a lazy split entry left behind by tree shaking", () =>
     Effect.gen(function* () {
       const { packageRoot, writeFile } = yield* ProjectFixture.make;

@@ -38,7 +38,7 @@ const probe = {
     });`,
 };
 
-const exampleSources = Effect.gen(function* () {
+export const exampleSources = Effect.gen(function* () {
   const fileSystem = yield* FileSystem;
   const path = yield* Path;
   const exampleRoot = path.resolve(
@@ -78,11 +78,10 @@ const exampleSources = Effect.gen(function* () {
       );
     }
   }
-  const config = "convex/convex.config.ts";
   const exampleConfig = yield* fileSystem.readFileString(
-    path.join(exampleRoot, config),
+    destination("confect/app.ts"),
   );
-  return { fileSystem, destination, packageRoot, exampleConfig, config };
+  return { fileSystem, destination, packageRoot, exampleConfig };
 });
 
 export const standaloneSources = Effect.gen(function* () {
@@ -106,8 +105,8 @@ export const standaloneSources = Effect.gen(function* () {
     `${exampleConfig}
     import child from "./child/convex.config";
     import { options } from "./options";
-    app.use(child);
-    app.use(child, options);`,
+    convexApp.use(child);
+    convexApp.use(child, options);`,
   );
   return { fileSystem, destination, packageRoot };
 });
@@ -139,17 +138,18 @@ export const standaloneExample = Effect.gen(function* () {
 });
 
 export const cleanExample = Effect.gen(function* () {
-  const { fileSystem, destination, packageRoot, exampleConfig, config } =
+  const { fileSystem, destination, packageRoot, exampleConfig } =
     yield* exampleSources;
   for (const directory of ["convex", "child"]) {
     yield* fileSystem.makeDirectory(destination(directory));
   }
+  yield* fileSystem.remove(destination("confect/app.ts"));
   yield* fileSystem.writeFileString(
-    destination(config),
+    destination("convex/convex.config.ts"),
     `${exampleConfig}
     import child from "../child/convex.config";
-    app.use(child);
-    app.use(child, { name: "renamed" });`,
+    convexApp.use(child);
+    convexApp.use(child, { name: "renamed" });`,
   );
   for (const [file, source] of Record.toEntries(probe)) {
     yield* fileSystem.writeFileString(destination(file), source);

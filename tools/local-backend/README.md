@@ -47,6 +47,44 @@ backend for each fixture. Only the official route writes files or generates
 SDK bindings. Both use `convex function-spec` and `convex run` to check the
 result.
 
+## Compare the four deployment routes
+
+On Linux, use the verified backend executable and prerequisites in the
+[download instructions](#prove-the-direct-push-protocol). From the repository
+root, run these checks sequentially:
+
+```sh
+pnpm build
+pnpm --filter confect-local-backend test:routes "$dir/convex-local-backend"
+pnpm --filter confect-local-backend test:cli-push "$dir/convex-local-backend"
+pnpm --filter confect-local-backend test:cli-watch "$dir/convex-local-backend"
+```
+
+`test:routes` starts with a clean copy of the example's authored inputs, plus
+a handwritten Convex module and a synthetic auth provider. On Node and then
+Bun it uses four fresh backends, each with its own state and synthetic key:
+
+1. Bootstrap the SDK with the pinned Convex CLI, generate wrappers, refresh
+   the SDK and deploy with the Convex CLI. The Convex CLI runs on Node in
+   both passes; the Confect build host changes.
+2. Run `confect deploy` from source without the generated trees.
+3. Build offline, remove the checkout and run `confect deploy --artifact`.
+4. Build offline, remove the checkout and apply an in-memory Alchemy stack.
+
+The reference is the deployed API (names, visibility, argument and return
+validators), active schema and indexes, and cron definitions, not the emitted
+JavaScript. Each route exercises HTTP, nested public and internal calls, a
+Node action, input, return and schema failures, a mapped exception, a native
+index lookup and Workpool's success callback. It checks both the Workpool
+mount and its nested worker. Auth checks cover provider registration,
+anonymous access and a synthetic identity supplied by the admin API, not an
+external issuer or JWT verification. The pinned system queries are test
+probes, not part of the Confect deployment API.
+
+These tests use workspace builds. The separate installed-consumer jobs
+check package resolution, declarations and CLI launchers; they don't verify
+other backend versions, hosted deployments or a Windows backend.
+
 ## Prove the direct push protocol
 
 Run this opt-in experiment on Linux with Node 24, writable `/dev/shm` and

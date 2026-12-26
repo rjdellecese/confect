@@ -83,6 +83,18 @@ jobs:
           for package in cli compiler core server bundle deploy; do
             pnpm --filter "@confect/$package" pack --out "$app/$package.tgz"
           done
+          (
+            mkdir "$RUNNER_TEMP/compiler-only"
+            cd "$RUNNER_TEMP/compiler-only"
+            printf '{"private":true,"type":"module"}\n' > package.json
+            npm install --ignore-scripts --no-audit --no-fund --strict-peer-deps \
+              ../packed-cli/{core,server,compiler}.tgz convex@1.48.0 effect@4.2.0
+            if grep -E '@confect/(alchemy|bundle|cli|deploy)|@distilled.cloud/|node_modules/alchemy' package-lock.json; then
+              exit 1
+            fi
+            node --input-type=module -e 'import "@confect/compiler"'
+            bun --no-env-file --no-install -e 'import "@confect/compiler"'
+          )
           node --input-type=module - "$app" <<'JS'
           import * as NodeFileSystem from "node:fs";
           import cli from "./packages/cli/package.json" with { type: "json" };
@@ -160,6 +172,30 @@ jobs:
       - run: pnpm test:server:local-backend
       - run: pnpm test:js:local-backend
       - run: pnpm test:ui:local-backend
+
+  deployment-routes:
+    name: Deployment routes (Linux, Node.js and Bun)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/confect-setup
+      - run: pnpm --filter confect-local-backend typecheck
+      - name: Compare clean deployments on disposable loopback backends
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset CONVEX_TEAM_ACCESS_TOKEN
+          cd "$RUNNER_TEMP"
+          release=precompiled-2026-12-17-eff3605
+          asset=convex-local-backend-x86_64-unknown-linux-gnu.zip
+          curl --retry 3 -fsSL "https://github.com/convex/convex-backend/releases/download/$release/$asset" -o backend.zip
+          echo "2fb1098b713d15a92e5a3570392149855d7a9a6999efb9675cb364e5c45ef4b0  backend.zip" | sha256sum -c -
+          unzip -q backend.zip
+          cd "$GITHUB_WORKSPACE"
+          for suite in routes cli-push cli-watch; do
+            pnpm --filter confect-local-backend "test:$suite" "$RUNNER_TEMP/convex-local-backend"
+          done
 
   codegen-fixtures:
     name: Codegen (fixtures)

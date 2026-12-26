@@ -89,7 +89,7 @@ const orderedPaths = (paths: ReadonlyArray<string>) =>
   Array.sort(Array.dedupe(paths), String.Order);
 const portableFile = ({ path, source, sourceMap }: typeof File.Type) => ({
   path,
-  source,
+  source: withoutSourceLabels(source, analyze({ path, source, sourceMap })),
   sourceMap: Option.getOrUndefined(SourceMap.portable(path, sourceMap)),
 });
 const chunkFile = (path: string) => Array.lastNonEmpty(String.split(path, "/"));
@@ -129,38 +129,42 @@ const portableModules = (
             `//# sourceMappingURL=${chunkFile(renamed(path))}.map\n`,
           )
         : source;
-    if (module.staticImports.length + module.dynamicImports.length === 0) {
-      return mapped;
-    }
     const analyzed = analyze(module);
     if (Result.isFailure(analyzed)) {
       return mapped;
     }
-    return Array.reduce(analyzed.success.imports, mapped, (text, edge) => {
-      if (
-        ConfectApp.isImportError(edge) ||
-        !/^\.\.?\//u.test(edge.moduleSpecifier)
-      ) {
-        return text;
-      }
-      const target = importedPath(path, edge.moduleSpecifier);
-      if (target === undefined || !Record.has(chunks, target)) {
-        return text;
-      }
-      const replacement = chunkFile(chunks[target]);
-      const end = edge.end - 1;
-      return (
-        String.slice(text, 0, end - replacement.length) +
-        replacement +
-        String.slice(text, end)
-      );
-    });
+    const rewritten = Array.reduce(
+      analyzed.success.imports,
+      mapped,
+      (text, edge) => {
+        if (
+          ConfectApp.isImportError(edge) ||
+          !/^\.\.?\//u.test(edge.moduleSpecifier)
+        ) {
+          return text;
+        }
+        const target = importedPath(path, edge.moduleSpecifier);
+        if (target === undefined || !Record.has(chunks, target)) {
+          return text;
+        }
+        const replacement = chunkFile(chunks[target]);
+        const end = edge.end - 1;
+        return (
+          String.slice(text, 0, end - replacement.length) +
+          replacement +
+          String.slice(text, end)
+        );
+      },
+    );
+    return withoutSourceLabels(rewritten, analyzed);
   };
   return Array.sort(
     Array.map(paths, (path) => {
       const module = byPath[path];
       return {
-        ...portableFile(module),
+        sourceMap: Option.getOrUndefined(
+          SourceMap.portable(path, module.sourceMap),
+        ),
         path: renamed(path),
         source: portableSource(module),
         runtime: module.runtime,
@@ -270,6 +274,24 @@ const analyze = ({ source, path }: typeof File.Type) =>
   Result.try(() =>
     ConfectApp.analyzeSourceText(source, path, true, true, "JavaScript"),
   );
+
+const withoutSourceLabels = (
+  source: string,
+  analysis: ReturnType<typeof analyze>,
+) => {
+  if (Result.isFailure(analysis)) {
+    return source;
+  }
+  const { lineComments } = analysis.success;
+  return (
+    Array.join(
+      Array.map(lineComments, ({ start }, index) =>
+        String.slice(source, lineComments[index - 1]?.end ?? 0, start),
+      ),
+      "",
+    ) + String.slice(source, lineComments.at(-1)?.end ?? 0)
+  );
+};
 
 const validDefinition = (
   definition: typeof Definition.Type,

@@ -105,7 +105,6 @@ const exampleConsumer = Effect.gen(function* () {
   const project = yield* consumer;
   const path = yield* Path.Path;
   yield* project.copy("convex.json");
-  yield* project.copy("convex/convex.config.ts");
   for (const entry of yield* project.fs.readDirectory(
     path.join(example, "confect"),
     { recursive: true },
@@ -302,6 +301,10 @@ export default convexApp;`,
         Effect.gen(function* () {
           const { fs, local, copy, read, write, codegen } =
             yield* exampleConsumer;
+          yield* fs.rename(
+            local("confect/app.ts"),
+            local("convex/convex.config.ts"),
+          );
           yield* copy("convex/_generated");
           yield* write(
             "convex/auth.config.ts",
@@ -377,10 +380,6 @@ export default convexApp;`,
       () =>
         Effect.gen(function* () {
           const { fs, local, copy, codegen } = yield* exampleConsumer;
-          yield* fs.rename(
-            local("convex/convex.config.ts"),
-            local("confect/app.ts"),
-          );
           const { status, output } = yield* codegen;
           assert.strictEqual(status, 1, output);
           expect(output).not.toContain(ready);

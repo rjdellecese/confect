@@ -185,6 +185,29 @@ const verify = Effect.fnUntraced(function* ({
  * Application code can contain secrets. Don't hard-code credentials or log the
  * contents.
  *
+ * **Example** (Build and verify a release offline)
+ *
+ * ```ts
+ * import { Artifact, Bundle } from "@confect/bundle";
+ * import { Project } from "@confect/compiler";
+ * import * as NodeServices from "@effect/platform-node/NodeServices";
+ * import * as Effect from "effect/Effect";
+ *
+ * const build = Effect.gen(function* () {
+ *   const project = yield* Project.discover(".");
+ *   const projectBundle = yield* Bundle.fromProject(project);
+ *   const artifact = yield* Artifact.fromProjectBundle(projectBundle);
+ *   const text = yield* Artifact.encode(artifact);
+ *   const verified = yield* Artifact.decode(text);
+ *   return verified.digest;
+ * });
+ *
+ * const digest = await Effect.runPromise(
+ *   build.pipe(Effect.provide(NodeServices.layer)),
+ * );
+ * console.log(digest);
+ * ```
+ *
  * @category Constructors
  *
  * @see {@link Bundle.fromProject}

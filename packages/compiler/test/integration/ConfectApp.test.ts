@@ -102,10 +102,6 @@ layer(NodeServices.layer)("ConfectApp", (it) => {
           recursive: true,
         });
         yield* fileSystem.makeDirectory(absolutePath("convex"));
-        yield* fileSystem.copyFile(
-          path.join(exampleRoot, "convex/convex.config.ts"),
-          absolutePath("convex/convex.config.ts"),
-        );
         yield* fileSystem.copy(
           path.join(exampleRoot, "convex/_generated"),
           absolutePath("convex/_generated"),
