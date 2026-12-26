@@ -12,6 +12,7 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -209,6 +210,85 @@ const harness = Effect.gen(function* () {
 });
 
 layer(NodeServices.layer)("Alchemy lifecycle", (it) => {
+  it.effect.each([
+    { composition: "direct", providers: Confect.providers() },
+    {
+      composition: "merged",
+      providers: Layer.merge(Confect.providers(), Layer.empty),
+    },
+  ])(
+    "isolates releases when the parent provides a $composition layer",
+    ({ providers }) =>
+      Effect.gen(function* () {
+        const parent = yield* Layer.build(providers);
+        const state = Alchemy.inMemoryState();
+        const firstRelease = { target, artifact: yield* artifact(1) };
+        const nextRelease = { target, artifact: yield* artifact(2) };
+        const rotated = {
+          ...nextRelease,
+          target: { url, adminKey: Redacted.make("synthetic-private-rotated") },
+        };
+        const compile = (release: Confect.Release) =>
+          Alchemy.Stack(
+            "Reused",
+            { providers, state },
+            Effect.gen(function* () {
+              const code = yield* Confect.Functions("Code", {
+                deployment,
+                release,
+              });
+              return { digest: code.digest };
+            }),
+          ).pipe(
+            Effect.provideService(Alchemy.Stage, "test"),
+            Effect.provide(parent),
+          );
+        const first = yield* compile(firstRelease);
+        const plan = (stack: typeof first, force = false) =>
+          Alchemy.Plan.make(stack, { force }).pipe(
+            Effect.provide(stack.services),
+          );
+        const firstPlan = yield* plan(first);
+        const next = yield* compile(nextRelease);
+        const apply = Effect.fnUntraced(function* (
+          stack: typeof first,
+          deploymentPlan: typeof firstPlan,
+          expected: Confect.Release,
+          action: "create" | "update" | "noop",
+        ) {
+          const description = Alchemy.Plan.describePlan(deploymentPlan);
+          const planText = yield* Schema.encodeEffect(Json)(description);
+          expectPrivate(planText);
+          expect(description.resources).toMatchObject([{ action }]);
+          const fetch = push();
+          const result = yield* Alchemy.apply(deploymentPlan).pipe(
+            Effect.provide(stack.services),
+            Effect.provideService(FetchHttpClient.Fetch, fetch),
+          );
+          expect(result.digest).toBe(expected.artifact.digest);
+          expect(fetch).toHaveBeenCalledTimes(action === "noop" ? 0 : 3);
+          if (action !== "noop") {
+            const bytes = fetch.mock.calls[0]?.[1]?.body;
+            const sentExpectedKey =
+              Schema.is(Schema.Uint8Array)(bytes) &&
+              String.includes(
+                new TextDecoder().decode(bytes),
+                Redacted.value(expected.target.adminKey),
+              );
+            expect(sentExpectedKey).toBe(true);
+          }
+        });
+        yield* apply(first, firstPlan, firstRelease, "create");
+        const nextPlan = yield* plan(next);
+        const rotatedStack = yield* compile(rotated);
+        yield* apply(next, nextPlan, nextRelease, "update");
+        const rotationPlan = yield* plan(rotatedStack);
+        yield* apply(rotatedStack, rotationPlan, rotated, "noop");
+        const forced = yield* plan(rotatedStack, true);
+        yield* apply(rotatedStack, forced, rotated, "update");
+      }),
+  );
+
   it.effect(
     "isolates stack builds and rejects conflicting releases for one qualified name",
     () =>

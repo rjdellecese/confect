@@ -8,10 +8,12 @@ import * as Diff from "alchemy/Diff";
 import * as Output from "alchemy/Output";
 import * as Provider from "alchemy/Provider";
 import * as Resource from "alchemy/Resource";
+import * as Stack from "alchemy/Stack";
 import * as Array from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
+import * as Function from "effect/Function";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -294,24 +296,32 @@ export const Functions = (
  */
 // oxlint-disable-next-line effecttsgo/lazy-effect -- Match Alchemy's public providers() factory; a Layer value would break stack declarations.
 export const providers = (): Layer.Layer<Provider.Provider<Functions>> =>
-  Layer.unwrap(
-    Effect.gen(function* () {
-      const releases = yield* Ref.make<Releases>({});
-      const register = Layer.succeed(RegisterRelease, (resourceName, release) =>
-        Ref.update(releases, (current) =>
-          registerRelease(current, resourceName, release),
-        ),
-      );
-      const lookup = Effect.fnUntraced(function* (resourceName: string) {
-        const current = yield* Ref.get(releases);
-        if (!Record.has(current, resourceName)) {
-          return yield* MissingReleaseError.make({ resourceName });
-        }
-        return yield* Effect.fromResult(current[resourceName]);
-      });
-      return Layer.merge(register, lifecycle(lookup));
-    }),
-  );
+  Layer.suspend(() => {
+    const releasesByStack = Function.memoize(
+      (_stack: typeof Stack.Stack.Service) => Ref.makeUnsafe<Releases>({}),
+    );
+    const register = Layer.succeed(RegisterRelease, (resourceName, release) =>
+      Effect.flatMap(Stack.CurrentStack, (stack) =>
+        stack === undefined
+          ? Effect.die(MissingReleaseError.make({ resourceName }))
+          : Ref.update(releasesByStack(stack), (current) =>
+              registerRelease(current, resourceName, release),
+            ),
+      ),
+    );
+    const lookup = Effect.fnUntraced(function* (resourceName: string) {
+      const stack = yield* Stack.CurrentStack;
+      if (stack === undefined) {
+        return yield* MissingReleaseError.make({ resourceName });
+      }
+      const current = yield* Ref.get(releasesByStack(stack));
+      if (!Record.has(current, resourceName)) {
+        return yield* MissingReleaseError.make({ resourceName });
+      }
+      return yield* Effect.fromResult(current[resourceName]);
+    });
+    return Layer.merge(register, lifecycle(lookup));
+  });
 
 const lifecycle = (
   lookup: (
