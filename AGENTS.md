@@ -145,8 +145,9 @@ pnpm dev
 
 `pnpm dev` never pushes. In a separate terminal, `pnpm dev:direct` explicitly
 pushes the app on startup and after edits. Use `pnpm exec confect codegen`
-to refresh local client helpers. Alternatively, `pnpm dev:convex` starts
-the conventional generation and Convex development watchers. Never run
+to refresh local client helpers. Alternatively, [configure Convex in an
+interactive terminal](apps/example/README.md#alternative-develop-with-the-convex-cli)
+before starting the conventional watchers with `pnpm dev:convex`. Never run
 both deployment watchers for the same target. The conventional scripts
 disable Convex's embedded checker because it doesn't run `tsrs`.
 `pnpm --filter example typecheck` and CI remain the blocking checks.
@@ -154,7 +155,7 @@ disable Convex's embedded checker because it doesn't run `tsrs`.
 #### Convex environment variables
 
 Set the backend's `TEST_ENV_VAR` from the checked-in defaults. When using
-the conventional CLI, after `pnpm dev:convex` initializes the local backend:
+the conventional CLI, while `pnpm dev:convex` runs the local backend:
 
 ```bash
 cd apps/example

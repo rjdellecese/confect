@@ -722,12 +722,18 @@ export const analyzeSourceText = (
       edge === undefined ? undefined : retainedImport(bindings, edge);
     return moduleImport === undefined ? calls : [moduleImport, ...calls];
   });
+  const codeEnd = body.at(-1)?.end ?? directives.at(-1)?.end ?? 0;
   return {
     imports,
-    lineComments:
+    nonTrailingLineComments:
       syntax === "JavaScript"
         ? Array.flatMap(comments ?? [], ({ type, start, end, value }) =>
-            type === "CommentLine" ? [{ start, end, value }] : [],
+            type === "CommentLine" &&
+            start !== undefined &&
+            end !== undefined &&
+            start < codeEnd
+              ? [{ start, end, value }]
+              : [],
           )
         : [],
     hasElidableImports,

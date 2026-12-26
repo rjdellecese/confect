@@ -277,6 +277,8 @@ const analyze = ({ source, path }: typeof File.Type) =>
 
 // Convex misreports stack frames when esbuild collapses lines. Keep the
 // newlines, but strip checkout-specific path labels so the digest stays portable.
+// esbuild puts labels before code and legal notices after it, even when a
+// package scope in the label looks like a license marker.
 const withoutSourceLabels = (
   source: string,
   analysis: ReturnType<typeof analyze>,
@@ -285,9 +287,8 @@ const withoutSourceLabels = (
     return source;
   }
   const sourceLabels = Array.filter(
-    analysis.success.lineComments,
-    ({ value }) =>
-      String.startsWith(value, " ") && !/@(?:license|preserve)\b/u.test(value),
+    analysis.success.nonTrailingLineComments,
+    ({ value }) => String.startsWith(value, " "),
   );
   return (
     Array.join(

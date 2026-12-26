@@ -79,11 +79,26 @@ Convex codegen can upload code for analysis; check the selected target first.
 
 ## Alternative: develop with the Convex CLI
 
-Stop direct pushes first. To have Convex manage your development deployment,
-run `pnpm dev:convex`. This generates local files, then runs `confect dev`
-and `convex dev` together. Only Convex pushes. Follow its setup prompts;
-Confect's direct credentials don't select a Convex CLI target. For a new
-local backend, set the example environment after startup:
+Stop direct pushes and any other watchers first. Confect's direct credentials
+don't select a Convex CLI target. If you've already configured Convex, check
+that it points to a disposable development deployment and skip setup.
+
+Otherwise, run these commands in an interactive terminal. The first generates
+local files. The second lets you configure Convex and **pushes once** to the
+development deployment you select:
+
+```sh
+pnpm exec confect codegen
+pnpm exec convex dev --once --typecheck=disable
+```
+
+After setup, run `pnpm dev:convex`. It generates local files, then runs
+`confect dev` and `convex dev` together. Only Convex pushes. The combined
+watcher can't prompt for a project and may start an anonymous local backend
+if you haven't configured one.
+
+For a new local backend, set the example environment in another terminal
+while the watcher runs:
 
 ```sh
 pnpm exec convex env set < .env.defaults
