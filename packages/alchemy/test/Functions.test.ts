@@ -1,15 +1,18 @@
-import { Functions } from "@confect/alchemy";
+import * as Confect from "@confect/alchemy";
 import { Artifact } from "@confect/bundle";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
 import * as Alchemy from "alchemy";
+import * as Namespace from "alchemy/Namespace";
 import * as Output from "alchemy/Output";
+import * as Resource from "alchemy/Resource";
 import * as State from "alchemy/State";
 import * as Array from "effect/Array";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
+import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
@@ -107,30 +110,48 @@ const push = (confirmation?: Response) =>
     );
 
 const expectPrivate = (text: string) => {
-  expect(/synthetic-private|sensitive-|__redacted__/u.test(text)).toBe(false);
+  expect(
+    /synthetic-private|sensitive-|__redacted__|adminKey|sourceMap|"artifact"|"release"/u.test(
+      text,
+    ),
+  ).toBe(false);
 };
 
 const harness = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const dotAlchemy = yield* fileSystem.makeTempDirectoryScoped();
   const apply = Effect.fnUntraced(function* (
-    releases: Readonly<Record<string, Functions.Release>>,
-    identity: Functions.DeploymentIdentity | null,
+    release: Confect.Release | null,
+    identity: Confect.DeploymentIdentity | null,
     fetch: typeof globalThis.fetch,
     configurationRevision = "",
   ) {
     const stack = yield* Alchemy.Stack(
       "Test",
-      { providers: Functions.provider(releases), state: Alchemy.localState() },
+      {
+        providers: Confect.providers(),
+        state: Alchemy.localState(),
+      },
       Effect.gen(function* () {
         if (identity === null) {
           return {};
         }
-        const code = yield* Functions.make(
-          "Code",
-          identity,
-          configurationRevision,
-        );
+        const code = yield* release === null
+          ? Resource.Resource<Confect.Functions>("Confect.Functions")("Code", {
+              deploymentId: identity.deploymentId,
+              origin: identity.url,
+              configurationRevision,
+            })
+          : Confect.Functions("Code", {
+              deployment: identity,
+              release,
+              configurationRevision,
+            });
+        expect(Record.keys(code.Props)).toEqual([
+          "deploymentId",
+          "origin",
+          "configurationRevision",
+        ]);
         return { digest: code.digest };
       }),
     );
@@ -189,6 +210,70 @@ const harness = Effect.gen(function* () {
 
 layer(NodeServices.layer)("Alchemy lifecycle", (it) => {
   it.effect(
+    "isolates stack builds and rejects conflicting releases for one qualified name",
+    () =>
+      Effect.gen(function* () {
+        const firstArtifact = yield* artifact(1);
+        const secondArtifact = yield* artifact(2);
+        const firstRelease = { target, artifact: firstArtifact };
+        const secondRelease = { target, artifact: secondArtifact };
+        const providers = Confect.providers();
+        const compile = (...releases: ReadonlyArray<Confect.Release>) =>
+          Alchemy.Stack(
+            "Independent",
+            { providers, state: Alchemy.inMemoryState() },
+            Effect.gen(function* () {
+              const resources = yield* Effect.forEach(
+                releases,
+                (release) => Confect.Functions("Code", { deployment, release }),
+                { concurrency: 1 },
+              );
+              return { digest: resources[0].digest };
+            }),
+          ).pipe(Effect.provideService(Alchemy.Stage, "test"));
+        const first = yield* compile(firstRelease, {
+          target: { url, adminKey: Redacted.make("synthetic-private-key") },
+          artifact: yield* artifact(1),
+        });
+        const second = yield* compile(secondRelease);
+        const apply = (stack: typeof first, fetch: typeof globalThis.fetch) =>
+          Alchemy.Plan.make(stack).pipe(
+            Effect.flatMap(Alchemy.apply),
+            Effect.provide(stack.services),
+            Effect.provideService(FetchHttpClient.Fetch, fetch),
+          );
+        for (const other of [
+          secondRelease,
+          {
+            ...firstRelease,
+            target: { ...target, url: "http://127.0.0.1:3220" },
+          },
+          {
+            ...firstRelease,
+            target: { url, adminKey: Redacted.make("synthetic-private-other") },
+          },
+        ]) {
+          const conflict = yield* compile(firstRelease, other, firstRelease);
+          const rejected = push();
+          const failed = yield* Effect.exit(apply(conflict, rejected));
+          expect(Exit.isFailure(failed)).toBe(true);
+          if (Exit.isFailure(failed)) {
+            const diagnostic = Cause.pretty(failed.cause);
+            expectPrivate(diagnostic);
+            expect(diagnostic).toContain(
+              "Multiple Confect releases claimed Code",
+            );
+          }
+          expect(rejected).not.toHaveBeenCalled();
+        }
+        const pushedFirst = yield* apply(first, push());
+        const pushedSecond = yield* apply(second, push());
+        expect(pushedFirst.digest).toBe(firstArtifact.digest);
+        expect(pushedSecond.digest).toBe(secondArtifact.digest);
+      }),
+  );
+
+  it.effect(
     "preserves a dependent deployment when its upstream digest stays stable",
     () =>
       Effect.gen(function* () {
@@ -214,25 +299,33 @@ layer(NodeServices.layer)("Alchemy lifecycle", (it) => {
             "Dependent",
             {
               state,
-              providers: Functions.provider({
-                Upstream: { artifact: upstreamArtifact, target },
-                Downstream: {
+              providers: Confect.providers(),
+            },
+            Effect.gen(function* () {
+              const upstream = yield* Namespace.push(
+                "Upstream",
+                Confect.Functions("Code", {
+                  deployment,
+                  release: { artifact: upstreamArtifact, target },
+                  configurationRevision: revision,
+                }),
+              );
+              const dependent = yield* Confect.Functions("Code", {
+                deployment: {
+                  deploymentId: Output.map(
+                    upstream.deploymentId,
+                    () => downstream.deploymentId,
+                  ),
+                  url: Output.map(upstream.origin, () => downstream.url),
+                },
+                release: {
                   artifact: initial,
                   target: { ...target, url: downstream.url },
                 },
-              }),
-            },
-            Effect.gen(function* () {
-              const upstream = yield* Functions.make(
-                "Upstream",
-                deployment,
-                revision,
-              );
-              const dependent = yield* Functions.make(
-                "Downstream",
-                downstream,
-                upstream.digest,
-              );
+                configurationRevision: upstream.digest,
+              }).pipe(Namespace.push("Nested"), Namespace.push("Downstream"));
+              expect(upstream.FQN).toBe("Upstream/Code");
+              expect(dependent.FQN).toBe("Downstream/Nested/Code");
               return { revision: dependent.configurationRevision };
             }),
           ).pipe(Effect.provideService(Alchemy.Stage, "test"));
@@ -263,10 +356,10 @@ layer(NodeServices.layer)("Alchemy lifecycle", (it) => {
       const apply = yield* harness;
       const first = { target, artifact: yield* artifact(1) };
       const second = { target, artifact: yield* artifact(2) };
-      const created = yield* apply({ Code: first }, deployment, push());
+      const created = yield* apply(first, deployment, push());
       expect(Exit.isSuccess(created.outcome)).toBe(true);
       const lostReply = push(Response.json({}));
-      const failed = yield* apply({ Code: second }, deployment, lostReply);
+      const failed = yield* apply(second, deployment, lostReply);
       expect(lostReply.mock.calls).toHaveLength(3);
       expect(Exit.isFailure(failed.outcome)).toBe(true);
       expect(failed.row).toMatchObject({
@@ -274,7 +367,7 @@ layer(NodeServices.layer)("Alchemy lifecycle", (it) => {
         attr: { digest: first.artifact.digest },
       });
       const restoredPush = push();
-      const restored = yield* apply({ Code: first }, deployment, restoredPush);
+      const restored = yield* apply(first, deployment, restoredPush);
       expect(restoredPush.mock.calls).toHaveLength(3);
       expect(restored.row).toMatchObject({
         status: "updated",
@@ -317,7 +410,7 @@ layer(NodeServices.layer)("Alchemy lifecycle", (it) => {
         for (const [desired, identity, revision, action] of cases) {
           const fetch = push();
           const { description, outcome, row } = yield* apply(
-            { Code: desired },
+            desired,
             identity,
             fetch,
             revision,
@@ -348,7 +441,7 @@ layer(NodeServices.layer)("Alchemy lifecycle", (it) => {
           );
         }
         const fetch = push();
-        const removed = yield* apply({}, null, fetch);
+        const removed = yield* apply(null, null, fetch);
         expect(removed.description.resources).toMatchObject([
           { action: "delete" },
         ]);
@@ -363,20 +456,20 @@ layer(NodeServices.layer)("Alchemy lifecycle", (it) => {
       const apply = yield* harness;
       const first = { target, artifact: yield* artifact(1) };
       const second = { target, artifact: yield* artifact(2) };
-      const created = yield* apply({ Code: first }, deployment, push());
+      const created = yield* apply(first, deployment, push());
       expect(Exit.isSuccess(created.outcome)).toBe(true);
       const denied = vi
         .fn<typeof globalThis.fetch>()
         .mockResolvedValue(
           Response.json({ message: "sensitive-response" }, { status: 403 }),
         );
-      const failed = yield* apply({ Code: second }, deployment, denied);
+      const failed = yield* apply(second, deployment, denied);
       expect(Exit.isFailure(failed.outcome)).toBe(true);
       expect(failed.row).toMatchObject({
         status: "updating",
         attr: { digest: first.artifact.digest },
       });
-      const retried = yield* apply({ Code: second }, deployment, push());
+      const retried = yield* apply(second, deployment, push());
       expect(retried.row).toMatchObject({
         status: "updated",
         attr: { digest: second.artifact.digest },
@@ -389,20 +482,20 @@ layer(NodeServices.layer)("Alchemy lifecycle", (it) => {
     () =>
       Effect.gen(function* () {
         const release = { target, artifact: yield* artifact(1) };
-        for (const [releases, identity] of [
-          [{}, deployment],
+        for (const [desired, identity] of [
+          [null, deployment],
           [
-            { Code: release },
+            release,
             { ...deployment, url: "https://sensitive-user@example.invalid" },
           ],
           [
-            { Code: release },
+            release,
             { ...deployment, url: Output.literal("http://127.0.0.1:3211") },
           ],
         ] as const) {
           const apply = yield* harness;
           const fetch = push();
-          const failed = yield* apply(releases, identity, fetch);
+          const failed = yield* apply(desired, identity, fetch);
           expect(Exit.isFailure(failed.outcome)).toBe(true);
           expect(failed.row).toMatchObject({ status: "creating" });
           expect(fetch).not.toHaveBeenCalled();
