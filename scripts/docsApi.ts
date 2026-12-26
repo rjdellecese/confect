@@ -43,6 +43,7 @@ const git = (...args: ReadonlyArray<string>) => {
 const revision = String.trim(git("rev-parse", "HEAD"));
 const trackedFiles = new Set(String.split("\0")(git("ls-files", "-z")));
 const packages = [
+  "alchemy",
   "bundle",
   "compiler",
   "core",

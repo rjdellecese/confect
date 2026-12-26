@@ -2,6 +2,7 @@
   "name": "confect-doc-examples",
   "version": "0.0.0",
   "devDependencies": {
+    "@confect/alchemy": "workspace:*",
     "@confect/bundle": "workspace:*",
     "@confect/compiler": "workspace:*",
     "@confect/core": "workspace:*",
@@ -13,6 +14,7 @@
     "@confect/ui": "workspace:*",
     "@effect/docgen": "4.2.0",
     "@effect/platform-node": "4.2.0",
+    "alchemy": "2.0.0-beta.88",
     "effect": "4.2.2"
   },
   "homepage": "https://confect.dev",
