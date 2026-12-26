@@ -197,23 +197,31 @@ export const evaluate: (
  * confirmed race restarts staging once. After `UnknownCommitOutcomeError` or
  * interruption during commit, check the deployment before retrying.
  *
+ * Pass the saved UTF-8 text unchanged. Don't call `Artifact.decode` first: this
+ * operation verifies the text itself. To deploy from source without saving an
+ * artifact, use {@link buildAndPush}.
+ *
  * **Example** (Commit a trusted release without its source checkout)
  *
  * ```ts
  * import { Deployment } from "@confect/deploy";
+ * import * as NodeServices from "@effect/platform-node/NodeServices";
  * import * as Config from "effect/Config";
  * import * as Effect from "effect/Effect";
- *
- * declare const artifactText: string;
+ * import * as FileSystem from "effect/FileSystem";
  *
  * const commit = await Effect.runPromise(
  *   Effect.gen(function* () {
+ *     const fs = yield* FileSystem.FileSystem;
+ *     const artifactText = yield* fs.readFileString(
+ *       "../private/release.json",
+ *     );
  *     const url = yield* Config.String("CONFECT_DEPLOY_URL");
  *     const adminKey = yield* Config.Redacted("CONFECT_DEPLOY_KEY");
  *     return yield* Deployment.push(artifactText).pipe(
  *       Effect.provideService(Deployment.Target, { url, adminKey }),
  *     );
- *   }),
+ *   }).pipe(Effect.provide(NodeServices.layer)),
  * );
  * console.log(commit.digest);
  * ```

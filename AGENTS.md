@@ -133,23 +133,28 @@ All @confect packages are in a fixed version group via Changesets, meaning they 
 
 ### Running the example app
 
-The example app is in `apps/example`. To start it:
+The example app is in `apps/example`. Prefer direct deployment to an
+existing disposable development backend. See `apps/example/README.md` for
+the explicit target variables and commands. To start only the client and
+typecheck watcher after configuring the two public Vite URLs:
 
 ```bash
 cd apps/example
 pnpm dev
 ```
 
-This runs Vite, the Convex local backend, the Confect codegen watcher, and a
-`tsrs` typecheck watcher concurrently. Convex's embedded checker only supports
-`tsc` and `tsgo`, so it is disabled in the example scripts. The Rust watcher
-reports frontend and backend errors without blocking Convex's hot pushes;
-`pnpm --filter example typecheck` and CI remain the blocking checks. The
-`convex-codegen` script runs a blocking Rust check after generation.
+`pnpm dev` never pushes. In a separate terminal, `pnpm dev:direct` explicitly
+pushes the app on startup and after edits. Use `pnpm exec confect codegen`
+to refresh local client helpers. Alternatively, `pnpm dev:convex` starts
+the conventional generation and Convex development watchers. Never run
+both deployment watchers for the same target. The conventional scripts
+disable Convex's embedded checker because it doesn't run `tsrs`.
+`pnpm --filter example typecheck` and CI remain the blocking checks.
 
 #### Convex environment variables
 
-The Convex local backend requires certain environment variables. After starting the dev server for the first time (so the local backend is initialized), set them from the checked-in defaults file:
+Set the backend's `TEST_ENV_VAR` from the checked-in defaults. When using
+the conventional CLI, after `pnpm dev:convex` initializes the local backend:
 
 ```bash
 cd apps/example

@@ -18,8 +18,10 @@ description: "Understand the packages that make up the Confect ecosystem."
 | [`@confect/ui`](https://www.npmjs.com/package/@confect/ui)         | Client-side bindings for Effect UI apps                          |
 | [`@confect/test`](https://www.npmjs.com/package/@confect/test)     | Utilities for testing Confect apps without a live Convex backend |
 
-To choose a deployment workflow or switch back to the Convex CLI, follow
-[Migrate and deploy a Confect app](/guides/deployment).
+We recommend [deploying directly with Confect](#build-and-deploy-directly-with-the-cli).
+Generate local files separately for editors, clients and tests. To migrate
+an existing app or use the Convex CLI instead, follow [Migrate and deploy a
+Confect app](/guides/deployment).
 
 ## Generate files with the CLI
 
@@ -239,8 +241,10 @@ Both targets must resolve, even if you only use one format in development.
 
 ### Prepare the Convex SDK
 
-If your app doesn't import runtime values from `convex/_generated/`, skip
-this step. Confect can generate its own helpers in memory on the first build.
+Skip this bootstrap for direct deployment with [supported SDK imports](#bundle-a-project-with-components).
+Also skip it for local generation if your app doesn't import runtime
+values from `convex/_generated/`. You may still need SDK declarations
+to typecheck type-only imports.
 
 If you import `api` or `server` at runtime, as in the
 [Workpool example](/server/plain-convex-functions), restore the matching
@@ -249,10 +253,10 @@ With dependencies installed, this lets you build offline. The generated
 `confect/_generated/components.ts` registry isn't an SDK replacement.
 
 If no copy exists, use the **Convex CLI** in a project configured for an
-existing development deployment. Start from a functions directory that
-Convex can bundle without missing Confect helpers. With `confect/app.ts`,
-you can start with an empty functions directory. You don't need to copy the
-app or create a temporary `convex.config.ts`.
+existing development deployment. If only the SDK is missing and the
+wrappers and helpers are current, one `pnpm exec convex codegen` can
+restore it. Convex must be able to bundle the functions directory:
+don't leave wrappers pointing to missing helpers.
 
 <Warning>
   `convex codegen` contacts the configured deployment and uploads code for
@@ -260,25 +264,33 @@ app or create a temporary `convex.config.ts`.
   sequence are local generation.
 </Warning>
 
-Generate the SDK, build the wrappers and `convex.config.ts`, then refresh
-the SDK types to include the new functions and component mounts:
+If both generated trees are missing and your app imports SDK values, first
+generate the runtime bindings. With `confect/app.ts` and no handwritten
+functions, the functions directory can start empty. Next generate the
+wrappers and `convex.config.ts`. Only run the last command if you need
+up-to-date SDK types now. Without it, the first pass can't describe
+functions and component mounts that didn't exist yet.
 
 ```bash
-pnpm exec convex codegen --typecheck=disable
-pnpm exec confect build --target convex
-pnpm exec convex codegen --typecheck=disable
+pnpm exec convex codegen
 pnpm exec confect codegen
+pnpm exec convex codegen
 ```
 
-`--typecheck=disable` is a **Convex** option. It defers typechecking while
-you bootstrap; it doesn't fix unresolved runtime imports or configure a
-deployment. Run your app's typecheck after the last step.
+Keep the default Convex typecheck unless you have a reason to skip it.
+`--typecheck=disable` skips the **check after SDK generation**. It doesn't
+fix missing imports or configure a deployment. The example uses this flag
+because it checks both projects separately with `tsrs`. Run your app's
+typecheck once the files it imports exist. No second Confect run is needed
+just to pick up refreshed SDK types. `convex dev` and `convex deploy` also
+regenerate the SDK by default, but both push code.
 
 ### Keep generated files together
 
-If you skipped the SDK commands, run `pnpm exec confect build --target convex`
-in the migrated app, then repeat the build. The second run should have no
-content changes. Review the new files and typecheck before restarting watchers.
+For local generation without SDK imports, run `pnpm exec confect codegen`
+in the migrated app. Review the new files and typecheck before restarting
+watchers. Repeating generation with unchanged inputs should produce no
+content changes.
 
 Keep `confect/_generated/.confect-outputs.json` with **both** the helpers and
 the Convex wrappers. If you commit the files, commit the manifest with them.
@@ -471,7 +483,10 @@ The build supplies those values during validation and bundling. Use `import type
 
 ## Save and verify a deployment artifact
 
-Use [`Artifact.fromProjectBundle`](/api/reference/bundle/Artifact) with the complete project build above. You can verify the saved artifact on a second machine with `@confect/bundle` installed, without the original checkout. Neither step contacts Convex.
+Skip serialization when [deploying from source](#deploy-to-an-existing-target).
+To deploy a saved build later, use [`Artifact.fromProjectBundle`](/api/reference/bundle/Artifact)
+with the complete project build above. The returned object is already
+verified. Encode it for transfer and write it to a new file in a private directory:
 
 ```ts
 import { Artifact } from "@confect/bundle";
@@ -483,27 +498,22 @@ const save = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const artifact = yield* Artifact.fromProjectBundle(projectBundle);
   const text = yield* Artifact.encode(artifact);
-  yield* fs.writeFileString("deployment.json", text, {
+  yield* fs.writeFileString("../private/deployment.json", text, {
     flag: "wx",
     mode: 0o600,
   });
   return artifact.digest;
 });
 
-const verify = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
-  const text = yield* fs.readFileString("deployment.json");
-  const artifact = yield* Artifact.decode(text);
-  return artifact.digest;
-});
-
 const built = await Effect.runPromise(
   save.pipe(Effect.provide(NodeServices.layer)),
 );
-const verified = await Effect.runPromise(
-  verify.pipe(Effect.provide(NodeServices.layer)),
-);
 ```
+
+On the deployment host, read the saved UTF-8 text and pass it unchanged
+to `Deployment.push`. It verifies the artifact before uploading. Call
+`Artifact.decode` yourself only if you want to inspect the artifact offline
+or need a verified object, as in the [Alchemy example](#deploy-a-saved-artifact-with-alchemy).
 
 <Warning>
   An artifact contains server code and source maps. Only you and your deployment

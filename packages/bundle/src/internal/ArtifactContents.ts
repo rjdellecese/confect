@@ -275,6 +275,8 @@ const analyze = ({ source, path }: typeof File.Type) =>
     ConfectApp.analyzeSourceText(source, path, true, true, "JavaScript"),
   );
 
+// Convex misreports stack frames when esbuild collapses lines. Keep the
+// newlines, but strip checkout-specific path labels so the digest stays portable.
 const withoutSourceLabels = (
   source: string,
   analysis: ReturnType<typeof analyze>,

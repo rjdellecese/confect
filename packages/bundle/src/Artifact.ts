@@ -185,21 +185,32 @@ const verify = Effect.fnUntraced(function* ({
  * Application code can contain secrets. Don't hard-code credentials or log the
  * contents.
  *
- * **Example** (Build and verify a release offline)
+ * The returned artifact is already verified. Encode it only for storage or
+ * transfer. A deployment job can pass the saved text to `Deployment.push` from
+ * `@confect/deploy`, which verifies it before uploading. Use {@link decode} if
+ * you need to inspect a received artifact offline or pass the verified object
+ * to another consumer, such as `@confect/alchemy`.
+ *
+ * **Example** (Save a release for a separate deployment job)
  *
  * ```ts
  * import { Artifact, Bundle } from "@confect/bundle";
  * import { Project } from "@confect/compiler";
  * import * as NodeServices from "@effect/platform-node/NodeServices";
  * import * as Effect from "effect/Effect";
+ * import * as FileSystem from "effect/FileSystem";
  *
  * const build = Effect.gen(function* () {
+ *   const fs = yield* FileSystem.FileSystem;
  *   const project = yield* Project.discover(".");
  *   const projectBundle = yield* Bundle.fromProject(project);
  *   const artifact = yield* Artifact.fromProjectBundle(projectBundle);
  *   const text = yield* Artifact.encode(artifact);
- *   const verified = yield* Artifact.decode(text);
- *   return verified.digest;
+ *   yield* fs.writeFileString("../private/release.json", text, {
+ *     flag: "wx",
+ *     mode: 0o600,
+ *   });
+ *   return artifact.digest;
  * });
  *
  * const digest = await Effect.runPromise(
@@ -207,6 +218,10 @@ const verify = Effect.fnUntraced(function* ({
  * );
  * console.log(digest);
  * ```
+ *
+ * Create the private directory first. The example refuses to overwrite a file.
+ * On Windows, restrict access to the directory because new files inherit its
+ * permissions.
  *
  * @category Constructors
  *
