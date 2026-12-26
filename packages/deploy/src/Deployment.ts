@@ -197,6 +197,27 @@ export const evaluate: (
  * confirmed race restarts staging once. After `UnknownCommitOutcomeError` or
  * interruption during commit, check the deployment before retrying.
  *
+ * **Example** (Commit a trusted release without its source checkout)
+ *
+ * ```ts
+ * import { Deployment } from "@confect/deploy";
+ * import * as Config from "effect/Config";
+ * import * as Effect from "effect/Effect";
+ *
+ * declare const artifactText: string;
+ *
+ * const commit = await Effect.runPromise(
+ *   Effect.gen(function* () {
+ *     const url = yield* Config.String("CONFECT_DEPLOY_URL");
+ *     const adminKey = yield* Config.Redacted("CONFECT_DEPLOY_KEY");
+ *     return yield* Deployment.push(artifactText).pipe(
+ *       Effect.provideService(Deployment.Target, { url, adminKey }),
+ *     );
+ *   }),
+ * );
+ * console.log(commit.digest);
+ * ```
+ *
  * @category Running
  *
  * @see {@link evaluate} to analyze without committing.

@@ -7,6 +7,7 @@
     "@distilled.cloud/convex": "1.0.0-rc.24",
     "@effect/platform-node": "4.2.0",
     "@types/node": "26.6.12",
+    "alchemy": "2.0.0-beta.88",
     "convex": "1.51.2",
     "convex-helpers": "0.1.137",
     "cross-env": "10.1.0",
@@ -30,6 +31,7 @@
     "test:convex-cli": "unshare -rn sh -ec 'ip link set lo up; exec env -i PATH=\"$PATH\" node test/convexCli.ts \"$@\"' --",
     "test:direct-push": "node test/directPush.ts",
     "test:example-push": "unshare -rn sh -ec 'ip link set lo up; env -i PATH=\"$PATH\" node test/examplePush.ts \"$@\"; exec env -i PATH=\"$PATH\" bun --no-env-file --no-install test/examplePush.ts \"$@\"' --",
+    "test:routes": "unshare -rn sh -ec 'ip link set lo up; env -i PATH=\"$PATH\" node test/routes.ts \"$@\"; exec env -i PATH=\"$PATH\" bun --no-env-file --no-install test/routes.ts \"$@\"' --",
     "typecheck": "tsrs --project tsconfig.json",
     "typecheck:inexact": "tsrs --project tsconfig.json --exactOptionalPropertyTypes false"
   },

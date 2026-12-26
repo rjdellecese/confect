@@ -953,6 +953,9 @@ importers:
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
+      alchemy:
+        specifier: 2.0.0-beta.88
+        version: 2.0.0-beta.88(@effect/platform-bun@4.2.0(effect@4.2.2))(@effect/platform-node@4.2.0(effect@4.2.2)(redis@6.2.1))(@types/react@19.3.3)(effect@4.2.2)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.27.0)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(ws@8.23.1)
       convex:
         specifier: 1.51.2
         version: 1.51.2(react@19.3.1)
@@ -10000,6 +10003,27 @@ snapshots:
       fast-uri: 3.1.5
       json-schema-traverse: 1.0.0
       require-from-string: 2.0.2
+
+  alchemy@2.0.0-beta.88(@effect/platform-bun@4.2.0(effect@4.2.2))(@effect/platform-node@4.2.0(effect@4.2.2)(redis@6.2.1))(@types/react@19.3.3)(effect@4.2.2)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.27.0)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(ws@8.23.1):
+    dependencies:
+      '@alchemy.run/node-utils': 2.0.0-beta.88(effect@4.2.2)
+      '@alchemy.run/sigil': 0.1.0-alpha.5(@types/react@19.3.3)
+      capnweb: 0.12.0
+      effect: 4.2.2
+      fflate: 0.8.3
+      pathe: 2.0.3
+      picomatch: 4.0.7
+      rolldown: 1.2.16
+      tinyglobby: 0.2.17
+      yaml: 2.9.1
+    optionalDependencies:
+      '@effect/platform-bun': 4.2.0(effect@4.2.2)
+      '@effect/platform-node': 4.2.0(effect@4.2.2)(redis@6.2.1)
+      vite: 8.4.2(@types/node@26.6.12)(esbuild@0.27.0)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1)
+      ws: 8.23.1
+    transitivePeerDependencies:
+      - '@types/react'
+      - react-devtools-core
 
   alchemy@2.0.0-beta.88(@effect/platform-bun@4.2.0(effect@4.2.2))(@effect/platform-node@4.2.0(effect@4.2.2)(redis@6.2.1))(@types/react@19.3.3)(effect@4.2.2)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(ws@8.23.1):
     dependencies:

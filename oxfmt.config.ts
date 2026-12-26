@@ -15,5 +15,9 @@ export default {
     separateTagGroups: true,
   },
   sortPackageJson: false,
-  ignorePatterns: ["**/_generated/**", "**/fixtures/convex/**/*.ts"],
+  ignorePatterns: [
+    "**/_generated/**",
+    "**/fixtures/convex/**/*.ts",
+    "apps/example/convex/convex.config.ts",
+  ],
 } satisfies OxfmtConfig;

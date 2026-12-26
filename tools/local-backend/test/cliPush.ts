@@ -6,62 +6,15 @@ import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import { FileSystem } from "effect/FileSystem";
 import { Path } from "effect/Path";
-import * as Redacted from "effect/Redacted";
-import * as Stream from "effect/Stream";
+import type * as Redacted from "effect/Redacted";
 import * as String from "effect/String";
-import * as ChildProcess from "effect/process/ChildProcess";
 import {
   Artifact,
   standaloneSources,
 } from "../../../packages/bundle/test/integration/example.ts";
+import * as ConfectCli from "./ConfectCli.ts";
 import * as DeploymentChecks from "./DeploymentChecks.ts";
 import * as DisposableBackend from "./DisposableBackend.ts";
-
-const run = Effect.fn("CliPush.run")(function* (
-  cwd: string,
-  args: ReadonlyArray<string>,
-  adminKey?: Redacted.Redacted<string>,
-) {
-  const path = yield* Path;
-  const cli = path.resolve(
-    import.meta.dirname,
-    "../../../packages/cli/bin/confect.mjs",
-  );
-  const home = yield* Effect.flatMap(FileSystem, (fileSystem) =>
-    fileSystem.makeTempDirectoryScoped(),
-  );
-  const options = DisposableBackend.isolatedProcessOptions(home, path);
-  const child = yield* ChildProcess.make(
-    process.execPath,
-    [
-      ...(process.versions.bun === undefined
-        ? []
-        : ["--no-env-file", "--no-install"]),
-      cli,
-      ...args,
-    ],
-    {
-      ...options,
-      cwd,
-      extendEnv: false,
-      env:
-        adminKey === undefined
-          ? options.env
-          : {
-              ...options.env,
-              CONFECT_DEPLOY_URL: DisposableBackend.url,
-              CONFECT_DEPLOY_KEY: adminKey,
-            },
-    },
-  );
-  const output = yield* child.all.pipe(Stream.decodeText(), Stream.mkString);
-  if (adminKey !== undefined) {
-    NodeAssert.ok(!String.includes(output, Redacted.value(adminKey)));
-  }
-  NodeAssert.ok(!String.includes(output, "sourceMap"));
-  const status = yield* child.exitCode;
-  return { status, output };
-}, Effect.scoped);
 
 const checkDeploy = Effect.fn("CliPush.checkDeploy")(function* (
   cwd: string,
@@ -70,10 +23,10 @@ const checkDeploy = Effect.fn("CliPush.checkDeploy")(function* (
   digest: string,
 ) {
   const asserted = [...args, "--url", DisposableBackend.url];
-  const unconfigured = yield* run(cwd, asserted);
+  const unconfigured = yield* ConfectCli.run(cwd, asserted);
   NodeAssert.equal(unconfigured.status, 1);
   NodeAssert.ok(String.includes(unconfigured.output, "CONFECT_DEPLOY_URL"));
-  const mismatch = yield* run(
+  const mismatch = yield* ConfectCli.run(
     cwd,
     [...args, "--url", `${DisposableBackend.url}/`],
     adminKey,
@@ -83,7 +36,7 @@ const checkDeploy = Effect.fn("CliPush.checkDeploy")(function* (
   const unchanged = yield* Push.getConfigHashes({ adminKey });
   NodeAssert.equal(unchanged.moduleHashes.length, 0);
   for (const command of [args, asserted]) {
-    const committed = yield* run(cwd, command, adminKey);
+    const committed = yield* ConfectCli.run(cwd, command, adminKey);
     NodeAssert.equal(committed.status, 0, "Deployment failed");
     NodeAssert.ok(
       String.includes(committed.output, `Committed artifact ${digest}`),
@@ -106,7 +59,7 @@ const exercise = Effect.gen(function* () {
   const buildResult = yield* Effect.scoped(
     Effect.gen(function* () {
       const { packageRoot, destination } = yield* standaloneSources;
-      const build = yield* run(packageRoot, [
+      const build = yield* ConfectCli.run(packageRoot, [
         "build",
         "--target",
         "bundle",
@@ -135,7 +88,7 @@ const exercise = Effect.gen(function* () {
   const cwd = yield* fileSystem.makeTempDirectoryScoped();
   const adminKey = yield* DisposableBackend.start(executable);
   const args = ["deploy", "--artifact", artifactPath];
-  const wrongKey = yield* run(cwd, args, buildResult.previousKey);
+  const wrongKey = yield* ConfectCli.run(cwd, args, buildResult.previousKey);
   NodeAssert.equal(wrongKey.status, 1);
   NodeAssert.ok(String.includes(wrongKey.output, "RequestRejectedError"));
   yield* checkDeploy(cwd, args, adminKey, buildResult.digest);

@@ -1,5 +1,6 @@
 import * as NodeAssert from "node:assert/strict";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Config from "effect/Config";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
@@ -50,6 +51,8 @@ export const start = Effect.fn("DisposableBackend.start")(function* (
   ];
   const processOptions = {
     ...isolatedProcessOptions(backendDirectory, path),
+    extendEnv: false,
+    env: { HOME: backendDirectory, PATH: yield* Config.String("PATH") },
     stderr: "ignore",
   } as const;
   const keyGenerator = yield* childProcessSpawner.spawn(

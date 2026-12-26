@@ -1,0 +1,145 @@
+---
+icon: "route"
+title: "Migrate and deploy a Confect app"
+description: "Move an app to the ESM compiler, choose a single deployment writer, and switch back to the Convex CLI without losing handwritten functions or SDK bindings."
+---
+
+You can keep deploying with the Convex CLI after upgrading. The breaking change
+is how Confect loads your source, not a requirement to switch deployment tools.
+Use an existing development deployment for the first push.
+
+## 1. Migrate the app package
+
+Stop all watchers, back up ignored files and
+[identify old generated files](/concepts/packages#identify-old-generated-files).
+Don't delete the functions directory. It can contain handwritten modules,
+components and Convex's own SDK.
+
+Set `"type": "module"` in the app's `package.json`. Use one `tsconfig.json`
+beside it. You can extend a base config. Keep ordinary TypeScript, including
+enums and constructor parameter properties.
+
+| Replace                                                 | With                                                                        |
+| ------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Local `require()` or `module.exports`                   | ESM imports and exports                                                     |
+| An Impl importing its Spec through a barrel             | A direct value import such as `import notesSpec from "./notes.spec"`        |
+| An alias like `@helpers/server`                         | A relative static import such as `../_generated/server` from a nested group |
+| `import(path)` inside a handler                         | Literal choices such as `import("./worker")`                                |
+| A subdirectory's own alias map                          | App-level `compilerOptions.paths`                                           |
+| An alias or relative path into another package's source | A package name with built ESM in its `exports`                              |
+
+Keep server values out of Specs, including transitive imports. Use `import type`
+for types. There's no legacy mode. See [import examples](/concepts/packages#update-app-imports)
+and restart watchers after changing resolution settings or dependencies.
+
+For components, put the definition in [confect/app.ts](/server/components) or
+keep your handwritten `convex/convex.config.ts`, not both. The example app
+mounts Workpool in `confect/app.ts`.
+
+## 2. Choose one writer
+
+| Workflow                                                                              | What actually pushes                        |
+| ------------------------------------------------------------------------------------- | ------------------------------------------- |
+| [Conventional project](#use-the-convex-cli-or-switch-back-to-it)                      | `convex dev` or an explicit `convex deploy` |
+| [Direct from source](/concepts/packages#deploy-from-source-or-a-saved-artifact)       | `confect deploy`                            |
+| [Build once, promote later](/concepts/packages#save-and-verify-a-deployment-artifact) | `confect deploy --artifact <file>`          |
+| [Alchemy](/concepts/packages#deploy-a-saved-artifact-with-alchemy)                    | An apply of `Confect.Functions`             |
+
+For direct builds you can omit the functions directory **only if it contains
+nothing but generated files**. Keep all handwritten modules, configuration
+and local components in the build, including in filtered CI checkouts.
+Deploying an incomplete build can remove live functions.
+
+Direct builds don't need the generated trees. `confect/_generated` still
+supplies physical imports for editors,
+clients and tests. Generate it with the conventional workflow when needed.
+Direct builds provide [selected SDK runtime exports](/concepts/packages#bundle-a-project-with-components),
+not SDK declarations.
+
+### Use the Convex CLI or switch back to it
+
+1. Stop direct development, CI pushes and Alchemy applies for the target.
+   If a commit response was lost, verify the live deployment **before** doing
+   anything else. Don't automatically retry with a different writer.
+2. Restore the app source and lockfile. A saved artifact alone isn't a
+   conventional project. Create the configured functions directory (`convex/`
+   by default) if it's missing. Restore handwritten modules and configuration.
+3. If you import SDK values, [prepare the SDK](/concepts/packages#prepare-the-convex-sdk)
+   before generating wrappers. Convex codegen can upload code for analysis.
+   Check the Convex CLI's selected deployment first. Confect's direct
+   environment variables don't select a Convex CLI target.
+4. Run the following from the app package. Refresh the SDK after generating
+   the wrappers and run your app's typecheck before deploying.
+
+```sh
+pnpm exec confect codegen
+pnpm exec convex codegen --typecheck=disable
+pnpm typecheck
+```
+
+Keep the [ownership manifest](/concepts/packages#keep-generated-files-together)
+with the generated files. For local development, start `pnpm exec confect dev`
+in one terminal and `pnpm exec convex dev` in another. Only Convex pushes.
+For a one-time release, stop both watchers, confirm the deployment selected by
+the Convex CLI and run `pnpm exec convex deploy` instead. Switching writers
+doesn't reverse schema changes or restore deleted data.
+
+### Deploy directly
+
+Supply `CONFECT_DEPLOY_URL` and `CONFECT_DEPLOY_KEY` through your secret
+manager. Use `--url` only to assert an exact expected origin; it never selects
+or overrides the target. Confect doesn't use Convex login state or provision
+a backend. Choose **one** of these routes:
+
+```sh
+# Build and commit the trusted app from its package directory.
+pnpm exec confect deploy
+```
+
+```sh
+# Build without credentials. Use a private directory and a new filename.
+pnpm exec confect build --target bundle --out ../private/release.json
+
+# On a deployment host with the CLI installed, supply the deployment pair.
+pnpm exec confect deploy --artifact ../private/release.json
+```
+
+Keep artifacts private: they include executable code and source maps.
+Transfer them byte for byte. A digest verifies integrity, not authorship.
+Remote evaluation also uploads code; only building and decoding are offline.
+
+For automatic pushes to a development deployment, use `pnpm exec confect dev --direct`
+with **only** `CONFECT_DEV_URL` and `CONFECT_DEV_KEY` as the target pair.
+Check the displayed origin. Never run `convex dev` against that target at
+the same time. A broken edit leaves the last successful deployment in place.
+
+For Alchemy, register `Confect.providers()` and use
+`yield* Confect.Functions("Code", { deployment, release })`. Keep the artifact
+and key inside `release`, not in stack outputs. Use Alchemy core with an
+existing deployment; don't force-install `@alchemy.run/convex` past peer errors.
+
+## 3. Verify the deployment
+
+Call a public query and a Node action, confirm that internal functions aren't
+public, and check your HTTP routes, scheduled jobs and indexes. For Workpool,
+verify the success callback, not just a terminal status. If a push has an
+unknown outcome, inspect the target and reconcile it before retrying.
+
+### Tested versions and limits
+
+- Build hosts: Node.js 24.22.3 and 24.24.0, Bun 1.4.4 and 1.4.5.
+  Use `pnpm exec confect` or
+  `npm exec -- confect` with Node, and `bunx --bun --no-install confect` to
+  explicitly select Bun. The startup line identifies the actual source build
+  host. Packages require Node.js 24 or later. A Bun build doesn't deploy Bun:
+  functions run in the Convex isolate or as root Node actions.
+- Packed source consumers: Convex 1.48.0 and Effect 4.2.0 at the baseline,
+  also tested with Convex 1.52.0 and Effect 4.2.2. These are install and type
+  checks, not a claim about every backend protocol version.
+- Deployment reference: Convex CLI 1.51.2, Effect 4.2.2, Workpool 0.5.1,
+  Distilled Convex 1.0.0-rc.24 and optional Alchemy 2.0.0-beta.88.
+  The four routes were compared on disposable Linux backends with Node 24,
+  not hosted deployments or Windows backends. Direct mode doesn't support
+  Node actions in children, AuthKit provisioning or arbitrary Convex
+  configuration. Check [build restrictions](/concepts/packages#save-and-verify-a-deployment-artifact)
+  before switching.
