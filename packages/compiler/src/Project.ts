@@ -380,7 +380,7 @@ export class MissingSiblingError extends Schema.TaggedError<MissingSiblingError>
 }
 
 class GroupProto {
-  declare private readonly validatedGroup: void;
+  declare protected readonly validatedGroup: void;
 }
 
 /**
@@ -405,7 +405,7 @@ export interface Table {
 }
 
 class ProjectProto {
-  declare private readonly validatedProject: void;
+  declare protected readonly validatedProject: void;
 }
 
 /**

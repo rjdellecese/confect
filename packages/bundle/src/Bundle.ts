@@ -209,7 +209,7 @@ export type BuildError =
   | MissingBundledImportError;
 
 class ModuleProto {
-  declare private readonly bundledModule: void;
+  declare protected readonly bundledModule: void;
 }
 
 /**
@@ -232,7 +232,7 @@ type CompiledModule = ModuleProto & {
 } & EntryBatch.ModuleIdentity;
 
 class BundleProto {
-  declare private readonly rootBundle: void;
+  declare protected readonly rootBundle: void;
 }
 
 /**
@@ -276,7 +276,7 @@ export interface Component {
 }
 
 class ProjectBundleProto extends BundleProto {
-  declare private readonly projectBundle: void;
+  declare protected readonly projectBundle: void;
 }
 
 /**

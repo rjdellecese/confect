@@ -104,7 +104,7 @@ type OptionalEntryModule = {
 }[OptionalEntryModuleSource["role"]];
 
 class ConvexModuleProto {
-  declare private readonly plannedModule: void;
+  declare protected readonly plannedModule: void;
   readonly component = "root";
 }
 

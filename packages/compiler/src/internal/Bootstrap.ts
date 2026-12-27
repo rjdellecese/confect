@@ -95,7 +95,7 @@ export interface ComponentMount {
 }
 
 class BootstrapProto {
-  declare private readonly bootstrappedProject: void;
+  declare protected readonly bootstrappedProject: void;
 }
 
 /**

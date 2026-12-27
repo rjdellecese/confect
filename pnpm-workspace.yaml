@@ -44,7 +44,7 @@ overrides:
   react-dom: 19.3.1
 
 patchedDependencies:
-  "@ark/attest@0.59.7": patches/@ark__attest@0.59.7.patch
+  "@ark/attest@0.59.12": patches/@ark__attest@0.59.12.patch
 
 packageExtensions:
   "@mintlify/mdx":

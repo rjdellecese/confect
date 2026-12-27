@@ -53,7 +53,7 @@ type Import = {
 );
 
 class RenderedModuleProto {
-  declare private readonly renderedModule: void;
+  declare protected readonly renderedModule: void;
 }
 
 /**
@@ -77,7 +77,7 @@ export interface ModuleSource extends RenderedModuleProto {
 export type RenderedModule = ConvexApp.ConvexModule & ModuleSource;
 
 class ConvexModulesProto {
-  declare private readonly renderedConvexModules: void;
+  declare protected readonly renderedConvexModules: void;
 }
 
 /**
@@ -450,7 +450,7 @@ export type WriteError =
   | PlatformError.PlatformError;
 
 class WriteResultProto {
-  declare private readonly completedWrite: void;
+  declare protected readonly completedWrite: void;
 }
 
 /**
