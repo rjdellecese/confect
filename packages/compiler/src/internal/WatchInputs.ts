@@ -121,6 +121,9 @@ export interface Recorder {
     absolutePath: string,
     role?: typeof ObservationRole.Type,
   ) => Effect.Effect<void>;
+  readonly observeSourceDirectory: (
+    absolutePath: string,
+  ) => Effect.Effect<void>;
   readonly readSourceDirectory: FileSystem.FileSystem["readDirectoryEntries"];
   readonly observeBundleCandidate: (
     path: Path.Path,
@@ -304,6 +307,8 @@ export const make = Effect.gen(function* (): Effect.gen.Return<
   return {
     acknowledgeOutput,
     observeFile,
+    observeSourceDirectory: (directory) =>
+      observeDirectory(directory, "Directory", isSourceEntry),
     readSourceDirectory,
     observeBundleCandidate,
     observeInventoryDirectory: (directory) =>

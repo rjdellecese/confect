@@ -150,6 +150,62 @@ const checkLinkedAuth = Effect.gen(function* () {
   yield* stop;
 });
 
+const checkNewAuthAfterReadFailure = Effect.gen(function* () {
+  for (const mode of ["generation", "direct"] as const) {
+    const { packageRoot, absolutePath, fileSystem, writeFile } =
+      yield* ProjectFixture.make;
+    const confectDirectory = absolutePath("confect");
+    const movedDirectory = absolutePath("moved");
+    const interrupted = yield* Deferred.make<void>();
+    const realPath = Effect.fnUntraced(function* (path: string) {
+      if (
+        path === confectDirectory &&
+        (yield* Deferred.succeed(interrupted, undefined))
+      ) {
+        yield* fileSystem.rename(confectDirectory, movedDirectory);
+        return yield* fileSystem
+          .realPath(path)
+          .pipe(
+            Effect.ensuring(
+              fileSystem
+                .rename(movedDirectory, confectDirectory)
+                .pipe(Effect.orDie),
+            ),
+          );
+      }
+      return yield* fileSystem.realPath(path);
+    });
+    const watcher =
+      mode === "generation"
+        ? ConvexModules.watch(packageRoot).pipe(
+            Stream.map((event) =>
+              event._tag === "Failed" ? event.error._tag : "Ready",
+            ),
+          )
+        : Project.discover(packageRoot).pipe(
+            Project.watchBuilds,
+            Stream.map((result) =>
+              Result.isFailure(result) ? result.failure._tag : "Ready",
+            ),
+          );
+    const events = yield* watcher.pipe(
+      Stream.take(2),
+      Stream.tap((event) =>
+        event === "ReadError"
+          ? writeFile("confect/auth.ts", `export default { providers: [] };`)
+          : Effect.void,
+      ),
+      Stream.runCollect,
+      Effect.updateService(FileSystem.FileSystem, (service) => ({
+        ...service,
+        realPath,
+      })),
+      Effect.timeout("20 seconds"),
+    );
+    NodeAssert.deepEqual(events, ["ReadError", "Ready"], mode);
+  }
+});
+
 const checkRepairedAuthDuringDiscovery = Effect.gen(function* () {
   const { packageRoot, absolutePath, fileSystem, writeFile } =
     yield* ProjectFixture.make;
@@ -905,6 +961,7 @@ while (true) {}`;
 
 await Effect.runPromise(
   Effect.gen(function* () {
+    yield* Effect.scoped(checkNewAuthAfterReadFailure);
     yield* Effect.scoped(checkFunctionsDirectory);
     yield* Effect.scoped(checkRepairedAuthDuringDiscovery);
     yield* Effect.scoped(checkLinkedAuth);

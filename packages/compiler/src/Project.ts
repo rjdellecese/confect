@@ -1089,6 +1089,7 @@ export const discover: {
   }
   if (batch !== undefined) {
     yield* batch.inputs.observeFile(confectDirectory);
+    yield* batch.inputs.observeSourceDirectory(confectDirectory);
     yield* batch.inputs.observeFile(path.join(confectDirectory, "app.ts"));
     yield* batch.inputs.observeFile(functionsDirectory);
     yield* batch.inputs.observeFile(
