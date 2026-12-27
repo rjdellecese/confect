@@ -114,7 +114,7 @@ export interface ComponentBoundary {
 }
 
 class ConfectAppProto {
-  declare private readonly validatedConfectApp: void;
+  declare protected readonly validatedConfectApp: void;
 }
 
 /**

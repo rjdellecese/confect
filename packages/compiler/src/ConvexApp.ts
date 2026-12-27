@@ -172,7 +172,7 @@ export class IncompatibleOutputRootsError extends Schema.TaggedError<Incompatibl
 }
 
 class ConvexAppProto {
-  declare private readonly checkedConvexApp: void;
+  declare protected readonly checkedConvexApp: void;
 }
 
 /**

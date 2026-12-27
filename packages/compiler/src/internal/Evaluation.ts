@@ -108,7 +108,7 @@ const NonEmptyEvaluation = Schema.Struct({
 });
 
 class EvaluationProto {
-  declare private readonly validatedEvaluation: void;
+  declare protected readonly validatedEvaluation: void;
 }
 
 type EvaluationFields =

@@ -16,8 +16,8 @@
     "@effect/platform-node": "4.2.0",
     "@types/node": "26.6.12",
     "effect": "4.2.2",
-    "tsdown": "0.23.10",
-    "tsrs": "7.1.0-rc.3",
+    "tsdown": "0.23.11",
+    "tsrs": "7.1.0",
     "unrun": "0.3.1"
   },
   "engines": {
