@@ -15,6 +15,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
+import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 import * as String from "effect/String";
@@ -122,6 +123,139 @@ const checkFunctionsDirectory = Effect.gen(function* () {
   const evaluatedAfterRepair = yield* evaluated;
   NodeAssert.equal(evaluatedAfterRepair, true);
   yield* stop;
+});
+
+const checkLinkedAuth = Effect.gen(function* () {
+  const { packageRoot, absolutePath, fileSystem, writeFile } =
+    yield* ProjectFixture.make;
+  const policy = `export default { providers: [] };`;
+  yield* writeFile("confect/auth.ts", policy);
+  yield* writeFile("policy.ts", policy);
+  const { ready, failed, stop } = yield* start(packageRoot);
+  yield* ready;
+  const readAuth = fileSystem.readFileString(
+    absolutePath("convex/auth.config.ts"),
+  );
+  const generatedAuth = yield* readAuth;
+  const authPath = absolutePath("confect/auth.ts");
+  const linkPath = absolutePath("linked.ts");
+  yield* fileSystem.symlink(absolutePath("policy.ts"), linkPath);
+  yield* fileSystem.rename(linkPath, authPath);
+  yield* failed("UnsupportedSourceEntryError");
+  const retainedAuth = yield* readAuth;
+  NodeAssert.equal(retainedAuth, generatedAuth);
+  yield* fileSystem.rename(absolutePath("policy.ts"), authPath);
+  yield* ready;
+  yield* checkFreshOutputs(packageRoot);
+  yield* stop;
+});
+
+const checkNewAuthAfterReadFailure = Effect.gen(function* () {
+  for (const mode of ["generation", "direct"] as const) {
+    const { packageRoot, absolutePath, fileSystem, writeFile } =
+      yield* ProjectFixture.make;
+    const confectDirectory = absolutePath("confect");
+    const movedDirectory = absolutePath("moved");
+    const interrupted = yield* Deferred.make<void>();
+    const realPath = Effect.fnUntraced(function* (path: string) {
+      if (
+        path === confectDirectory &&
+        (yield* Deferred.succeed(interrupted, undefined))
+      ) {
+        yield* fileSystem.rename(confectDirectory, movedDirectory);
+        return yield* fileSystem
+          .realPath(path)
+          .pipe(
+            Effect.ensuring(
+              fileSystem
+                .rename(movedDirectory, confectDirectory)
+                .pipe(Effect.orDie),
+            ),
+          );
+      }
+      return yield* fileSystem.realPath(path);
+    });
+    const watcher =
+      mode === "generation"
+        ? ConvexModules.watch(packageRoot).pipe(
+            Stream.map((event) =>
+              event._tag === "Failed" ? event.error._tag : "Ready",
+            ),
+          )
+        : Project.discover(packageRoot).pipe(
+            Project.watchBuilds,
+            Stream.map((result) =>
+              Result.isFailure(result) ? result.failure._tag : "Ready",
+            ),
+          );
+    const events = yield* watcher.pipe(
+      Stream.take(2),
+      Stream.tap((event) =>
+        event === "ReadError"
+          ? writeFile("confect/auth.ts", `export default { providers: [] };`)
+          : Effect.void,
+      ),
+      Stream.runCollect,
+      Effect.updateService(FileSystem.FileSystem, (service) => ({
+        ...service,
+        realPath,
+      })),
+      Effect.timeout("20 seconds"),
+    );
+    NodeAssert.deepEqual(events, ["ReadError", "Ready"], mode);
+  }
+});
+
+const checkRepairedAuthDuringDiscovery = Effect.gen(function* () {
+  const { packageRoot, absolutePath, fileSystem, writeFile } =
+    yield* ProjectFixture.make;
+  const authPath = absolutePath("confect/auth.ts");
+  yield* writeFile("confect/auth.ts", `export default { providers: [] };`);
+  const generation = ConvexModules.watch(packageRoot).pipe(
+    Stream.map((event) => event._tag === "Ready"),
+  );
+  const direct = Project.discover(packageRoot).pipe(
+    Project.watchBuilds,
+    Stream.map(Result.isSuccess),
+  );
+  for (const watcher of [generation, direct]) {
+    const scannedFunctions = yield* Deferred.make<void>();
+    const replacedAuth = yield* Deferred.make<void>();
+    yield* writeFile("replacement.ts", `export default { providers: [] };`);
+    yield* fileSystem.symlink(
+      absolutePath("replacement.ts"),
+      absolutePath("link.ts"),
+    );
+    const readDirectoryEntries = Effect.fnUntraced(function* (
+      directory: string,
+    ) {
+      if (directory === absolutePath("convex")) {
+        yield* Deferred.succeed(scannedFunctions, undefined);
+      }
+      if (
+        directory === absolutePath("confect") &&
+        (yield* Deferred.isDone(scannedFunctions)) &&
+        (yield* Deferred.succeed(replacedAuth, undefined))
+      ) {
+        yield* fileSystem.rename(absolutePath("link.ts"), authPath);
+        const linkedEntries = yield* fileSystem.readDirectoryEntries(directory);
+        yield* fileSystem.rename(absolutePath("replacement.ts"), authPath);
+        return linkedEntries;
+      }
+      return yield* fileSystem.readDirectoryEntries(directory);
+    });
+    const first = yield* watcher.pipe(
+      Stream.runHead,
+      Effect.updateService(FileSystem.FileSystem, (service) => ({
+        ...service,
+        readDirectoryEntries,
+      })),
+      Effect.timeout("20 seconds"),
+    );
+    const repaired = yield* Deferred.isDone(replacedAuth);
+    NodeAssert.equal(repaired, true);
+    NodeAssert.deepEqual(first, Option.some(true));
+  }
 });
 
 const checkMissingWorkingDirectory = Effect.gen(function* () {
@@ -827,7 +961,10 @@ while (true) {}`;
 
 await Effect.runPromise(
   Effect.gen(function* () {
+    yield* Effect.scoped(checkNewAuthAfterReadFailure);
     yield* Effect.scoped(checkFunctionsDirectory);
+    yield* Effect.scoped(checkRepairedAuthDuringDiscovery);
+    yield* Effect.scoped(checkLinkedAuth);
     yield* Effect.scoped(checkMissingWorkingDirectory);
     yield* Effect.scoped(checkConditionalExports);
     yield* Effect.scoped(checkImportCycle);

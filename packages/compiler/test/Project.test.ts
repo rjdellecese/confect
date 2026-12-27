@@ -3,11 +3,43 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, expectTypeOf, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Match from "effect/Match";
 import * as String from "effect/String";
 import * as ProjectFixture from "./ProjectFixture";
 
 layer(NodeServices.layer)("Project.discover", (it) => {
+  it.effect(
+    "rejects indeterminate inputs but skips excluded source trees",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, absolutePath, fileSystem } =
+          yield* ProjectFixture.make;
+        for (const name of ["_generated", "node_modules", "middleware"]) {
+          yield* fileSystem.symlink(
+            packageRoot,
+            absolutePath(`confect/${name}`),
+          );
+        }
+        const project = yield* Project.discover(packageRoot);
+        expect(project.groups).toEqual([]);
+        const error = yield* Project.discover(packageRoot).pipe(
+          Effect.updateService(FileSystem.FileSystem, (service) => ({
+            ...service,
+            readDirectoryEntries: (directory) =>
+              directory === absolutePath("confect")
+                ? Effect.succeed([{ name: "auth.ts", type: "Unknown" }])
+                : service.readDirectoryEntries(directory),
+          })),
+          Effect.flip,
+        );
+        expect(Project.UnsupportedSourceEntryError.is(error)).toBe(true);
+        expect(error.dependencyPaths).toEqual([
+          absolutePath("confect/auth.ts"),
+        ]);
+      }),
+  );
+
   it.effect("requires ESM in the app, not its enclosing repository", () =>
     Effect.gen(function* () {
       const { packageRoot, absolutePath, writeFile } =

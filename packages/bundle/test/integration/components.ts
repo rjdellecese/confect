@@ -498,11 +498,13 @@ const componentGraph = Effect.fn("BundleTest.componentGraph")(function* (
       import { value } from "@shared/value";
       export const read = query({ handler: () => value });`,
     "backend/functions/probe.test.ts": `throw new Error("not an entry");`,
+    "backend/functions/auth.config.test.ts": `import "node:test";`,
     "backend/functions/runtime.ts": `/* directive */ "use strict"; "use node";
       import { basename } from "node:path";
       import { action } from "./_generated/server";
       export const run = action({ handler: () => basename("/root/node") });`,
     "backend/functions/cache/convex.config.ts": localConfig,
+    "backend/functions/cache/auth.config.test.ts": `import "node:test";`,
     "backend/functions/cache/schema.ts": `import { defineSchema, defineTable } from "convex/server";
       import { v } from "convex/values";
       export const status = v.string();
@@ -564,6 +566,14 @@ const componentGraph = Effect.fn("BundleTest.componentGraph")(function* (
     (component) => component.definitionPath,
   );
   const cache = children[definition.mounts[0].definitionPath];
+  NodeAssert.ok(Array.some(modules, (module) => module.role === "auth"));
+  NodeAssert.equal(
+    Array.some(
+      cache.modules,
+      (module) => module.path === "auth.config.test.js",
+    ),
+    false,
+  );
   const queue = children[definition.mounts[2].definitionPath];
   NodeAssert.equal(queue.definition.dependencies.length, 1);
   const worker = children[queue.definition.dependencies[0]];

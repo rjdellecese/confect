@@ -11,6 +11,7 @@ import * as Option from "effect/Option";
 import type * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
 import * as Ref from "effect/Ref";
+import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
@@ -80,7 +81,7 @@ type EntryFilter = (entry: FileSystem.DirectoryEntry) => boolean;
 const isSourceEntry: EntryFilter = ({ name, type }) =>
   name !== "_generated" &&
   name !== "node_modules" &&
-  (type === "Directory" || /\.c?[jt]s$/u.test(name));
+  (type !== "File" || /\.c?[jt]s$/u.test(name));
 
 const isBundleEntry: EntryFilter = ({ name, type }) =>
   name !== "node_modules" &&
@@ -120,7 +121,10 @@ export interface Recorder {
     absolutePath: string,
     role?: typeof ObservationRole.Type,
   ) => Effect.Effect<void>;
-  readonly observeDirectory: (absolutePath: string) => Effect.Effect<void>;
+  readonly observeSourceDirectory: (
+    absolutePath: string,
+  ) => Effect.Effect<void>;
+  readonly readSourceDirectory: FileSystem.FileSystem["readDirectoryEntries"];
   readonly observeBundleCandidate: (
     path: Path.Path,
     candidate: string,
@@ -219,6 +223,35 @@ export const make = Effect.gen(function* (): Effect.gen.Return<
           ),
           role,
         );
+  const readDirectory = (absolutePath: string, include: EntryFilter) => {
+    const listing = Effect.result(
+      fileSystem.readDirectoryEntries(absolutePath),
+    );
+    const version = (result: Effect.Success<typeof listing>) =>
+      Result.match(result, {
+        onFailure: (error) =>
+          Version.Unavailable({ reason: error.reason._tag }),
+        onSuccess: (entries) => directoryVersion(entries, include),
+      });
+    return { listing, version, readVersion: Effect.map(listing, version) };
+  };
+  const readSourceDirectory = Effect.fnUntraced(function* (
+    absolutePath: string,
+  ) {
+    const { listing, version, readVersion } = readDirectory(
+      absolutePath,
+      isSourceEntry,
+    );
+    const result = yield* listing;
+    yield* Ref.update(observations, (current) =>
+      HashMap.set(
+        current,
+        { absolutePath, kind: "Directory" },
+        { role: "Input", version: version(result), readVersion },
+      ),
+    );
+    return yield* Effect.fromResult(result);
+  });
   const observeDirectory = (
     absolutePath: string,
     kind: Exclude<Probe["kind"], "File">,
@@ -226,13 +259,7 @@ export const make = Effect.gen(function* (): Effect.gen.Return<
   ) =>
     observe(
       { absolutePath, kind },
-      fileSystem.readDirectoryEntries(absolutePath).pipe(
-        Effect.match({
-          onFailure: (error) =>
-            Version.Unavailable({ reason: error.reason._tag }),
-          onSuccess: (entries) => directoryVersion(entries, include),
-        }),
-      ),
+      readDirectory(absolutePath, include).readVersion,
       "Input",
     );
   const observeBundleCandidate = Effect.fnUntraced(function* (
@@ -280,8 +307,9 @@ export const make = Effect.gen(function* (): Effect.gen.Return<
   return {
     acknowledgeOutput,
     observeFile,
-    observeDirectory: (directory) =>
+    observeSourceDirectory: (directory) =>
       observeDirectory(directory, "Directory", isSourceEntry),
+    readSourceDirectory,
     observeBundleCandidate,
     observeInventoryDirectory: (directory) =>
       ModulePath.isInstalled(directory)
@@ -349,9 +377,14 @@ export const hasChanged = (
       ? inputs
       : HashMap.filter(
           inputs,
-          (_, probe) =>
+          ({ version }, probe) =>
             probe.kind === "ImportShadows" ||
-            !HashMap.has(previousInputs, probe),
+            !HashMap.has(previousInputs, probe) ||
+            (probe.kind === "Directory" &&
+              !Equal.equals(
+                HashMap.getUnsafe(previousInputs, probe).version,
+                version,
+              )),
         );
     const matches = yield* Effect.forEach(
       [...previousInputs, ...newProbes],

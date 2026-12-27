@@ -184,6 +184,25 @@ layer(NodeServices.layer, {
   );
 
   it.effect.each(BinaryConsumer.Runtime.literals)(
+    "does not upload an incomplete app while a source directory is linked on %s",
+    (runtime) =>
+      Effect.gen(function* () {
+        const { fileSystem, absolutePath, requested, startDirect, write } =
+          yield* application;
+        yield* write("shared/tasks.ts", `export const name = "task";`);
+        const link = absolutePath("confect/tasks");
+        yield* fileSystem.symlink(absolutePath("shared"), link);
+        const expectReport = yield* startDirect(runtime);
+        yield* expectReport("UnsupportedSourceEntryError");
+        expect(requested).not.toHaveBeenCalled();
+        yield* fileSystem.remove(link);
+        yield* expectReport("RequestRejectedError");
+        expect(requested).toHaveBeenCalledTimes(1);
+      }),
+    60_000,
+  );
+
+  it.effect.each(BinaryConsumer.Runtime.literals)(
     "recovers declaration and bundle-only inputs in direct dev on %s",
     (runtime) =>
       Effect.gen(function* () {

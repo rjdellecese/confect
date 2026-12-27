@@ -221,7 +221,7 @@ const moduleFiles = (
       return (
         absoluteFilePath === configFilePath ||
         (moduleExtension.test(name) &&
-          (!/^[.#]|[.].*[.]/u.test(name) || /^auth\.config\./iu.test(name)))
+          (!/^[.#]|[.].*[.]/u.test(name) || moduleStem(name) === "auth.config"))
       );
     }),
     Order.mapInput(String.Order, (entry: Entry) => entry.logicalModulePath),
