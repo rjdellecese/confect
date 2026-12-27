@@ -59,7 +59,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/confect-setup
-      - run: pnpm exec vitest run --project @confect/core --project @confect/js --project @confect/react --project @confect/server --project @confect/ui --coverage
+      - name: Test unit suites and compiler and bundle contracts on Node.js and Bun
+        run: pnpm exec vitest run --project @confect/alchemy --project @confect/bundle --project @confect/compiler --project @confect/core --project @confect/deploy --project @confect/js --project @confect/react --project @confect/server --project @confect/ui --coverage
 
   test-cli:
     name: Test (cli, ${{ matrix.os }})
@@ -72,6 +73,66 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/confect-setup
       - run: pnpm --filter @confect/cli test
+      - name: Run the installed CLI on Node.js and Bun
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/packed-cli"
+          mkdir -p "$app/confect/tasks"
+          cp apps/example/confect/notes_and_random/random.{spec,impl}.ts "$app/confect/tasks/"
+          for package in cli compiler core server bundle deploy; do
+            pnpm --filter "@confect/$package" pack --out "$app/$package.tgz"
+          done
+          (
+            mkdir "$RUNNER_TEMP/compiler-only"
+            cd "$RUNNER_TEMP/compiler-only"
+            printf '{"private":true,"type":"module"}\n' > package.json
+            npm install --ignore-scripts --no-audit --no-fund --strict-peer-deps \
+              ../packed-cli/{core,server,compiler}.tgz convex@1.48.0 effect@4.2.0
+            if grep -E '@confect/(alchemy|bundle|cli|deploy)|@distilled.cloud/|node_modules/alchemy' package-lock.json; then
+              exit 1
+            fi
+            node --input-type=module -e 'import "@confect/compiler"'
+            bun --no-env-file --no-install -e 'import "@confect/compiler"'
+          )
+          node --input-type=module - "$app" <<'JS'
+          import * as NodeFileSystem from "node:fs";
+          import cli from "./packages/cli/package.json" with { type: "json" };
+          const { effect, convex } = cli.devDependencies;
+          NodeFileSystem.writeFileSync(`${process.argv[2]}/package.json`, JSON.stringify({
+            type: "module",
+            private: true,
+            dependencies: {
+              "@confect/cli": "file:cli.tgz",
+              "@confect/bundle": "file:bundle.tgz",
+              "@confect/compiler": "file:compiler.tgz",
+              "@confect/core": "file:core.tgz",
+              "@confect/deploy": "file:deploy.tgz",
+              "@confect/server": "file:server.tgz",
+              "@effect/platform-node": effect,
+              effect,
+              convex,
+            },
+          }));
+          JS
+          cd "$app"
+          printf '%s\n' 'packages: []' 'allowBuilds:' '  esbuild: false' 'overrides:' > pnpm-workspace.yaml
+          for package in bundle compiler deploy; do
+            printf '  "@confect/%s": "file:%s.tgz"\n' "$package" "$package" >> pnpm-workspace.yaml
+          done
+          pnpm install --no-frozen-lockfile --ignore-scripts --strict-peer-dependencies
+          pnpm exec confect build --target bundle --out node.json
+          bunx --bun --no-install confect build --target bundle --out bun.json
+          test -s node.json
+          test -s bun.json
+          test ! -e convex
+          test ! -e confect/_generated
+          mkdir convex
+          pnpm exec confect codegen >node.log
+          grep -F "Confect build runtime: Node.js $(node -p 'process.versions.node')" node.log
+          bunx --bun --no-install confect build --target convex >bun.log
+          grep -F "Confect build runtime: Bun $(bun --version)" bun.log
+          grep -F "getNumber" convex/tasks/random.ts
 
   test-oxlint-rules:
     name: Test (oxlint-rules)
@@ -111,6 +172,38 @@ jobs:
       - run: pnpm test:server:local-backend
       - run: pnpm test:js:local-backend
       - run: pnpm test:ui:local-backend
+
+  deployment-routes:
+    name: Deployment routes (Linux, Node.js and Bun)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/confect-setup
+      - run: pnpm --filter confect-local-backend typecheck
+      - name: Compare clean deployments on disposable loopback backends
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset CONVEX_TEAM_ACCESS_TOKEN
+          cd "$RUNNER_TEMP"
+          release=precompiled-2026-12-17-eff3605
+          asset=convex-local-backend-x86_64-unknown-linux-gnu.zip
+          curl --retry 3 -fsSL "https://github.com/convex/convex-backend/releases/download/$release/$asset" -o backend.zip
+          echo "2fb1098b713d15a92e5a3570392149855d7a9a6999efb9675cb364e5c45ef4b0  backend.zip" | sha256sum -c -
+          unzip -q backend.zip
+          cd "$GITHUB_WORKSPACE/tools/local-backend"
+          sudo -n /usr/bin/unshare --net /bin/sh -ec '
+            /usr/sbin/ip link set lo up
+            exec /usr/bin/setpriv --reuid "$1" --regid "$2" --clear-groups --no-new-privs \
+              /usr/bin/env -i PATH="$3" /bin/sh -es -- "$4"
+          ' -- "$(id -u)" "$(id -g)" "$PATH" "$RUNNER_TEMP/convex-local-backend" <<'CHECK'
+          test "$(id -u)" != 0
+          for suite in routes cliPush cliWatch; do
+            node "test/$suite.ts" "$1"
+            bun --no-env-file --no-install "test/$suite.ts" "$1"
+          done
+          CHECK
 
   codegen-fixtures:
     name: Codegen (fixtures)
@@ -169,7 +262,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/confect-setup
-      - run: pnpm check:consumers --profile ${{ matrix.profile }} --lane ${{ matrix.lane }} --manager ${{ matrix.manager }} --report ${{ runner.temp }}/consumer-result.json
+      - name: Check installed consumers including Node.js and Bun compiler workers
+        run: pnpm check:consumers --profile ${{ matrix.profile }} --lane ${{ matrix.lane }} --manager ${{ matrix.manager }} --report ${{ runner.temp }}/consumer-result.json
       - uses: actions/upload-artifact@v7
         if: always()
         with:

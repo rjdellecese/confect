@@ -52,9 +52,21 @@ it("enables every installed Effect rule except the explicit policy opt-outs", ()
       rule,
     );
   }
+  const experimentalUsage = "effecttsgo/experimental-api-usage";
+  expect(
+    Array.filter(
+      config.overrides,
+      (override) => experimentalUsage in override.rules,
+    ),
+  ).toEqual([
+    { files: ["packages/ui/**"], rules: { [experimentalUsage]: "off" } },
+  ]);
   for (const override of config.overrides) {
     const rules: Readonly<Record<string, unknown>> = override.rules;
-    for (const rule of Array.filter(effectRules, (name) => name in rules)) {
+    for (const rule of Array.filter(
+      effectRules,
+      (name) => name !== experimentalUsage && name in rules,
+    )) {
       assert.strictEqual(
         rules[rule],
         Array.contains(disabledRules, rule) ? "off" : "error",

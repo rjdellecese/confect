@@ -1,54 +1,48 @@
-import { GroupSpec as GroupSpec_, Spec } from "@confect/core";
-import clientsSpec from "../clients.spec";
-import groups_authenticationSpec from "../groups/authentication.spec";
-import groups_cacheControlSpec from "../groups/cacheControl.spec";
-import groups_cacheStubbedSpec from "../groups/cacheStubbed.spec";
-import groups_contextReuseSpec from "../groups/contextReuse.spec";
-import groups_documentIdsSpec from "../groups/documentIds.spec";
-import groups_environmentSpec from "../groups/environment.spec";
-import groups_httpVectorsSpec from "../groups/httpVectors.spec";
-import groups_metadataSpec from "../groups/metadata.spec";
-import groups_paginationSpec from "../groups/pagination.spec";
-import groups_queryStreamSpec from "../groups/queryStream.spec";
-import groups_rootDependenciesSpec from "../groups/rootDependencies.spec";
-import groups_schedulingSpec from "../groups/scheduling.spec";
-import groups_storageSpec from "../groups/storage.spec";
-import groups_transactionsSpec from "../groups/transactions.spec";
-import metadataNodeSpec from "../metadataNode.spec";
-import rootDependenciesNodeSpec from "../rootDependenciesNode.spec";
+import * as Spec from "@confect/core/Spec";
+import * as GroupSpec from "@confect/core/GroupSpec";
+import group0 from "../clients.spec";
+import group1 from "../groups/authentication.spec";
+import group2 from "../groups/cacheControl.spec";
+import group3 from "../groups/cacheStubbed.spec";
+import group4 from "../groups/contextReuse.spec";
+import group5 from "../groups/documentIds.spec";
+import group6 from "../groups/environment.spec";
+import group7 from "../groups/httpVectors.spec";
+import group8 from "../groups/metadata.spec";
+import group9 from "../groups/pagination.spec";
+import group10 from "../groups/queryStream.spec";
+import group11 from "../groups/rootDependencies.spec";
+import group12 from "../groups/scheduling.spec";
+import group13 from "../groups/storage.spec";
+import group14 from "../groups/transactions.spec";
+import group15 from "../metadataNode.spec";
+import group16 from "../rootDependenciesNode.spec";
 
-/**
- * Function contract for the application, assembled from its group specs. Use it
- * to inspect the complete function tree without loading handler implementations
- * or evaluating the functions' schema factories.
- *
- * @category models
- */
-const spec: Spec.Spec<{
-  readonly clients: GroupSpec_.NamedAt<typeof clientsSpec, "clients">;
-  readonly groups: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "groups", never, GroupSpec_.NamedAt<typeof groups_authenticationSpec, "authentication"> | GroupSpec_.NamedAt<typeof groups_cacheControlSpec, "cacheControl"> | GroupSpec_.NamedAt<typeof groups_cacheStubbedSpec, "cacheStubbed"> | GroupSpec_.NamedAt<typeof groups_contextReuseSpec, "contextReuse"> | GroupSpec_.NamedAt<typeof groups_documentIdsSpec, "documentIds"> | GroupSpec_.NamedAt<typeof groups_environmentSpec, "environment"> | GroupSpec_.NamedAt<typeof groups_httpVectorsSpec, "httpVectors"> | GroupSpec_.NamedAt<typeof groups_metadataSpec, "metadata"> | GroupSpec_.NamedAt<typeof groups_paginationSpec, "pagination"> | GroupSpec_.NamedAt<typeof groups_queryStreamSpec, "queryStream"> | GroupSpec_.NamedAt<typeof groups_rootDependenciesSpec, "rootDependencies"> | GroupSpec_.NamedAt<typeof groups_schedulingSpec, "scheduling"> | GroupSpec_.NamedAt<typeof groups_storageSpec, "storage"> | GroupSpec_.NamedAt<typeof groups_transactionsSpec, "transactions">>, "groups">;
-  readonly metadataNode: GroupSpec_.NamedAt<typeof metadataNodeSpec, "metadataNode">;
-  readonly rootDependenciesNode: GroupSpec_.NamedAt<typeof rootDependenciesNodeSpec, "rootDependenciesNode">;
-}> = Spec.fromGroups({
-  ["clients"]: clientsSpec,
-  ["groups"]: GroupSpec_.addGroupsAt(GroupSpec_.make(), {
-    ["authentication"]: groups_authenticationSpec,
-    ["cacheControl"]: groups_cacheControlSpec,
-    ["cacheStubbed"]: groups_cacheStubbedSpec,
-    ["contextReuse"]: groups_contextReuseSpec,
-    ["documentIds"]: groups_documentIdsSpec,
-    ["environment"]: groups_environmentSpec,
-    ["httpVectors"]: groups_httpVectorsSpec,
-    ["metadata"]: groups_metadataSpec,
-    ["pagination"]: groups_paginationSpec,
-    ["queryStream"]: groups_queryStreamSpec,
-    ["rootDependencies"]: groups_rootDependenciesSpec,
-    ["scheduling"]: groups_schedulingSpec,
-    ["storage"]: groups_storageSpec,
-    ["transactions"]: groups_transactionsSpec,
-  }),
-  ["metadataNode"]: metadataNodeSpec,
-  ["rootDependenciesNode"]: rootDependenciesNodeSpec,
-}) as typeof spec;
-
+/** The complete application contract without implementations or eager codecs. */
+const spec = Spec.fromGroups({
+  ["clients"]: group0,
+  ["groups"]: GroupSpec.addGroupsAt(GroupSpec.make(), {
+  ["authentication"]: group1,
+  ["cacheControl"]: group2,
+  ["cacheStubbed"]: group3,
+  ["contextReuse"]: group4,
+  ["documentIds"]: group5,
+  ["environment"]: group6,
+  ["httpVectors"]: group7,
+  ["metadata"]: group8,
+  ["pagination"]: group9,
+  ["queryStream"]: group10,
+  ["rootDependencies"]: group11,
+  ["scheduling"]: group12,
+  ["storage"]: group13,
+  ["transactions"]: group14,
+}),
+  ["metadataNode"]: group15,
+  ["rootDependenciesNode"]: group16,
+}) as Spec.Spec<{
+  readonly clients: GroupSpec.NamedAt<typeof group0, "clients">;
+  readonly groups: GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "groups", never, GroupSpec.NamedAt<typeof group1, "authentication"> | GroupSpec.NamedAt<typeof group2, "cacheControl"> | GroupSpec.NamedAt<typeof group3, "cacheStubbed"> | GroupSpec.NamedAt<typeof group4, "contextReuse"> | GroupSpec.NamedAt<typeof group5, "documentIds"> | GroupSpec.NamedAt<typeof group6, "environment"> | GroupSpec.NamedAt<typeof group7, "httpVectors"> | GroupSpec.NamedAt<typeof group8, "metadata"> | GroupSpec.NamedAt<typeof group9, "pagination"> | GroupSpec.NamedAt<typeof group10, "queryStream"> | GroupSpec.NamedAt<typeof group11, "rootDependencies"> | GroupSpec.NamedAt<typeof group12, "scheduling"> | GroupSpec.NamedAt<typeof group13, "storage"> | GroupSpec.NamedAt<typeof group14, "transactions">>, "groups">;
+  readonly metadataNode: GroupSpec.NamedAt<typeof group15, "metadataNode">;
+  readonly rootDependenciesNode: GroupSpec.NamedAt<typeof group16, "rootDependenciesNode">;
+}>;
 export default spec;

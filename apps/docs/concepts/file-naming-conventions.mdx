@@ -4,11 +4,11 @@ title: "File Naming Conventions"
 description: "Recommended patterns for organizing spec, impl, and related files in your confect directory."
 ---
 
-Confect requires a small number of fixed entry-point files in your `confect/` directory (see [Project Structure](/concepts/project-structure)). Beyond those, organize your API as colocated `*.spec.ts`/`*.impl.ts` pairs, one pair per group. The group's name is the file's path within `confect/` (its stem for top-level groups, the dot-joined directory path for nested groups).
+Organize your API as colocated `*.spec.ts`/`*.impl.ts` pairs in `confect/`, one pair per group. The group's name is the file's path within `confect/` (its stem for top-level groups, the dot-joined directory path for nested groups). See [Project Structure](/concepts/project-structure) for optional entry points.
 
 ## Spec and impl files
 
-Name each group's spec and impl with `.spec.ts` and `.impl.ts` suffixes. Each file must default-export its `GroupSpec` or `GroupImpl`; additional named exports on `.spec.ts` (for example error classes) are fine.
+Name each group's spec and impl with `.spec.ts` and `.impl.ts` suffixes. Each file must default-export its `GroupSpec` or `GroupImpl`; additional named exports on `.spec.ts` (for example error classes) are fine. The impl must import its sibling spec directly as a value.
 
 By convention, default-import a group spec as `<name>Spec` and an application table as `<name>Table`. For example, `notesSpec` describes the functions in the `notes` group, while `notesTable` supplies its document schema and selects the table for reads and writes.
 
@@ -123,7 +123,10 @@ Putting it all together, a project using all of these conventions might look lik
 <Tree>
   <Tree.Folder name="confect" defaultOpen>
     <Tree.Folder name="_generated" defaultOpen>
+      <Tree.File name=".confect-outputs.json" />
+      <Tree.File name="components.ts" />
       <Tree.File name="convexSchema.ts" />
+      <Tree.File name="docs.ts" />
       <Tree.File name="refs.ts" />
       <Tree.File name="schema.ts" />
       <Tree.File name="server.ts" />

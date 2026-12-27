@@ -3,7 +3,7 @@ title: "Generated APIs"
 description: "Reference for Confect's generated function refs, service tags, document types, table schemas, and component registry."
 ---
 
-`confect codegen` creates application-specific helpers in `confect/_generated/`. This page describes their shared contracts; table names, function paths, document aliases, and installed components come from your project. Do not edit generated files directly.
+`confect build --target convex` (or `confect codegen`) creates application-specific helpers in `confect/_generated/`. This page describes their shared contracts; table names, function paths, document aliases, and installed components come from your project. Do not edit generated files directly.
 
 Import examples below are relative to a module directly inside `confect/`. Adjust the relative path for other locations. See [Project structure](/concepts/project-structure) for the full generated layout.
 
@@ -160,11 +160,11 @@ import { components } from "./_generated/components";
 import type { Components } from "./_generated/components";
 ```
 
-`Components` maps names installed with `app.use(...)` in `convex/convex.config.ts` to their component package's `ComponentApi` types. The `components` value exposes that typed registry. Entries use installed names, not a fixed set of Confect component names; the registry type is empty when none are installed.
+`Components` maps names installed with `app.use(...)` in your [app definition](/server/components) to their component package's `ComponentApi` types. The `components` value exposes that typed registry. Entries use installed names, not a fixed set of Confect component names; the registry type is empty when none are installed.
 
 Pass entries to component clients or their function references to native Convex APIs. They are Convex references, not Confect codec-bearing refs, and accessing the registry does not invoke a function.
 
-Use this module in implementation import graphs instead of `convex/_generated/api`: Confect emits it before Convex codegen runs. See [Components](/server/components) for installation and usage.
+Use this module for component references in implementations. Confect can generate the registry without the Convex SDK, but other runtime imports from `convex/_generated/` need that SDK first. See [Components](/server/components) for installation and usage.
 
 ## Generated deployment glue
 

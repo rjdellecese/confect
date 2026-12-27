@@ -9,7 +9,7 @@
     "@convex-dev/workpool": "0.5.1",
     "convex": "1.51.2",
     "convex-helpers": "0.1.137",
-    "effect": "4.2.0",
+    "effect": "4.2.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "vite": "8.4.4"
@@ -26,9 +26,13 @@
   "private": true,
   "scripts": {
     "build": "vite build --mode development",
+    "build:direct": "confect build --target bundle",
     "clean": "shx rm -rf dist node_modules",
     "convex-codegen": "pnpm convex codegen --typecheck=disable && tsrs --noEmit --project convex/tsconfig.json",
-    "dev": "concurrently --restart-tries=1 --prefix-colors=\"white.bold.bgCyan,white.bold.bgYellow,white.bold.bgGreen,white.bold.bgMagenta\" --prefix=\" {name} \" --names=\"VITE,CONVEX,CONFECT,TYPES\" \"vite\" \"convex dev --tail-logs --typecheck=disable\" \"confect dev\" \"pnpm typecheck:watch\"",
+    "deploy:direct": "confect deploy",
+    "dev": "concurrently --kill-others --names=\"VITE,TYPES\" \"vite\" \"pnpm typecheck:watch\"",
+    "dev:convex": "confect codegen && concurrently --kill-others --names=\"CONFECT,CONVEX\" \"confect dev\" \"convex dev --tail-logs --typecheck=disable\"",
+    "dev:direct": "confect dev --direct",
     "typecheck": "tsrs --noEmit --project tsconfig.json && tsrs --noEmit --project convex/tsconfig.json",
     "typecheck:inexact": "tsrs --noEmit --project tsconfig.json --exactOptionalPropertyTypes false --tsBuildInfoFile node_modules/.cache/tsrs/tsconfig.inexact.tsbuildinfo && tsrs --noEmit --project convex/tsconfig.json --exactOptionalPropertyTypes false",
     "typecheck:watch": "tsrs -b tsconfig.json convex/tsconfig.json --noEmit --watch --preserveWatchOutput"

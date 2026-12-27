@@ -1,3 +1,4 @@
 import registeredFunctions from "../../confect/_generated/registeredFunctions/groups/middlewareHelpers";
 
-export const firstUsername = registeredFunctions.firstUsername;
+const registered0 = registeredFunctions["firstUsername"];
+export { registered0 as firstUsername };

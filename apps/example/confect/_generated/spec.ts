@@ -1,36 +1,30 @@
-import { GroupSpec as GroupSpec_, Spec } from "@confect/core";
-import emailSpec from "../email.spec";
-import envSpec from "../env.spec";
-import notes_and_random_notesSpec from "../notes_and_random/notes.spec";
-import notes_and_random_randomSpec from "../notes_and_random/random.spec";
-import usersSpec from "../users.spec";
-import viewerSpec from "../viewer.spec";
-import workpoolSpec from "../workpool.spec";
+import * as Spec from "@confect/core/Spec";
+import * as GroupSpec from "@confect/core/GroupSpec";
+import group0 from "../email.spec";
+import group1 from "../env.spec";
+import group2 from "../notes_and_random/notes.spec";
+import group3 from "../notes_and_random/random.spec";
+import group4 from "../users.spec";
+import group5 from "../viewer.spec";
+import group6 from "../workpool.spec";
 
-/**
- * Function contract for the application, assembled from its group specs. Use it
- * to inspect the complete function tree without loading handler implementations
- * or evaluating the functions' schema factories.
- *
- * @category models
- */
-const spec: Spec.Spec<{
-  readonly email: GroupSpec_.NamedAt<typeof emailSpec, "email">;
-  readonly env: GroupSpec_.NamedAt<typeof envSpec, "env">;
-  readonly notes_and_random: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "notes_and_random", never, GroupSpec_.NamedAt<typeof notes_and_random_notesSpec, "notes"> | GroupSpec_.NamedAt<typeof notes_and_random_randomSpec, "random">>, "notes_and_random">;
-  readonly users: GroupSpec_.NamedAt<typeof usersSpec, "users">;
-  readonly viewer: GroupSpec_.NamedAt<typeof viewerSpec, "viewer">;
-  readonly workpool: GroupSpec_.NamedAt<typeof workpoolSpec, "workpool">;
-}> = Spec.fromGroups({
-  ["email"]: emailSpec,
-  ["env"]: envSpec,
-  ["notes_and_random"]: GroupSpec_.addGroupsAt(GroupSpec_.make(), {
-    ["notes"]: notes_and_random_notesSpec,
-    ["random"]: notes_and_random_randomSpec,
-  }),
-  ["users"]: usersSpec,
-  ["viewer"]: viewerSpec,
-  ["workpool"]: workpoolSpec,
-}) as typeof spec;
-
+/** The complete application contract without implementations or eager codecs. */
+const spec = Spec.fromGroups({
+  ["email"]: group0,
+  ["env"]: group1,
+  ["notes_and_random"]: GroupSpec.addGroupsAt(GroupSpec.make(), {
+  ["notes"]: group2,
+  ["random"]: group3,
+}),
+  ["users"]: group4,
+  ["viewer"]: group5,
+  ["workpool"]: group6,
+}) as Spec.Spec<{
+  readonly email: GroupSpec.NamedAt<typeof group0, "email">;
+  readonly env: GroupSpec.NamedAt<typeof group1, "env">;
+  readonly notes_and_random: GroupSpec.NamedAt<GroupSpec.GroupSpec<"Convex", "notes_and_random", never, GroupSpec.NamedAt<typeof group2, "notes"> | GroupSpec.NamedAt<typeof group3, "random">>, "notes_and_random">;
+  readonly users: GroupSpec.NamedAt<typeof group4, "users">;
+  readonly viewer: GroupSpec.NamedAt<typeof group5, "viewer">;
+  readonly workpool: GroupSpec.NamedAt<typeof group6, "workpool">;
+}>;
 export default spec;

@@ -3,11 +3,16 @@
   "description": "Shared local Convex backend harness for integration tests.",
   "version": "0.0.0",
   "devDependencies": {
+    "@convex-dev/workpool": "0.5.1",
+    "@distilled.cloud/convex": "1.0.0-rc.24",
     "@effect/platform-node": "4.2.0",
     "@types/node": "26.6.12",
+    "alchemy": "2.0.0-beta.88",
     "convex": "1.51.2",
+    "convex-helpers": "0.1.137",
     "cross-env": "10.1.0",
-    "effect": "4.2.0",
+    "effect": "4.2.2",
+    "esbuild": "0.27.0",
     "tsrs": "7.1.0",
     "vitest": "5.1.2"
   },
@@ -20,7 +25,13 @@
   "private": true,
   "scripts": {
     "clean": "shx rm -rf node_modules",
-    "codegen": "cd fixtures && pnpm confect codegen && cross-env CONVEX_AGENT_MODE=anonymous pnpm convex dev --once --typecheck=disable --tail-logs=disable",
+    "codegen": "cd fixtures && pnpm exec confect build --target convex && cross-env CONVEX_AGENT_MODE=anonymous pnpm convex dev --once --typecheck=disable --tail-logs=disable",
+    "test:cli-push": "unshare -rn sh -ec 'ip link set lo up; env -i PATH=\"$PATH\" node test/cliPush.ts \"$@\"; exec env -i PATH=\"$PATH\" bun --no-env-file --no-install test/cliPush.ts \"$@\"' --",
+    "test:cli-watch": "unshare -rn sh -ec 'ip link set lo up; env -i PATH=\"$PATH\" node test/cliWatch.ts \"$@\"; exec env -i PATH=\"$PATH\" bun --no-env-file --no-install test/cliWatch.ts \"$@\"' --",
+    "test:convex-cli": "unshare -rn sh -ec 'ip link set lo up; exec env -i PATH=\"$PATH\" node test/convexCli.ts \"$@\"' --",
+    "test:direct-push": "node test/directPush.ts",
+    "test:example-push": "unshare -rn sh -ec 'ip link set lo up; env -i PATH=\"$PATH\" node test/examplePush.ts \"$@\"; exec env -i PATH=\"$PATH\" bun --no-env-file --no-install test/examplePush.ts \"$@\"' --",
+    "test:routes": "unshare -rn sh -ec 'ip link set lo up; env -i PATH=\"$PATH\" node test/routes.ts \"$@\"; exec env -i PATH=\"$PATH\" bun --no-env-file --no-install test/routes.ts \"$@\"' --",
     "typecheck": "tsrs --project tsconfig.json",
     "typecheck:inexact": "tsrs --project tsconfig.json --exactOptionalPropertyTypes false"
   },

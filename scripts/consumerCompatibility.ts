@@ -1,4 +1,5 @@
 import * as Array from "effect/Array";
+import * as Match from "effect/Match";
 import * as String from "effect/String";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
@@ -25,12 +26,29 @@ export type Manifest = typeof Manifest.Type;
 
 export const profiles = {
   react: {
-    packages: ["core", "server", "cli", "react"],
+    packages: [
+      "core",
+      "server",
+      "compiler",
+      "bundle",
+      "deploy",
+      "cli",
+      "react",
+    ],
     hosts: { react: "^19.0.0" },
     baseline: { react: "19.3.0" },
   },
   ui: {
-    packages: ["core", "server", "cli", "js", "ui"],
+    packages: [
+      "core",
+      "server",
+      "compiler",
+      "bundle",
+      "deploy",
+      "cli",
+      "js",
+      "ui",
+    ],
     hosts: { effect: uiManifest.peerDependencies.effect },
     baseline: {},
   },
@@ -229,31 +247,39 @@ export const packedManifestProblems = (
   packed: Manifest,
   versions: Readonly<Record<string, string>>,
 ): ReadonlyArray<string> => {
-  const problems: Array<string> = [];
-  if (source.name !== packed.name || source.version !== packed.version) {
-    problems.push("Packed identity differs from source");
-  }
-  for (const field of [
+  const fields = [
     "dependencies",
     "peerDependencies",
     "optionalDependencies",
-  ] as const) {
-    for (const [name, range] of Record.toEntries(source[field] ?? {})) {
-      const expected = range === "workspace:^" ? `^${versions[name]}` : range;
-      if (
-        String.startsWith("workspace:")(expected) ||
-        packed[field]?.[name] !== expected
-      ) {
-        problems.push(
-          `${field}.${name}: expected ${expected}, got ${packed[field]?.[name]}`,
-        );
-      }
-    }
-    for (const name of Record.keys(packed[field] ?? {})) {
-      if (!(name in (source[field] ?? {}))) {
-        problems.push(`Unexpected ${field}.${name}`);
-      }
-    }
-  }
-  return problems;
+  ] as const;
+  return [
+    ...(source.name !== packed.name || source.version !== packed.version
+      ? ["Packed identity differs from source"]
+      : []),
+    ...Array.flatMap(fields, (field) => [
+      ...Array.flatMap(
+        Record.toEntries(source[field] ?? {}),
+        ([name, range]) => {
+          const expected = Record.has(versions, name)
+            ? Match.value(range).pipe(
+                Match.when("workspace:^", () => `^${versions[name]}`),
+                Match.when("workspace:*", () => versions[name]),
+                Match.orElse((literal) => literal),
+              )
+            : range;
+          return String.startsWith("workspace:")(expected) ||
+            packed[field]?.[name] !== expected
+            ? [
+                `${field}.${name}: expected ${expected}, got ${packed[field]?.[name]}`,
+              ]
+            : [];
+        },
+      ),
+      ...Array.flatMap(Record.keys(packed[field] ?? {}), (name) =>
+        Record.has(source[field] ?? {}, name)
+          ? []
+          : [`Unexpected ${field}.${name}`],
+      ),
+    ]),
+  ];
 };

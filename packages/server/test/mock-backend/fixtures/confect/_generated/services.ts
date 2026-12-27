@@ -1,427 +1,114 @@
-import {
-  ActionCtx as ActionCtx_,
-  ActionRunner as ActionRunner_,
-  Auth as Auth_,
-  type DataModel,
-  DatabaseReader as DatabaseReader_,
-  DatabaseWriter as DatabaseWriter_,
-  DocumentIds as DocumentIds_,
-  ExecutionMetadata as ExecutionMetadata_,
-  MutationAuth as MutationAuth_,
-  MutationCtx as MutationCtx_,
-  MutationRunner as MutationRunner_,
-  MutationTransactionContext as MutationTransactionContext_,
-  QueryCtx as QueryCtx_,
-  QueryRunner as QueryRunner_,
-  QueryTransactionContext as QueryTransactionContext_,
-  RequestMetadata as RequestMetadata_,
-  Scheduler as Scheduler_,
-  Storage as Storage_,
-  StorageActionWriter as StorageActionWriter_,
-  StorageReader as StorageReader_,
-  StorageWriter as StorageWriter_,
-  TransactionMetadata as TransactionMetadata_,
-  VectorSearch as VectorSearch_,
-} from "@confect/server";
-import type schemaDefinition from "./schema";
+import type * as DataModel from "@confect/server/DataModel";
 import type { Docs } from "./docs";
+import type schema from "./schema";
+import * as AuthModule from "@confect/server/Auth";
+import * as MutationAuthModule from "@confect/server/MutationAuth";
+import * as ExecutionMetadataModule from "@confect/server/ExecutionMetadata";
+import * as RequestMetadataModule from "@confect/server/RequestMetadata";
+import * as TransactionMetadataModule from "@confect/server/TransactionMetadata";
+import * as SchedulerModule from "@confect/server/Scheduler";
+import * as StorageModule from "@confect/server/Storage";
+import * as StorageReaderModule from "@confect/server/StorageReader";
+import * as StorageWriterModule from "@confect/server/StorageWriter";
+import * as StorageActionWriterModule from "@confect/server/StorageActionWriter";
+import * as QueryTransactionContextModule from "@confect/server/QueryTransactionContext";
+import * as MutationTransactionContextModule from "@confect/server/MutationTransactionContext";
+import * as QueryRunnerModule from "@confect/server/QueryRunner";
+import * as MutationRunnerModule from "@confect/server/MutationRunner";
+import * as ActionRunnerModule from "@confect/server/ActionRunner";
+import * as DatabaseReaderModule from "@confect/server/DatabaseReader";
+import * as DatabaseWriterModule from "@confect/server/DatabaseWriter";
+import * as DocumentIdsModule from "@confect/server/DocumentIds";
+import * as VectorSearchModule from "@confect/server/VectorSearch";
+import * as QueryCtxModule from "@confect/server/QueryCtx";
+import * as MutationCtxModule from "@confect/server/MutationCtx";
+import * as ActionCtxModule from "@confect/server/ActionCtx";
 
-/**
- * Service tag for reading the caller's identity in queries, mutations, actions,
- * and HTTP handlers. The service's `userIdentity` Effect fails with
- * `NoUserIdentityFoundError` when the caller is unauthenticated.
- *
- * @category tags
- */
-export const Auth = Auth_.Auth;
-/**
- * Effect environment requirement for {@link Auth}.
- *
- * @category context
- */
+/** Service tag for Auth. */
+export const Auth = AuthModule.Auth;
+/** Effect requirement for Auth. */
 export type Auth = typeof Auth.Identifier;
-
-/**
- * Service tag for signing deployment JWTs in mutations. Pass `SignJwtOptions` to
- * the service's `signJwt` method; signing failures are defects.
- *
- * @category tags
- */
-export const MutationAuth = MutationAuth_.MutationAuth;
-/**
- * Effect environment requirement for {@link MutationAuth}.
- *
- * @category context
- */
+/** Service tag for MutationAuth. */
+export const MutationAuth = MutationAuthModule.MutationAuth;
+/** Effect requirement for MutationAuth. */
 export type MutationAuth = typeof MutationAuth.Identifier;
-
-/**
- * Service tag for reading function and deployment metadata in queries, mutations,
- * actions, and HTTP handlers.
- *
- * @category tags
- */
-export const ExecutionMetadata = ExecutionMetadata_.ExecutionMetadata;
-/**
- * Effect environment requirement for {@link ExecutionMetadata}.
- *
- * @category context
- */
+/** Service tag for ExecutionMetadata. */
+export const ExecutionMetadata = ExecutionMetadataModule.ExecutionMetadata;
+/** Effect requirement for ExecutionMetadata. */
 export type ExecutionMetadata = typeof ExecutionMetadata.Identifier;
-
-/**
- * Service tag for reading metadata about the current request in mutations,
- * actions, and HTTP handlers. Queries do not provide request metadata.
- *
- * @category tags
- */
-export const RequestMetadata = RequestMetadata_.RequestMetadata;
-/**
- * Effect environment requirement for {@link RequestMetadata}.
- *
- * @category context
- */
+/** Service tag for RequestMetadata. */
+export const RequestMetadata = RequestMetadataModule.RequestMetadata;
+/** Effect requirement for RequestMetadata. */
 export type RequestMetadata = typeof RequestMetadata.Identifier;
-
-/**
- * Service tag for reading transaction metrics and the snapshot timestamp in
- * queries and mutations, and the commit timestamp placeholder in mutations.
- *
- * @category tags
- */
-export const TransactionMetadata = TransactionMetadata_.TransactionMetadata;
-/**
- * Effect environment requirement for {@link TransactionMetadata}.
- *
- * @category context
- */
+/** Service tag for TransactionMetadata. */
+export const TransactionMetadata = TransactionMetadataModule.TransactionMetadata;
+/** Effect requirement for TransactionMetadata. */
 export type TransactionMetadata = typeof TransactionMetadata.Identifier;
-
-/**
- * Service tag for scheduling mutations and actions from mutations, actions, and
- * HTTP handlers. Schedule a reference after an Effect `Duration` or at a
- * `DateTime`; use the returned scheduled-function ID to cancel the job.
- *
- * **Gotchas**
- *
- * Argument encoding can throw before the scheduling method returns an Effect.
- *
- * @category tags
- */
-export const Scheduler = Scheduler_.Scheduler;
-/**
- * Effect environment requirement for {@link Scheduler}.
- *
- * @category context
- */
+/** Service tag for Scheduler. */
+export const Scheduler = SchedulerModule.Scheduler;
+/** Effect requirement for Scheduler. */
 export type Scheduler = typeof Scheduler.Identifier;
-
-/**
- * Service tag for working with files in Convex storage. Queries, mutations,
- * actions, and HTTP handlers can resolve a storage ID to a URL; a missing file
- * fails with `BlobNotFoundError`.
- *
- * **Details**
- *
- * Upload URL generation and deletion require {@link StorageWriter}. Reading and
- * storing blobs require {@link StorageActionWriter}. Mutations, actions, and HTTP
- * handlers provide both writer services.
- *
- * @category tags
- */
-export const Storage = Storage_.Storage;
-/**
- * Effect environment requirement for {@link Storage}.
- *
- * @category context
- */
+/** Service tag for Storage. */
+export const Storage = StorageModule.Storage;
+/** Effect requirement for Storage. */
 export type Storage = typeof Storage.Identifier;
-
-/**
- * Compatibility tag for resolving storage IDs to URLs in queries, mutations,
- * actions, and HTTP handlers. A missing file fails with `BlobNotFoundError`.
- *
- * @see {@link Storage} for the storage API recommended for new code.
- * @category tags
- */
-export const StorageReader = StorageReader_.StorageReader;
-/**
- * Compatibility environment requirement for {@link StorageReader}; use
- * {@link Storage} in new code.
- *
- * @category context
- */
+/** Service tag for StorageReader. */
+export const StorageReader = StorageReaderModule.StorageReader;
+/** Effect requirement for StorageReader. */
 export type StorageReader = typeof StorageReader.Identifier;
-
-/**
- * Compatibility tag for generating upload URLs and deleting stored files in
- * mutations, actions, and HTTP handlers. The service reports deletion failures as
- * `BlobNotFoundError`.
- *
- * @see {@link Storage} for the storage API recommended for new code.
- * @category tags
- */
-export const StorageWriter = StorageWriter_.StorageWriter;
-/**
- * Compatibility environment requirement for {@link StorageWriter}; use
- * {@link Storage} in new code.
- *
- * @category context
- */
+/** Service tag for StorageWriter. */
+export const StorageWriter = StorageWriterModule.StorageWriter;
+/** Effect requirement for StorageWriter. */
 export type StorageWriter = typeof StorageWriter.Identifier;
-
-/**
- * Compatibility tag for reading and storing blobs in mutations, actions, and HTTP
- * handlers. A missing blob fails with `BlobNotFoundError`; storing a blob accepts
- * an optional SHA-256 checksum and returns a storage ID.
- *
- * @see {@link Storage} for the storage API recommended for new code.
- * @category tags
- */
-export const StorageActionWriter = StorageActionWriter_.StorageActionWriter;
-/**
- * Compatibility environment requirement for {@link StorageActionWriter}; use
- * {@link Storage} in new code.
- *
- * @category context
- */
+/** Service tag for StorageActionWriter. */
+export const StorageActionWriter = StorageActionWriterModule.StorageActionWriter;
+/** Effect requirement for StorageActionWriter. */
 export type StorageActionWriter = typeof StorageActionWriter.Identifier;
-
-/**
- * Service tag for searching a table's vector index from actions or a schema-typed
- * HTTP router. Call the service with the table name, index, and search options to
- * get ranked document IDs and scores.
- *
- * **Gotchas**
- *
- * Results do not contain decoded documents. A Convex search failure is a defect.
- *
- * @public
- * @category tags
- */
-export const VectorSearch: VectorSearch_.VectorSearchTag<
-  DataModel.FromDatabaseSchema<typeof schemaDefinition>
-> = VectorSearch_.VectorSearch<DataModel.FromDatabaseSchema<typeof schemaDefinition>>();
-/**
- * Effect environment requirement for {@link VectorSearch}.
- *
- * @public
- * @category context
- */
-export type VectorSearch = typeof VectorSearch.Identifier;
-
-/**
- * Service tag for validating document IDs in queries and mutations. Use `parse` to
- * check a string against one table or `identify` to find its table among the
- * application's tables and Convex's system tables.
- *
- * **Gotchas**
- *
- * Both methods return `None` for an invalid ID. A match does not prove a document
- * exists.
- *
- * @public
- * @category tags
- */
-export const DocumentIds: DocumentIds_.DocumentIdsTag<typeof schemaDefinition> = DocumentIds_.DocumentIds<typeof schemaDefinition>();
-/**
- * Effect environment requirement for {@link DocumentIds}.
- *
- * @public
- * @category context
- */
-export type DocumentIds = typeof DocumentIds.Identifier;
-
-/**
- * Service tag for reading decoded documents in queries and mutations. Pass a
- * generated application table handle or a system table handle to `reader.table`.
- *
- * **Gotchas**
- *
- * A decoding failure is a typed `DocumentDecodeError`. Looking up a missing
- * document with `get(id)` fails with `GetByIdFailure` rather than returning an
- * empty result.
- *
- * @public
- * @category tags
- */
-export const DatabaseReader: DatabaseReader_.DatabaseReaderTag<
-  typeof schemaDefinition,
-  Docs
-> = DatabaseReader_.DatabaseReader<typeof schemaDefinition, Docs>();
-/**
- * Effect environment requirement for {@link DatabaseReader}.
- *
- * @public
- * @category context
- */
-export type DatabaseReader = typeof DatabaseReader.Identifier;
-
-/**
- * Service tag for writing documents in mutations. Pass a generated application
- * table handle to `writer.table` to insert, patch, replace, or delete documents.
- * Inserts, patches, and replacements encode values through the table schema.
- *
- * @see {@link DatabaseReader} for reading application and system tables.
- * @public
- * @category tags
- */
-export const DatabaseWriter: DatabaseWriter_.DatabaseWriterTag<
-  typeof schemaDefinition,
-  Docs
-> = DatabaseWriter_.DatabaseWriter<typeof schemaDefinition, Docs>();
-/**
- * Effect environment requirement for {@link DatabaseWriter}.
- *
- * @public
- * @category context
- */
-export type DatabaseWriter = typeof DatabaseWriter.Identifier;
-
-/**
- * Capability used by generated runners. Instead of yielding this tag, pass
- * transactionLimits to runQuery on the yielded QueryRunner in a query or mutation.
- * @internal
- */
-export const QueryTransactionContext = QueryTransactionContext_.QueryTransactionContext;
-/**
- * Internal requirement of runQuery with transactionLimits. Use the QueryRunner
- * from this module rather than importing the capability type.
- * @internal
- */
+/** Service tag for QueryTransactionContext. */
+export const QueryTransactionContext = QueryTransactionContextModule.QueryTransactionContext;
+/** Effect requirement for QueryTransactionContext. */
 export type QueryTransactionContext = typeof QueryTransactionContext.Identifier;
-
-/**
- * Capability behind the mutation-only members of services that queries also
- * receive. Instead of yielding this tag, use runQuery with useStaleSnapshot,
- * runMutation with transactionLimits, or commitTimestamp on the yielded
- * QueryRunner, MutationRunner, or TransactionMetadata.
- * @internal
- */
-export const MutationTransactionContext = MutationTransactionContext_.MutationTransactionContext;
-/**
- * Internal requirement of mutation-only runner options and commitTimestamp.
- * An Effect with this requirement runs only in mutations and mutation-only
- * middleware. Use the yielded QueryRunner, MutationRunner, or
- * TransactionMetadata rather than importing this type.
- * @internal
- */
+/** Service tag for MutationTransactionContext. */
+export const MutationTransactionContext = MutationTransactionContextModule.MutationTransactionContext;
+/** Effect requirement for MutationTransactionContext. */
 export type MutationTransactionContext = typeof MutationTransactionContext.Identifier;
-
-/**
- * Service tag for calling queries from queries, mutations, actions, and HTTP
- * handlers. Pass a query reference and decoded arguments to `runQuery` to get the
- * decoded result. Declared errors and `SchemaError` are typed failures.
- *
- * **Gotchas**
- *
- * Transaction limits require a query or mutation context. Supplying
- * `useStaleSnapshot`, even when false, requires a mutation.
- *
- * @category tags
- */
-export const QueryRunner = QueryRunner_.QueryRunner;
-/**
- * Effect environment requirement for {@link QueryRunner}.
- *
- * @category context
- */
+/** Service tag for QueryRunner. */
+export const QueryRunner = QueryRunnerModule.QueryRunner;
+/** Effect requirement for QueryRunner. */
 export type QueryRunner = typeof QueryRunner.Identifier;
-
-/**
- * Service tag for calling mutations from mutations, actions, and HTTP handlers.
- * Pass a mutation reference and decoded arguments to `runMutation` to get the
- * decoded result. Declared errors and `SchemaError` are typed failures.
- *
- * **Gotchas**
- *
- * Transaction limits require a mutation context. Omit the options when calling
- * from an action or HTTP handler.
- *
- * @category tags
- */
-export const MutationRunner = MutationRunner_.MutationRunner;
-/**
- * Effect environment requirement for {@link MutationRunner}.
- *
- * @category context
- */
+/** Service tag for MutationRunner. */
+export const MutationRunner = MutationRunnerModule.MutationRunner;
+/** Effect requirement for MutationRunner. */
 export type MutationRunner = typeof MutationRunner.Identifier;
-
-/**
- * Service tag for calling actions from actions and HTTP handlers. Pass an action
- * reference and decoded arguments to `runAction` to get the decoded result.
- * Declared errors and `SchemaError` are typed failures.
- *
- * @category tags
- */
-export const ActionRunner = ActionRunner_.ActionRunner;
-/**
- * Effect environment requirement for {@link ActionRunner}.
- *
- * @category context
- */
+/** Service tag for ActionRunner. */
+export const ActionRunner = ActionRunnerModule.ActionRunner;
+/** Effect requirement for ActionRunner. */
 export type ActionRunner = typeof ActionRunner.Identifier;
-
-/**
- * Service tag for the native Convex query context, typed to the application's
- * schema and available only in queries. Native reads return encoded document
- * values rather than Confect's decoded values.
- *
- * @public
- * @category tags
- */
-export const QueryCtx: QueryCtx_.QueryCtxTag<
-  DataModel.ToConvexDataModel<DataModel.FromDatabaseSchema<typeof schemaDefinition>>
-> = QueryCtx_.QueryCtx<
-  DataModel.ToConvexDataModel<DataModel.FromDatabaseSchema<typeof schemaDefinition>>
->();
-/**
- * Effect environment requirement for {@link QueryCtx}.
- *
- * @public
- * @category context
- */
+/** Service tag for DatabaseReader specialized to this database. */
+export const DatabaseReader: DatabaseReaderModule.DatabaseReaderTag<typeof schema, Docs> = DatabaseReaderModule.DatabaseReader<typeof schema, Docs>();
+/** Effect requirement for DatabaseReader. */
+export type DatabaseReader = typeof DatabaseReader.Identifier;
+/** Service tag for DatabaseWriter specialized to this database. */
+export const DatabaseWriter: DatabaseWriterModule.DatabaseWriterTag<typeof schema, Docs> = DatabaseWriterModule.DatabaseWriter<typeof schema, Docs>();
+/** Effect requirement for DatabaseWriter. */
+export type DatabaseWriter = typeof DatabaseWriter.Identifier;
+/** Service tag for DocumentIds specialized to this database. */
+export const DocumentIds: DocumentIdsModule.DocumentIdsTag<typeof schema> = DocumentIdsModule.DocumentIds<typeof schema>();
+/** Effect requirement for DocumentIds. */
+export type DocumentIds = typeof DocumentIds.Identifier;
+/** Service tag for VectorSearch specialized to this database. */
+export const VectorSearch: VectorSearchModule.VectorSearchTag<DataModel.FromDatabaseSchema<typeof schema>> = VectorSearchModule.VectorSearch<DataModel.FromDatabaseSchema<typeof schema>>();
+/** Effect requirement for VectorSearch. */
+export type VectorSearch = typeof VectorSearch.Identifier;
+/** Service tag for QueryCtx specialized to this database. */
+export const QueryCtx: QueryCtxModule.QueryCtxTag<DataModel.ToConvexDataModel<DataModel.FromDatabaseSchema<typeof schema>>> = QueryCtxModule.QueryCtx<DataModel.ToConvexDataModel<DataModel.FromDatabaseSchema<typeof schema>>>();
+/** Effect requirement for QueryCtx. */
 export type QueryCtx = typeof QueryCtx.Identifier;
-
-/**
- * Service tag for the native Convex mutation context, typed to the application's
- * schema and available only in mutations. Native database operations use encoded
- * document values rather than Confect's decoded values.
- *
- * @public
- * @category tags
- */
-export const MutationCtx: MutationCtx_.MutationCtxTag<
-  DataModel.ToConvexDataModel<DataModel.FromDatabaseSchema<typeof schemaDefinition>>
-> = MutationCtx_.MutationCtx<
-  DataModel.ToConvexDataModel<DataModel.FromDatabaseSchema<typeof schemaDefinition>>
->();
-/**
- * Effect environment requirement for {@link MutationCtx}.
- *
- * @public
- * @category context
- */
+/** Service tag for MutationCtx specialized to this database. */
+export const MutationCtx: MutationCtxModule.MutationCtxTag<DataModel.ToConvexDataModel<DataModel.FromDatabaseSchema<typeof schema>>> = MutationCtxModule.MutationCtx<DataModel.ToConvexDataModel<DataModel.FromDatabaseSchema<typeof schema>>>();
+/** Effect requirement for MutationCtx. */
 export type MutationCtx = typeof MutationCtx.Identifier;
-
-/**
- * Service tag for the native Convex action context, typed to the application's
- * schema and available in actions. Native function calls use the wire
- * representations of arguments and results.
- *
- * @public
- * @category tags
- */
-export const ActionCtx: ActionCtx_.ActionCtxTag<
-  DataModel.ToConvexDataModel<DataModel.FromDatabaseSchema<typeof schemaDefinition>>
-> = ActionCtx_.ActionCtx<
-  DataModel.ToConvexDataModel<DataModel.FromDatabaseSchema<typeof schemaDefinition>>
->();
-/**
- * Effect environment requirement for {@link ActionCtx}.
- *
- * @public
- * @category context
- */
+/** Service tag for ActionCtx specialized to this database. */
+export const ActionCtx: ActionCtxModule.ActionCtxTag<DataModel.ToConvexDataModel<DataModel.FromDatabaseSchema<typeof schema>>> = ActionCtxModule.ActionCtx<DataModel.ToConvexDataModel<DataModel.FromDatabaseSchema<typeof schema>>>();
+/** Effect requirement for ActionCtx. */
 export type ActionCtx = typeof ActionCtx.Identifier;

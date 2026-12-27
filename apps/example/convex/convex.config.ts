@@ -1,7 +1,5 @@
-import { defineApp } from "convex/server";
-import workpool from "@convex-dev/workpool/convex.config";
+import child0 from "@convex-dev/workpool/convex.config";
+import application from "../confect/app";
 
-const app = defineApp();
-app.use(workpool, { name: "workpool" });
-
-export default app;
+void child0;
+export default application;

@@ -8,7 +8,8 @@ description: "Install Confect and build a type-safe Convex app with Effect schem
 
 Use Node.js 24 or later and an existing React + TypeScript app. The client examples
 below use [Vite](https://vite.dev/guide/) and its `VITE_CONVEX_URL` environment
-variable. Run all commands from your app's root directory.
+variable. Run all commands from your app's root directory. If you already have
+Confect-generated files, [migrate them first](/concepts/packages#migrate-an-app-to-the-compiler).
 
 ## Installation
 
@@ -39,9 +40,15 @@ bun add effect convex @confect/core @confect/server @confect/cli @confect/react
 </Note>
 
 The commands below use `pnpm exec` to run the locally installed CLIs. With npm,
-use `npx` instead; with Yarn, use `yarn`; with Bun, use `bunx`.
+use `npx` instead; with Yarn, use `yarn`. Generate the local files for React
+and TypeScript without credentials. To deploy, we recommend using Confect
+directly with an existing development deployment.
 
-## TypeScript configuration
+## Configure the app package
+
+Set `"type": "module"` in the app's `package.json`. Use ES modules in your
+Confect code and its local dependencies. Runtime enums and constructor
+parameter properties work; you don't need `erasableSyntaxOnly`.
 
 Confect requires `strict: true` in the TypeScript configuration that covers your
 Confect files. `exactOptionalPropertyTypes: true` is optional but recommended:
@@ -61,17 +68,11 @@ for how it affects optional properties and schema validation.
 ## Usage
 
 <Steps>
-  <Step title="Set up your Convex dev deployment">
-    Initialize your development deployment and the `convex/` directory, then exit
-    after the first successful sync:
-
-    ```bash
-    pnpm exec convex dev --once
-    ```
-
-    Follow the prompts to configure your deployment. See Convex's
-    [local deployment guide](https://docs.convex.dev/cli/local-deployments) if you
-    want to develop locally without an account.
+  <Step title="Create the project directories">
+    Create `convex/` and `confect/tables/` under the app root if they don't
+    already exist. Local generation writes client helpers and Convex entry
+    points together, so it needs `convex/`. Direct deployment alone doesn't
+    require this directory for the app in this tutorial.
 
   </Step>
 
@@ -104,15 +105,19 @@ for how it affects optional properties and schema validation.
     your specs and implementations will import:
 
     ```bash
-    pnpm exec confect codegen
+    pnpm exec confect build --target convex
     ```
 
-    This creates `confect/_generated/`, including the `tables/notes.ts` handle,
+    `confect codegen` is shorthand for the same build. It creates
+    `confect/_generated/`, including the `tables/notes.ts` handle,
     the `server.ts` builders, the `services.ts` service tags, and `id.ts`.
+    It also writes `convex/schema.ts`. If you commit the output, include the
+    [ownership manifest](/concepts/packages#keep-generated-files-together).
 
     This tutorial generates table bindings before you write the functions. If
     your table, spec, and implementation files are already complete, one codegen
-    run can generate everything without this separate step.
+    run can generate everything without this separate step. Apps that import
+    values from `convex/_generated/` need the [Convex SDK first](/concepts/packages#prepare-the-convex-sdk).
 
   </Step>
 
@@ -195,25 +200,42 @@ for how it affects optional properties and schema validation.
 
   </Step>
 
-  <Step title="Start your Confect app">
-    Keep Confect's generated files in sync as you edit:
+  <Step title="Deploy to a development backend">
+    To push on startup and after each edit, give the following process
+    `CONFECT_DEV_URL` (the origin of an existing development deployment)
+    and `CONFECT_DEV_KEY` (its deploy or admin key). **This replaces the
+    deployed app.** Stop other deployment watchers first.
 
-    ```bash
-    pnpm exec confect dev
+    <CodeGroup>
+
+    ```bash Node.js
+    pnpm exec confect dev --direct
     ```
 
-    In another terminal, start your Convex dev deployment:
-
-    ```bash
-    pnpm exec convex dev
+    ```bash Bun
+    bunx --bun --no-install confect dev --direct
     ```
+
+    </CodeGroup>
+
+    Check the build runtime and target origin printed at startup. Wait for
+    `Committed artifact`. Your choice of Node.js or Bun doesn't change where
+    Convex runs the functions. Direct deployment doesn't update local files.
+    Run `pnpm exec confect codegen` again after changing the API, or use
+    `pnpm exec confect dev` in another terminal to watch local files.
+
+    If you need Convex to set up a local deployment, use the
+    [Convex CLI alternative](/guides/deployment#alternative-use-the-convex-cli-or-switch-back-to-it)
+    instead. Follow [Convex's local deployment guide](https://docs.convex.dev/cli/local-deployments).
+    Never run `convex dev` and `confect dev --direct` against the same deployment.
 
   </Step>
 
   <Step title="Call your Confect functions from your React app">
 
     Set `VITE_CONVEX_URL` in your Vite app's environment to the development
-    deployment URL printed by Convex. Set up the Convex React client and provider:
+    deployment's public URL. Never include a deployment key in `VITE_*` variables.
+    Set up the Convex React client and provider:
 
     ```tsx src/main.tsx
     import { ConvexProvider, ConvexReactClient } from "convex/react";

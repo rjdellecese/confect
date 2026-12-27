@@ -1,34 +1,14 @@
-import type { Document } from "@confect/server";
-import type schemaDefinition from "./schema";
+import type * as Document from "@confect/server/Document";
+import type schema from "./schema";
 
-/**
- * Decoded document from `notes`, including the system fields `_id` and
- * `_creationTime`.
- *
- * @category models
- */
-export type NotesDoc = Document.Document<typeof schemaDefinition, "notes">;
-/**
- * Decoded document from `tags`, including the system fields `_id` and
- * `_creationTime`.
- *
- * @category models
- */
-export type TagsDoc = Document.Document<typeof schemaDefinition, "tags">;
-/**
- * Decoded document from `users`, including the system fields `_id` and
- * `_creationTime`.
- *
- * @category models
- */
-export type UsersDoc = Document.Document<typeof schemaDefinition, "users">;
+/** Decoded document from notes, including its system fields. */
+export type NotesDoc = Document.Document<typeof schema, "notes">;
+/** Decoded document from tags, including its system fields. */
+export type TagsDoc = Document.Document<typeof schema, "tags">;
+/** Decoded document from users, including its system fields. */
+export type UsersDoc = Document.Document<typeof schema, "users">;
 
-/**
- * Map from application table names to the decoded document types returned by the
- * database services. System tables are not included.
- *
- * @category models
- */
+/** Decoded application documents indexed by table name. */
 export interface Docs {
   notes: NotesDoc;
   tags: TagsDoc;

@@ -423,14 +423,15 @@ export const checkConsumer = Effect.fn("Consumer.check")(function* (
           ),
         ),
       );
+    const candidateDependencies = Record.fromEntries(
+      Array.map(candidates, ({ manifest, tarball }) => [
+        manifest.name,
+        `file:${tarball}`,
+      ]),
+    );
     const dependencies = {
       ...consumerDependencies(profile, lane),
-      ...Record.fromEntries(
-        Array.map(candidates, ({ manifest, tarball }) => [
-          manifest.name,
-          `file:${tarball}`,
-        ]),
-      ),
+      ...candidateDependencies,
       "@effect/tsgo": "0.67.1",
       tsrs: "0.21.0-ts7.1.0-beta",
       tsx: "4.23.15",
@@ -453,9 +454,25 @@ export const checkConsumer = Effect.fn("Consumer.check")(function* (
       path.join(directory, ".npmrc"),
       `registry=https://registry.npmjs.org/\n${manager === "npm" ? "strict-peer-deps=true" : "strict-peer-dependencies=true"}\n`,
     );
+    const candidateOverrides = Array.flatMap(candidates, ({ manifest }) =>
+      Array.flatMap(Record.keys(manifest.dependencies ?? {}), (name) =>
+        Record.has(candidateDependencies, name)
+          ? [
+              `  "${manifest.name}>${name}": ${Schema.encodeResult(Json)(candidateDependencies[name]).pipe(Result.getOrThrow)}`,
+            ]
+          : [],
+      ),
+    );
     yield* fs.writeFileString(
       path.join(directory, "pnpm-workspace.yaml"),
-      "packages: []\nallowBuilds:\n  esbuild: true\nstrictPeerDependencies: true\nminimumReleaseAge: 0\n",
+      `packages: []
+allowBuilds:
+  esbuild: true
+strictPeerDependencies: true
+minimumReleaseAge: 0
+overrides:
+${Array.join(candidateOverrides, "\n")}
+`,
     );
     const nodeVersion = yield* command(
       "node",
@@ -521,6 +538,34 @@ export const checkConsumer = Effect.fn("Consumer.check")(function* (
       env,
       "installed CLI codegen",
     );
+    const bunGeneration = yield* command(
+      process.execPath,
+      [
+        "--no-env-file",
+        "x",
+        "--bun",
+        "--no-install",
+        "confect",
+        "build",
+        "--target",
+        "convex",
+      ],
+      directory,
+      env,
+      "installed Bun CLI build",
+    );
+    if (
+      !String.includes(
+        bunGeneration,
+        `Confect build runtime: Bun ${process.versions.bun}`,
+      ) ||
+      !String.includes(bunGeneration, "Generated files are up-to-date")
+    ) {
+      return yield* ConsumerGateFailure.make({
+        phase: "installed Bun CLI runtime",
+        details: bunGeneration,
+      });
+    }
     result.typecheck = yield* command(
       path.join(directory, "node_modules/.bin/effect-tsgo"),
       ["tsrs"],
@@ -529,6 +574,17 @@ export const checkConsumer = Effect.fn("Consumer.check")(function* (
       "installed declaration typecheck",
     );
     if (profile === "ui") {
+      for (const packageName of ["compiler", "bundle", "deploy"]) {
+        const declarations = yield* fs.readFileString(
+          path.join(directory, "types", `${packageName}Consumer.d.ts`),
+        );
+        if (/\/internal\/|\/dist\/|node_modules/u.test(declarations)) {
+          return yield* ConsumerGateFailure.make({
+            phase: `${packageName} declarations reference private modules`,
+            details: declarations,
+          });
+        }
+      }
       const declarations = yield* fs.readFileString(
         path.join(directory, "types", "queries.d.ts"),
       );
@@ -539,6 +595,13 @@ export const checkConsumer = Effect.fn("Consumer.check")(function* (
         });
       }
     }
+    yield* command(
+      process.execPath,
+      ["--no-env-file", "--no-install", "compilerSmoke.ts"],
+      directory,
+      env,
+      "installed Bun compiler smoke",
+    );
     result.smoke = yield* command(
       path.join(directory, "node_modules/.bin/tsx"),
       ["smoke.ts"],

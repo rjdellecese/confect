@@ -81,8 +81,25 @@ test("requires local candidate provenance, not merely matching registry versions
 });
 
 test("both advertised profiles include the whole backend and CLI graph", () => {
-  expect(profiles.react.packages).toEqual(["core", "server", "cli", "react"]);
-  expect(profiles.ui.packages).toEqual(["core", "server", "cli", "js", "ui"]);
+  expect(profiles.react.packages).toEqual([
+    "core",
+    "server",
+    "compiler",
+    "bundle",
+    "deploy",
+    "cli",
+    "react",
+  ]);
+  expect(profiles.ui.packages).toEqual([
+    "core",
+    "server",
+    "compiler",
+    "bundle",
+    "deploy",
+    "cli",
+    "js",
+    "ui",
+  ]);
   expect(consumerDependencies("ui", "baseline")).toMatchObject({
     effect: "4.2.0",
   });
@@ -239,6 +256,22 @@ test("checks pnpm's workspace peer rewriting against candidate versions, includi
     ),
   ).not.toEqual([]);
   expect(source.peerDependencies["@confect/core"]).toBe("workspace:^");
+});
+
+test("requires the packed CLI to depend on the exact compiler candidate", () => {
+  const source = {
+    name: "@confect/cli",
+    version: "13.0.0",
+    dependencies: { "@confect/compiler": "workspace:*" },
+  };
+  const versions = { "@confect/compiler": "13.0.0" };
+  const packed = { ...source, dependencies: versions };
+  expect(packedManifestProblems(source, packed, versions)).toEqual([]);
+  expect(packedManifestProblems(source, packed, {})).not.toEqual([]);
+  expect(packedManifestProblems(source, source, versions)).not.toEqual([]);
+  expect(
+    packedManifestProblems(source, packed, { "@confect/compiler": "13.0.1" }),
+  ).not.toEqual([]);
 });
 
 test("rejects registry siblings, missing candidates, linked source, and split Effect instances", () => {

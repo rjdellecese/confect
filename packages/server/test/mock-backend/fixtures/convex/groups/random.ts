@@ -1,3 +1,4 @@
 import registeredFunctions from "../../confect/_generated/registeredFunctions/groups/random";
 
-export const getNumber = registeredFunctions.getNumber;
+const registered0 = registeredFunctions["getNumber"];
+export { registered0 as getNumber };

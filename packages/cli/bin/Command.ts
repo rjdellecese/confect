@@ -1,0 +1,442 @@
+import * as ConfectApp from "@confect/compiler/ConfectApp";
+import * as ConvexApp from "@confect/compiler/ConvexApp";
+import * as ConvexModules from "@confect/compiler/ConvexModules";
+import * as Project from "@confect/compiler/Project";
+import type * as Deployment from "@confect/deploy/Deployment";
+import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Array from "effect/Array";
+import * as Config from "effect/Config";
+import * as Console from "effect/Console";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Match from "effect/Match";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import { CliError, Command, Flag } from "effect/cli";
+import packageMetadata from "../package.json" with { type: "json" };
+
+type Failure =
+  | ConvexModules.WatchError
+  | Deployment.BuildAndPushError
+  | Deployment.PushError;
+
+const diagnosticMessage = (error: Failure) =>
+  Match.value(error).pipe(
+    Match.tag(
+      "ModuleConflictError",
+      ({ message }) =>
+        `${message} If upgrading, back up your project and move aside only verified legacy Confect output. Keep the Convex SDK and your own modules.`,
+    ),
+    Match.tag(
+      "ModuleReadError",
+      ({ absoluteFilePath, position, cause, message }) =>
+        position === undefined
+          ? message
+          : `${absoluteFilePath}:${position.line}:${position.column}: ${cause}`,
+    ),
+    Match.tag("InvalidTargetError", ({ field }) =>
+      field === "url"
+        ? "Use an HTTPS origin (HTTP only on loopback) without credentials, path, query or fragment."
+        : "Set CONFECT_DEPLOY_KEY to a valid deploy or admin key.",
+    ),
+    Match.tag(
+      "RequestRejectedError",
+      ({ message }) =>
+        `${message}. Check the deployment URL, key and deployment logs.`,
+    ),
+    Match.tag(
+      "SchemaValidationError",
+      ({ message }) =>
+        `${message}. Check the deployment logs for incompatible data.`,
+    ),
+    Match.tag("InvalidResponseError", (failure) =>
+      "stage" in failure && failure.stage === "start"
+        ? `${failure.message}. Check backend compatibility and whether a deployment variable is named "__proto__".`
+        : failure.message,
+    ),
+    Match.orElse(({ message }) => message),
+  );
+
+const diagnostic = (error: Failure) =>
+  `${error._tag}: ${diagnosticMessage(error)}`;
+
+const userError = (userMessage: string) =>
+  CliError.UserError.make({ cause: userMessage, userMessage });
+
+const reportFailure = (cause: Failure) =>
+  CliError.UserError.make({ cause, userMessage: diagnostic(cause) });
+
+const directWatchDiagnostic = (error: Deployment.BuildAndPushError) =>
+  `${error._tag}: ${Match.value(error).pipe(
+    Match.tag(
+      "ModuleReadError",
+      "ImportError",
+      ({ absoluteFilePath, position }) =>
+        `${absoluteFilePath}${position === undefined ? "" : `:${position.line}:${position.column}`}: Check the module and its imports.`,
+    ),
+    Match.tag("ModuleBuildError", ({ diagnostics: [{ location }] }) =>
+      location === null
+        ? "Check the deployment inputs."
+        : `${location.file}:${location.line}:${location.column + 1}: Check the module and its imports.`,
+    ),
+    Match.tag(
+      "ApplicationDefinitionError",
+      ({ applicationDefinitionSource }) =>
+        `Check ${applicationDefinitionSource.absoluteFilePath}.`,
+    ),
+    Match.tag(
+      "ImplLoadError",
+      ({ groupImpl }) => `Check ${groupImpl.absoluteFilePath}.`,
+    ),
+    Match.tag(
+      "InvalidMiddlewareError",
+      ({ groupSpec }) => `Check ${groupSpec.absoluteFilePath}.`,
+    ),
+    Match.tag(
+      "InvalidConfigurationError",
+      ({ convexConfigurationFilePath }) =>
+        `Check ${convexConfigurationFilePath}.`,
+    ),
+    Match.tag("InvalidResponseError", (failure) =>
+      "stage" in failure
+        ? diagnosticMessage(failure)
+        : "Check the evaluation worker.",
+    ),
+    Match.tag(
+      "WorkerError",
+      "RefsLoadError",
+      "BundlerError",
+      () => "Check the project inputs and installed dependencies.",
+    ),
+    Match.orElse(diagnosticMessage),
+  )}`;
+
+const reportCommit = ({ digest }: Deployment.Commit) =>
+  Console.log(`Committed artifact ${digest}`);
+
+const reportReady = Effect.fn("Command.reportReady")(function* ({
+  actionOnlySpecsWithContextReuse,
+}: Pick<ConvexApp.ConvexApp, "actionOnlySpecsWithContextReuse">) {
+  yield* Effect.forEach(
+    actionOnlySpecsWithContextReuse,
+    (groupSpec) =>
+      Console.warn(
+        `${groupSpec.logicalModulePath}: experimental_reuseContext has no effect on an actions-only group.`,
+      ),
+    { discard: true, concurrency: 1 },
+  );
+  yield* Console.log("Generated files are up-to-date");
+});
+
+const generate = Effect.fn("Command.generate")(function* () {
+  const project = yield* Project.discover(".", {
+    requireConvexFunctionsDirectory: true,
+  });
+  const confectApp = yield* ConfectApp.fromProject(project);
+  const convexApp = yield* Effect.fromResult(
+    ConvexApp.fromConfectApp(confectApp),
+  );
+  const renderedConvexModules = ConvexModules.fromConvexApp(convexApp);
+  const writeResult = yield* ConvexModules.write(renderedConvexModules);
+  const fileSystem = yield* FileSystem.FileSystem;
+  for (const convexModule of renderedConvexModules.modules) {
+    if (
+      convexModule.role === "schema" &&
+      !Array.contains(
+        writeResult.writtenFilePaths,
+        convexModule.absoluteFilePath,
+      )
+    ) {
+      const now = yield* Effect.map(DateTime.now, DateTime.toDateUtc);
+      yield* fileSystem.utimes(convexModule.absoluteFilePath, now, now);
+    }
+  }
+  yield* reportReady(convexApp);
+});
+
+const watch = ConvexModules.watch(".").pipe(
+  Stream.runForEach((event) =>
+    Match.valueTags(event, {
+      Failed: ({ error }) => error.pipe(diagnostic, Console.error),
+      Ready: reportReady,
+    }),
+  ),
+);
+
+const buildRuntime = Match.value<string | undefined>(process.versions.bun).pipe(
+  Match.when(undefined, () => `Node.js ${process.versions.node}`),
+  Match.when(Match.defined, (version) => `Bun ${version}`),
+  Match.exhaustive,
+);
+
+const reportRuntime = Console.info(`Confect build runtime: ${buildRuntime}`);
+
+const generateConvex = (followEdits: boolean) =>
+  reportRuntime.pipe(
+    Effect.andThen(followEdits ? watch : generate()),
+    Effect.mapError(reportFailure),
+  );
+
+const saveArtifact = Effect.fn("Command.saveArtifact")(function* (
+  outputPath: string,
+) {
+  yield* reportRuntime;
+  const { Artifact, Bundle } = yield* Effect.promise(
+    () => import("@confect/bundle"),
+  );
+  const artifact = yield* Project.discover(".").pipe(
+    Effect.flatMap(Bundle.fromProject),
+    Effect.flatMap(Artifact.fromProjectBundle),
+    Effect.mapError(reportFailure),
+  );
+  const artifactText = yield* Artifact.encode(artifact).pipe(
+    Effect.mapError(reportFailure),
+  );
+  const fileSystem = yield* FileSystem.FileSystem;
+  yield* fileSystem
+    .writeFileString(outputPath, artifactText, {
+      flag: "wx",
+      mode: 0o600,
+    })
+    .pipe(
+      Effect.mapError(() =>
+        userError(
+          "Cannot create artifact. Use --out with a new file in a writable directory.",
+        ),
+      ),
+    );
+  yield* Console.log(`Saved artifact ${outputPath} (${artifact.digest})`);
+});
+
+const BuildTarget = Schema.Literals(["convex", "bundle"]);
+interface BuildOptions {
+  readonly target: typeof BuildTarget.Type;
+  readonly watch: boolean;
+  readonly out: Option.Option<string>;
+}
+
+const build = ({ target, watch: followEdits, out }: BuildOptions) =>
+  Match.value(target).pipe(
+    Match.when("convex", () =>
+      Option.isSome(out)
+        ? Effect.fail(userError("--out requires --target bundle."))
+        : generateConvex(followEdits),
+    ),
+    Match.when("bundle", () =>
+      followEdits
+        ? Effect.fail(userError("--watch requires --target convex."))
+        : out.pipe(
+            Option.getOrElse(() => "deployment.json"),
+            saveArtifact,
+          ),
+    ),
+    Match.exhaustive,
+  );
+
+const readArtifact = Effect.fn("Command.readArtifact")(function* (
+  artifactPath: string,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const bytes = yield* fileSystem
+    .readFile(artifactPath)
+    .pipe(
+      Effect.mapError(() =>
+        userError(
+          "Cannot read --artifact. Supply a readable deployment artifact.",
+        ),
+      ),
+    );
+  return yield* Effect.try({
+    try: () =>
+      new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes),
+    catch: () =>
+      userError("Invalid artifact encoding. Supply the original UTF-8 file."),
+  });
+});
+
+interface DeployOptions {
+  readonly url: Option.Option<string>;
+  readonly artifact: Option.Option<string>;
+}
+
+const deploymentTarget = Effect.fn("Command.deploymentTarget")(function* (
+  prefix: "CONFECT_DEPLOY" | "CONFECT_DEV",
+  assertedUrl: Option.Option<string>,
+) {
+  const url = yield* Config.String(`${prefix}_URL`).pipe(
+    Effect.mapError(() =>
+      userError(
+        `Set ${prefix}_URL alongside ${prefix}_KEY to pin the intended deployment.`,
+      ),
+    ),
+  );
+  if (Option.isSome(assertedUrl) && assertedUrl.value !== url) {
+    return yield* userError(
+      `Refusing deployment: --url must match ${prefix}_URL exactly.`,
+    );
+  }
+  const adminKey = yield* Config.Redacted(`${prefix}_KEY`).pipe(
+    Effect.mapError(() =>
+      userError(
+        `Set ${prefix}_KEY to the deploy or admin key for this deployment.`,
+      ),
+    ),
+  );
+  return { url, adminKey } satisfies typeof Deployment.Target.Service;
+});
+
+const deploy = Effect.fn("Command.deploy")(function* ({
+  url,
+  artifact,
+}: DeployOptions) {
+  const target = yield* deploymentTarget("CONFECT_DEPLOY", url);
+  const { Deployment } = yield* Effect.promise(() => import("@confect/deploy"));
+  const commit = yield* Match.valueTags(artifact, {
+    Some: ({ value }) =>
+      readArtifact(value).pipe(
+        Effect.flatMap((text) =>
+          Deployment.push(text).pipe(Effect.mapError(reportFailure)),
+        ),
+      ),
+    None: () =>
+      reportRuntime.pipe(
+        Effect.andThen(Deployment.buildAndPush(".")),
+        Effect.mapError(reportFailure),
+      ),
+  }).pipe(Effect.provideService(Deployment.Target, target));
+  yield* reportCommit(commit);
+});
+
+const watchDirect = Effect.fn("Command.watchDirect")(function* (
+  assertedUrl: Option.Option<string>,
+) {
+  const target = yield* deploymentTarget("CONFECT_DEV", assertedUrl);
+  const { Deployment } = yield* Effect.promise(() => import("@confect/deploy"));
+  yield* Deployment.watch(".", (origin) =>
+    reportRuntime.pipe(
+      Effect.andThen(Console.info(`Development deployment: ${origin}`)),
+    ),
+  ).pipe(
+    Stream.runForEach((result) =>
+      Match.valueTags(result, {
+        Failure: ({ failure }) =>
+          failure.pipe(directWatchDiagnostic, Console.error),
+        Success: ({ success }) => reportCommit(success),
+      }),
+    ),
+    Effect.provideService(Deployment.Target, target),
+    Effect.mapError((failure) =>
+      Deployment.InvalidTargetError.is(failure) && failure.field === "adminKey"
+        ? userError(
+            "InvalidTargetError: Set CONFECT_DEV_KEY to a valid development deploy or admin key.",
+          )
+        : reportFailure(failure),
+    ),
+  );
+});
+
+const examples = Command.withExamples([
+  {
+    command: "pnpm exec confect dev",
+    description: "Watch locally with Node.js",
+  },
+  {
+    command: "bunx --bun --no-install confect dev",
+    description: "Watch locally with Bun",
+  },
+]);
+
+const confect = Command.make("confect").pipe(
+  Command.withDescription(
+    "Generate local files, build a deployment artifact or deploy to an existing target. The build runtime does not change the runtime of your Convex functions.",
+  ),
+  Command.withSubcommands([
+    Command.make(
+      "build",
+      {
+        target: Flag.Literals("target", BuildTarget.literals),
+        out: Flag.String("out").pipe(
+          Flag.withDescription(
+            "New file for --target bundle (default: deployment.json). Avoid shared or public folders. On Windows, choose a private directory first; files inherit its permissions.",
+          ),
+          Flag.optional,
+        ),
+        watch: Flag.Boolean("watch").pipe(
+          Flag.withDefault(false),
+          Flag.withDescription(
+            "Regenerate on source edits (--target convex only)",
+          ),
+        ),
+      },
+      build,
+    ).pipe(
+      Command.withDescription(
+        "Generate a Convex project or build a bundle offline. Only you and your deployment job should be able to read the bundle's server code and source maps.",
+      ),
+    ),
+    Command.make("codegen", {}, () => generateConvex(false)).pipe(
+      Command.withDescription("Generate once (build --target convex)"),
+    ),
+    Command.make(
+      "deploy",
+      {
+        url: Flag.String("url").pipe(
+          Flag.withDescription(
+            "Optional check: must match CONFECT_DEPLOY_URL exactly; never overrides it.",
+          ),
+          Flag.optional,
+        ),
+        artifact: Flag.String("artifact").pipe(
+          Flag.withDescription(
+            "Trusted saved artifact instead of building from source",
+          ),
+          Flag.optional,
+        ),
+      },
+      deploy,
+    ).pipe(
+      Command.withDescription(
+        "Upload code and maps and replace the deployed app. Requires CONFECT_DEPLOY_URL and CONFECT_DEPLOY_KEY in the environment.",
+      ),
+    ),
+    Command.make(
+      "dev",
+      {
+        direct: Flag.Boolean("direct").pipe(
+          Flag.withDefault(false),
+          Flag.withDescription(
+            "Upload code and maps on startup and edits. Set CONFECT_DEV_URL and CONFECT_DEV_KEY for a development backend only. Stop convex dev first.",
+          ),
+        ),
+        url: Flag.String("url").pipe(
+          Flag.withDescription(
+            "Optional check with --direct: must match CONFECT_DEV_URL exactly; never overrides it.",
+          ),
+          Flag.optional,
+        ),
+      },
+      ({ direct, url }) => {
+        if (direct) {
+          return watchDirect(url);
+        }
+        return Option.isSome(url)
+          ? Effect.fail(userError("--url requires --direct with dev."))
+          : generateConvex(true);
+      },
+    ).pipe(
+      Command.withDescription(
+        "Generate and watch without deploying (build --target convex --watch), or push to an existing development backend with --direct.",
+      ),
+      examples,
+    ),
+  ]),
+  examples,
+);
+
+Command.run(confect, { version: packageMetadata.version }).pipe(
+  Effect.provide(NodeServices.layer),
+  NodeRuntime.runMain,
+);

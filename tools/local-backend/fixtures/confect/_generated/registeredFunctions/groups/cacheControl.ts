@@ -1,13 +1,13 @@
-import { RegisteredFunctions } from "@confect/server";
+import * as ConvexFunctionDefinitions from "@confect/server/ConvexFunctionDefinitions";
+import type * as RegisteredFunctions from "@confect/server/RegisteredFunctions";
+import type groupSpec from "../../../groups/cacheControl.spec";
 import groupLayer from "../../../groups/cacheControl.impl";
-import rootDependencies from "../../../dependencies";
+import query from "../../../dependencies.query";
+import all from "../../../dependencies";
 
-/**
- * Registration tree consumed by the generated Convex entry point. Implement
- * handlers with `FunctionImpl.make` from `confect/_generated/server`. To invoke
- * a function, pass a leaf from `confect/_generated/refs` to a client or runner
- * rather than importing this tree.
- *
- * @internal
- */
-export default RegisteredFunctions.buildForGroup<typeof import("../../../groups/cacheControl.spec")["default"]>([], groupLayer, { all: rootDependencies });
+const definitions = ConvexFunctionDefinitions.buildForGroup<typeof groupSpec>([], groupLayer, { query, all });
+
+export default {
+  ["control"]: definitions["control"].handler,
+  ["snapshot"]: definitions["snapshot"].handler,
+} as RegisteredFunctions.FromGroupSpec<typeof groupSpec>;

@@ -10,7 +10,7 @@ export default defineConfig({
     tasks: {
       codegen: {
         cache: false,
-        command: "confect codegen",
+        command: "confect build --target convex",
         dependsOn: [{ task: "build", from: "dependencies" }],
       },
     },

@@ -39,6 +39,7 @@ export default {
     "**/.pnpm-store/**",
     "**/.tsup/**",
     "**/_generated/**",
+    "apps/example/convex/convex.config.ts",
     "**/.mintlify/**",
   ],
   rules: {
@@ -278,6 +279,10 @@ export default {
       files: ["packages/cli/bin/*.mjs"],
       env: { node: true },
       rules: { "no-console": "error" },
+    },
+    {
+      files: ["packages/ui/**"],
+      rules: { "effecttsgo/experimental-api-usage": "off" },
     },
     {
       files: ["**/*.bench.ts"],

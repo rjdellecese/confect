@@ -2,5 +2,7 @@ import registeredFunctions from "../../confect/_generated/registeredFunctions/gr
 
 export const experimental_reuseContext = true;
 
-export const read = registeredFunctions.read;
-export const write = registeredFunctions.write;
+const registered0 = registeredFunctions["read"];
+export { registered0 as read };
+const registered1 = registeredFunctions["write"];
+export { registered1 as write };

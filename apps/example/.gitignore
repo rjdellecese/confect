@@ -1,2 +1,3 @@
 tsconfig.tsbuildinfo
 .env.local
+/deployment.json

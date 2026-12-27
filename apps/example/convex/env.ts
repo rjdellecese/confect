@@ -1,3 +1,4 @@
 import registeredFunctions from "../confect/_generated/registeredFunctions/env";
 
-export const readEnvVar = registeredFunctions.readEnvVar;
+const registered0 = registeredFunctions["readEnvVar"];
+export { registered0 as readEnvVar };

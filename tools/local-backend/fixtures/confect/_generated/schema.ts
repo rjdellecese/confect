@@ -1,34 +1,22 @@
-import { DatabaseSchema as DatabaseSchema_ } from "@confect/server";
+import * as DatabaseSchema from "@confect/server/DatabaseSchema";
+import table0 from "./tables/commitLog";
+import table1 from "./tables/httpVectors";
+import table2 from "./tables/pagedItems";
+import table3 from "./tables/queryStreamNotes";
+import table4 from "./tables/transactionNotes";
 
-import commitLogTable from "./tables/commitLog";
-import httpVectorsTable from "./tables/httpVectors";
-import pagedItemsTable from "./tables/pagedItems";
-import queryStreamNotesTable from "./tables/queryStreamNotes";
-import transactionNotesTable from "./tables/transactionNotes";
-
-/**
- * Registry of all application table handles. Import its type when a service or
- * helper needs the full database model.
- *
- * **Gotchas**
- *
- * A value import loads every table module. In handlers, import individual handles
- * from `_generated/tables` instead.
- *
- * @category schemas
- */
-const databaseSchema: DatabaseSchema_.DatabaseSchema<{
-  readonly commitLog: typeof commitLogTable;
-  readonly httpVectors: typeof httpVectorsTable;
-  readonly pagedItems: typeof pagedItemsTable;
-  readonly queryStreamNotes: typeof queryStreamNotesTable;
-  readonly transactionNotes: typeof transactionNotesTable;
-}> = DatabaseSchema_.make({
-  commitLog: commitLogTable,
-  httpVectors: httpVectorsTable,
-  pagedItems: pagedItemsTable,
-  queryStreamNotes: queryStreamNotesTable,
-  transactionNotes: transactionNotesTable,
+/** All table handles. Import as a type, or import an individual handle at runtime. */
+const schema: DatabaseSchema.DatabaseSchema<{
+  readonly commitLog: typeof table0;
+  readonly httpVectors: typeof table1;
+  readonly pagedItems: typeof table2;
+  readonly queryStreamNotes: typeof table3;
+  readonly transactionNotes: typeof table4;
+}> = DatabaseSchema.make({
+  commitLog: table0,
+  httpVectors: table1,
+  pagedItems: table2,
+  queryStreamNotes: table3,
+  transactionNotes: table4,
 });
-
-export default databaseSchema;
+export default schema;

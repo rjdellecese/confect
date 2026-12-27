@@ -1,3 +1,4 @@
 import registeredFunctions from "../../confect/_generated/registeredFunctions/groups/aliasImporter";
 
-export const echo = registeredFunctions.echo;
+const registered0 = registeredFunctions["echo"];
+export { registered0 as echo };
