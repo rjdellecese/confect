@@ -101,7 +101,11 @@
           },
           {
             "group": "Guides",
-            "pages": ["guides/testing", "guides/convex-values"]
+            "pages": [
+              "guides/deployment",
+              "guides/testing",
+              "guides/convex-values"
+            ]
           }
         ]
       },
@@ -411,6 +415,10 @@
       "destination": "/clients/ui"
     },
     {
+      "source": "/v9/guides/deployment",
+      "destination": "/guides/deployment"
+    },
+    {
       "source": "/v9/guides/testing",
       "destination": "/guides/testing"
     },
@@ -553,6 +561,10 @@
     {
       "source": "/v10/clients/ui",
       "destination": "/clients/ui"
+    },
+    {
+      "source": "/v10/guides/deployment",
+      "destination": "/guides/deployment"
     },
     {
       "source": "/v10/guides/testing",

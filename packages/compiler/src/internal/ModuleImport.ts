@@ -660,7 +660,10 @@ export const analyzeSourceText = (
   verbatimModuleSyntax: boolean,
   syntax: "TypeScript" | "JavaScript" = "TypeScript",
 ) => {
-  const { body, directives } = Parser.parse(sourceText, {
+  const {
+    program: { body, directives },
+    comments,
+  } = Parser.parse(sourceText, {
     sourceType: appSource ? "module" : "unambiguous",
     allowReturnOutsideFunction: !appSource,
     sourceFilename: absoluteFilePath,
@@ -671,7 +674,7 @@ export const analyzeSourceText = (
           ? ["jsx", "typescript"]
           : ["typescript"],
     attachComment: false,
-  }).program;
+  });
   const statements = Array.map(body, (statement) => ({
     statement,
     edge: staticImport(statement),
@@ -719,8 +722,20 @@ export const analyzeSourceText = (
       edge === undefined ? undefined : retainedImport(bindings, edge);
     return moduleImport === undefined ? calls : [moduleImport, ...calls];
   });
+  const codeEnd = body.at(-1)?.end ?? directives.at(-1)?.end ?? 0;
   return {
     imports,
+    nonTrailingLineComments:
+      syntax === "JavaScript"
+        ? Array.flatMap(comments ?? [], ({ type, start, end, value }) =>
+            type === "CommentLine" &&
+            start !== undefined &&
+            end !== undefined &&
+            start < codeEnd
+              ? [{ start, end, value }]
+              : [],
+          )
+        : [],
     hasElidableImports,
     usesNode: Array.some(directives, ({ value }) => value.value === "use node"),
     hasDefaultExport: Array.some(body, hasDefaultExport),

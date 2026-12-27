@@ -68,3 +68,9 @@ compares conventional projects with and without a runtime SDK dependency.
 Run the server, JS and UI local suites sequentially; they share ports.
 The existing harness starts `convex dev`, so passing it doesn't prove a direct
 push. Never use a second deployment path to repair a failed run.
+
+The [four-route check](../../../../tools/local-backend/README.md#compare-the-four-deployment-routes)
+compares the deployed example on separate backends, including a saved
+artifact and an Alchemy apply after removing the build checkout. Use the
+[migration and fallback guide](../../../../apps/docs/guides/deployment.mdx)
+to switch writers deliberately.

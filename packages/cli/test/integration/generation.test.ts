@@ -44,6 +44,63 @@ export const actionName = new Settings(Actions.Dispatch).action;`,
 });
 
 layer(NodeServices.layer, { excludeTestServices: true })("generation", (it) => {
+  it.effect.each(BinaryConsumer.Runtime.literals)(
+    "uses the app config and rejects path shortcuts on %s",
+    (runtime) =>
+      Effect.gen(function* () {
+        const { run, write, read, exists, packageRoot } = yield* application;
+        const generate = run(["codegen"], packageRoot, {}, runtime);
+        const rejected = Effect.fnUntraced(function* (
+          tag: string,
+          remedy: string,
+        ) {
+          const result = yield* generate;
+          assert.strictEqual(result.status, 1, result.output);
+          expect(result.output).toContain(tag);
+          expect(result.output).toContain(remedy);
+          const published = yield* exists("convex/tasks/events.ts");
+          expect(published).toBe(false);
+        });
+        const appConfig = yield* read("base.json");
+        yield* write(
+          "confect/tasks/tsconfig.json",
+          `{"compilerOptions":{"paths":{"@settings":["../../settings.ts"]}}}`,
+        );
+        yield* write("base.json", "{}");
+        yield* rejected("UnresolvedImportError", "@settings");
+        yield* write(
+          "base.json",
+          `{"compilerOptions":{"paths":{"@settings":["./settings.ts"],"@helpers/*":["./confect/_generated/*"]}}}`,
+        );
+        yield* write(
+          "confect/tasks/events.impl.ts",
+          String.replace(groupImpl, "../_generated/server", "@helpers/server"),
+        );
+        yield* rejected("HelperPathError", "relative path");
+        yield* write("confect/tasks/events.impl.ts", groupImpl);
+        yield* write(
+          "../shared/package.json",
+          `{"name":"shared","type":"module","exports":"./index.js"}`,
+        );
+        yield* write(
+          "../shared/index.js",
+          `export const actionName = "dispatch";`,
+        );
+        yield* write(
+          "base.json",
+          `{"compilerOptions":{"paths":{"@settings":["../shared/index.js"]}}}`,
+        );
+        yield* rejected("PackageBoundaryError", "built ESM");
+        yield* write("base.json", appConfig);
+        const repaired = yield* generate;
+        assert.strictEqual(repaired.status, 0, repaired.output);
+        expect(repaired.output).toContain(`Confect build runtime: ${runtime}`);
+        const wrapper = yield* read("convex/tasks/events.ts");
+        expect(wrapper).toContain("dispatch");
+      }),
+    60_000,
+  );
+
   it.effect(
     "requires the Convex functions directory before evaluating the app",
     () =>

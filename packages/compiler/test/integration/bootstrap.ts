@@ -428,7 +428,7 @@ const workpool = Effect.gen(function* () {
   yield* fileSystem.makeDirectory(path.join(packageRoot, "convex"));
   yield* fileSystem.makeDirectory(path.join(packageRoot, "confect"));
   for (const fileName of [
-    "convex/convex.config.ts",
+    "confect/app.ts",
     "confect/workpool.ts",
     "confect/workpool.spec.ts",
     "confect/workpool.impl.ts",

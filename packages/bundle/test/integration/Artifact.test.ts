@@ -40,6 +40,42 @@ const build = Effect.gen(function* () {
 });
 
 layer(NodeServices.layer)("Artifact", (it) => {
+  it.effect("removes source labels without changing template data", () =>
+    Effect.gen(function* () {
+      const { packageRoot, writeFile } = yield* ProjectFixture.make;
+      yield* writeFile(
+        "convex/labels.ts",
+        `// @license Example license
+        // @preserve Example notice
+        import { queryGeneric } from "convex/server";
+        export const read = queryGeneric({
+          handler: () => String.raw\`first
+// a line inside a template
+last\`
+        });`,
+      );
+      const project = yield* Project.discover(packageRoot);
+      const projectBundle = yield* Bundle.fromProject(project);
+      const artifact = yield* Artifact.fromProjectBundle(projectBundle);
+      const sources = Array.map(
+        artifact.contents.modules,
+        (module) => module.source,
+      );
+      expect(
+        Array.some(sources, String.includes("// a line inside a template")),
+      ).toBe(true);
+      expect(
+        Array.some(sources, String.includes("// @license Example license")),
+      ).toBe(true);
+      expect(
+        Array.some(sources, String.includes("// @preserve Example notice")),
+      ).toBe(true);
+      expect(Array.some(sources, String.includes("// convex/labels.ts"))).toBe(
+        false,
+      );
+    }),
+  );
+
   it.effect("prunes a lazy split entry left behind by tree shaking", () =>
     Effect.gen(function* () {
       const { packageRoot, writeFile } = yield* ProjectFixture.make;
@@ -74,6 +110,16 @@ layer(NodeServices.layer)("Artifact", (it) => {
         const original = NodeUrl.pathToFileURL(
           absolutePath("private-home/src/file.ts"),
         ).href;
+        for (const scope of ["@license", "@preserve"]) {
+          yield* writeFile(
+            `node_modules/${scope}/tools/package.json`,
+            `{"name":"${scope}/tools","type":"module","main":"index.js"}`,
+          );
+          yield* writeFile(
+            `node_modules/${scope}/tools/index.js`,
+            `export default globalThis["${scope}"];`,
+          );
+        }
         const saved = yield* Effect.forEach(
           [
             ["near", original],
@@ -95,7 +141,10 @@ layer(NodeServices.layer)("Artifact", (it) => {
                 yield* writeFile(
                   `${directory}/convex/${name}.ts`,
                   `import { queryGeneric } from "convex/server";
-              import value from "mapped"; export const read = queryGeneric({handler:()=>value});`,
+                  import license from "@license/tools";
+                  import preserve from "@preserve/tools";
+                  import value from "mapped";
+                  export const read = queryGeneric({handler:()=>[value, license, preserve]});`,
                 );
               }
               yield* writeFile(
@@ -120,6 +169,13 @@ layer(NodeServices.layer)("Artifact", (it) => {
                 ),
               ).toBe(true);
               const artifact = yield* Artifact.fromProjectBundle(projectBundle);
+              expect(
+                Array.some(artifact.contents.modules, (module) =>
+                  /node_modules\/@(?:license|preserve)\/tools/u.test(
+                    module.source,
+                  ),
+                ),
+              ).toBe(false);
               const text = yield* Artifact.encode(artifact);
               expect(String.includes(text, "private-home")).toBe(false);
               const decoded = yield* Artifact.decode(text);

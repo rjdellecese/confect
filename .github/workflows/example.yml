@@ -53,7 +53,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/example-setup
-      - run: pnpm exec vp run --filter example codegen
+      - name: Build the example for direct deployment without credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/example-bundle"
+          umask 077
+          mkdir "$directory"
+          trap 'rm -rf "$directory"' EXIT
+          pnpm --filter example build:direct --out "$directory/release.json"
+          test -s "$directory/release.json"
+      - name: Check local helpers and conventional Convex entry points
+        run: pnpm exec vp run --filter example codegen
       - uses: ./.github/actions/verify-codegen-committed
         with:
           path: apps/example

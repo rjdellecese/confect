@@ -39,6 +39,7 @@ export default {
     "**/.pnpm-store/**",
     "**/.tsup/**",
     "**/_generated/**",
+    "apps/example/convex/convex.config.ts",
     "**/.mintlify/**",
   ],
   rules: {
