@@ -80,7 +80,7 @@ type EntryFilter = (entry: FileSystem.DirectoryEntry) => boolean;
 const isSourceEntry: EntryFilter = ({ name, type }) =>
   name !== "_generated" &&
   name !== "node_modules" &&
-  (type === "Directory" || /\.c?[jt]s$/u.test(name));
+  (type !== "File" || /\.c?[jt]s$/u.test(name));
 
 const isBundleEntry: EntryFilter = ({ name, type }) =>
   name !== "node_modules" &&

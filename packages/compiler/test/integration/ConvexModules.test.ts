@@ -874,6 +874,8 @@ export default application;
           "convex/child/nested.ts": "child",
           "convex/_generated/server.js": "sdk",
           "convex/auth.config.ts": "auth",
+          "convex/auth.config.test.ts": "test",
+          "convex/auth.config.d.ts": "declaration",
           "convex/http.ts": "http",
           "convex/crons.ts": "crons",
           "convex/sub/native.mjs": "native",

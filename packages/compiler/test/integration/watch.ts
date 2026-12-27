@@ -124,6 +124,31 @@ const checkFunctionsDirectory = Effect.gen(function* () {
   yield* stop;
 });
 
+const checkLinkedAuth = Effect.gen(function* () {
+  const { packageRoot, absolutePath, fileSystem, writeFile } =
+    yield* ProjectFixture.make;
+  const policy = `export default { providers: [] };`;
+  yield* writeFile("confect/auth.ts", policy);
+  yield* writeFile("policy.ts", policy);
+  const { ready, failed, stop } = yield* start(packageRoot);
+  yield* ready;
+  const readAuth = fileSystem.readFileString(
+    absolutePath("convex/auth.config.ts"),
+  );
+  const generatedAuth = yield* readAuth;
+  const authPath = absolutePath("confect/auth.ts");
+  const linkPath = absolutePath("linked.ts");
+  yield* fileSystem.symlink(absolutePath("policy.ts"), linkPath);
+  yield* fileSystem.rename(linkPath, authPath);
+  yield* failed("UnsupportedSourceEntryError");
+  const retainedAuth = yield* readAuth;
+  NodeAssert.equal(retainedAuth, generatedAuth);
+  yield* fileSystem.rename(absolutePath("policy.ts"), authPath);
+  yield* ready;
+  yield* checkFreshOutputs(packageRoot);
+  yield* stop;
+});
+
 const checkMissingWorkingDirectory = Effect.gen(function* () {
   const { packageRoot, absolutePath, fileSystem, writeFile } =
     yield* ProjectFixture.make;
@@ -828,6 +853,7 @@ while (true) {}`;
 await Effect.runPromise(
   Effect.gen(function* () {
     yield* Effect.scoped(checkFunctionsDirectory);
+    yield* Effect.scoped(checkLinkedAuth);
     yield* Effect.scoped(checkMissingWorkingDirectory);
     yield* Effect.scoped(checkConditionalExports);
     yield* Effect.scoped(checkImportCycle);
