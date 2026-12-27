@@ -905,12 +905,11 @@ const collectFilePaths = (
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const batch = yield* WatchBatch.current;
-    if (batch !== undefined) {
-      yield* batch.inputs.observeDirectory(directory);
-    }
-    const directoryEntries = yield* fileSystem
-      .readDirectoryEntries(directory)
-      .pipe(mapReadError(directory, convexConfigurationFilePath));
+    const directoryEntries = yield* (
+      batch === undefined
+        ? fileSystem.readDirectoryEntries(directory)
+        : batch.inputs.readSourceDirectory(directory)
+    ).pipe(mapReadError(directory, convexConfigurationFilePath));
     const relativeFilePaths = yield* Effect.forEach(
       Array.filter(
         directoryEntries,
@@ -1089,7 +1088,7 @@ export const discover: {
     return yield* directoryConflict();
   }
   if (batch !== undefined) {
-    yield* batch.inputs.observeDirectory(confectDirectory);
+    yield* batch.inputs.observeFile(confectDirectory);
     yield* batch.inputs.observeFile(path.join(confectDirectory, "app.ts"));
     yield* batch.inputs.observeFile(functionsDirectory);
     yield* batch.inputs.observeFile(
