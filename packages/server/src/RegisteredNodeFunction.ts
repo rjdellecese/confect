@@ -11,8 +11,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { actionGeneric, internalActionGeneric } from "convex/server";
 import type { DefaultFunctionArgs, FunctionVisibility } from "convex/server";
-import type { Effect } from "effect";
-import type { Schema } from "effect";
+import type { Effect, Schema } from "effect";
 import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
 import type * as DatabaseSchema from "./DatabaseSchema";

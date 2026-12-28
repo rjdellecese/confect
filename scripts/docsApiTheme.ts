@@ -8,10 +8,11 @@ import type {
   ContainerReflection,
   SomeType,
   DeclarationReflection,
+  SignatureReflection,
+  TypeParameterReflection,
 } from "typedoc";
 import { MarkdownTheme, ModuleRouter } from "typedoc-plugin-markdown";
 import type { MarkdownPageEvent, PluginOptions } from "typedoc-plugin-markdown";
-import type { SignatureReflection, TypeParameterReflection } from "typedoc";
 import * as Array from "effect/Array";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";

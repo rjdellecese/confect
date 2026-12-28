@@ -1,5 +1,4 @@
-import { layer } from "@effect/vitest";
-import { assert, expect, it } from "@effect/vitest";
+import { layer, assert, expect, it } from "@effect/vitest";
 import * as WatchBuild from "@confect/cli/WatchBuild";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Digest from "effect/crypto/Digest";

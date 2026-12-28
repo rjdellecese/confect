@@ -304,8 +304,9 @@ const groups = (snapshot: GenerationSnapshot): ReadonlyArray<GroupSummary> => {
       ),
     ];
   };
-  return Array.flatMap(Array.fromIterable(snapshot.leaves), ([path, tree]) =>
-    visit(rootPath(path), tree),
+  return snapshot.leaves.pipe(
+    Array.fromIterable,
+    Array.flatMap(([path, tree]) => visit(rootPath(path), tree)),
   );
 };
 
