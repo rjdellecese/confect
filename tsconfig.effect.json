@@ -4,7 +4,13 @@
       {
         "name": "@effect/language-service",
         "diagnostics": false,
-        "brandedSchemaClasses": ["Class", "TaggedClass", "Opaque"]
+        "brandedSchemaClasses": ["Class", "TaggedClass", "Opaque"],
+        "overrides": [
+          {
+            "include": ["packages/ui/**/*.ts"],
+            "options": { "allowedExperimentalApis": ["effect/ui"] }
+          }
+        ]
       }
     ]
   }
