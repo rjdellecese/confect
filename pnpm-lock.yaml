@@ -207,13 +207,13 @@ importers:
         version: 0.4.0(eslint@10.10.0(jiti@1.21.7)(supports-color@11.0.0))(oxlint@1.99.0(vite-plus@1.12.0(@types/node@26.6.12)(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@1.21.7)(tsx@4.23.16)(typescript@5.9.3)(unrun@0.3.1)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)(yaml@2.9.1)))(tsrs@7.1.0)(vite-plus@1.12.0(@types/node@26.6.12)(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@1.21.7)(tsx@4.23.16)(typescript@5.9.3)(unrun@0.3.1)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)(yaml@2.9.1))
       '@effect/openapi-generator':
         specifier: 4.2.0
-        version: 4.2.0(@effect/platform-node@4.2.0(effect@4.2.2)(redis@6.2.1))(effect@4.2.2)
+        version: 4.2.0(@effect/platform-node@4.2.2(effect@4.2.2)(redis@6.2.1))(effect@4.2.2)
       '@effect/platform-bun':
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.2)
       '@effect/platform-node':
-        specifier: 4.2.0
-        version: 4.2.0(effect@4.2.2)(redis@6.2.1)
+        specifier: 4.2.2
+        version: 4.2.2(effect@4.2.2)(redis@6.2.1)
       '@effect/tsgo':
         specifier: 0.80.0
         version: 0.80.0
@@ -375,11 +375,11 @@ importers:
         specifier: workspace:^
         version: link:../server
       '@effect/platform-node':
-        specifier: ~4.2.0
-        version: 4.2.0(effect@4.2.2)(redis@6.2.1)
+        specifier: ~4.2.2
+        version: 4.2.2(effect@4.2.2)(redis@6.2.1)
       code-block-writer:
         specifier: ^13.0.2
-        version: 13.0.3
+        version: 13.1.1
       esbuild:
         specifier: 0.27.0 - 0.27.3 || ^0.27.5 || ^0.28.0
         version: 0.28.2
@@ -566,8 +566,8 @@ importers:
         version: 1.51.2(react@19.3.1)
     devDependencies:
       '@effect/platform-node':
-        specifier: 4.2.0
-        version: 4.2.0(effect@4.2.2)(redis@6.2.1)
+        specifier: 4.2.2
+        version: 4.2.2(effect@4.2.2)(redis@6.2.1)
       '@effect/tsgo':
         specifier: 0.80.0
         version: 0.80.0
@@ -764,8 +764,8 @@ importers:
   tools/local-backend:
     devDependencies:
       '@effect/platform-node':
-        specifier: 4.2.0
-        version: 4.2.0(effect@4.2.2)(redis@6.2.1)
+        specifier: 4.2.2
+        version: 4.2.2(effect@4.2.2)(redis@6.2.1)
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
@@ -807,8 +807,8 @@ importers:
   tools/oxlint-rules:
     devDependencies:
       '@effect/platform-node':
-        specifier: 4.2.0
-        version: 4.2.0(effect@4.2.2)(redis@6.2.1)
+        specifier: 4.2.2
+        version: 4.2.2(effect@4.2.2)(redis@6.2.1)
       '@effect/vitest':
         specifier: 4.2.0
         version: 4.2.0(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(effect@4.2.2)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
@@ -1091,8 +1091,14 @@ packages:
     peerDependencies:
       effect: 4.2.2
 
-  '@effect/platform-node@4.2.0':
-    resolution: {integrity: sha512-WkG7WrPHMqwt4qEZJ7areQD3jrCqErPsfcwpi/qqgC2aw5ylkIf5iabNxKxzVyyqkkrM6Dmp5BKwZZ+9SXQKHw==}
+  '@effect/platform-node-shared@4.2.2':
+    resolution: {integrity: sha512-Q61yhwkWlxfDVQnkl32talb9ZXkeE+Y9TL3l/3iOrpeaSyAz+s2m3HBKlcj9dREdtcaXc4C2IXmWpWkXw3HC5A==}
+    engines: {node: '>=22.19.0'}
+    peerDependencies:
+      effect: 4.2.2
+
+  '@effect/platform-node@4.2.2':
+    resolution: {integrity: sha512-oZq3tVjlIdZrpBq7ZJs1t/HJwCXRqEWb9p3RI1rfNMiWCmiaohq2hSmXmTo3YxmvfFPfBWteCaJccdRuFJ86mQ==}
     engines: {node: '>=22.19.0'}
     peerDependencies:
       effect: 4.2.2
@@ -3586,8 +3592,8 @@ packages:
     resolution: {integrity: sha512-RMr0FhtfXemyinomL4hrWcYJxmX6deFdCxpJzhDttxgO1+bcCnkk+9drydLVDmAMG7NE6aN/fl4F7ucU/90gAA==}
     engines: {node: '>=0.10.0'}
 
-  code-block-writer@13.0.3:
-    resolution: {integrity: sha512-Oofo0pq3IKnsFtuHqSF7TqBfr71aeyZDVJ0HpmqB7FBM2qEigL0iPONSCZSO9pE9dZTAxANe5XHG9Uy0YMv8cg==}
+  code-block-writer@13.1.1:
+    resolution: {integrity: sha512-mi5UgLr/JdWy68ABoe7GHyukgvEeLCV4RCHv1rOaJX1++EQU+EYOKp0cxUKL+/1cOuI89zeU86DCdW9DSaN63Q==}
 
   collapse-white-space@2.1.0:
     resolution: {integrity: sha512-loKTxY1zCOuG4j9f6EPnuyyYkf58RnhhWTvRoZEokgB+WbdXehfjFviyOVYkqzEWz1Q5kRiZdBYS5SwxbQYwzw==}
@@ -7116,7 +7122,7 @@ snapshots:
     dependencies:
       '@babel/code-frame': 8.0.6
       '@effect/markdown-toc': 0.1.0
-      '@effect/platform-node': 4.2.0(effect@4.2.2)(redis@6.2.1)
+      '@effect/platform-node': 4.2.2(effect@4.2.2)(redis@6.2.1)
       chalk: 6.0.1
       doctrine: 3.0.0
       effect: 4.2.2
@@ -7146,9 +7152,9 @@ snapshots:
       repeat-string: 1.6.1
       strip-color: 0.1.0
 
-  '@effect/openapi-generator@4.2.0(@effect/platform-node@4.2.0(effect@4.2.2)(redis@6.2.1))(effect@4.2.2)':
+  '@effect/openapi-generator@4.2.0(@effect/platform-node@4.2.2(effect@4.2.2)(redis@6.2.1))(effect@4.2.2)':
     dependencies:
-      '@effect/platform-node': 4.2.0(effect@4.2.2)(redis@6.2.1)
+      '@effect/platform-node': 4.2.2(effect@4.2.2)(redis@6.2.1)
       effect: 4.2.2
       swagger2openapi: 7.0.8
     transitivePeerDependencies:
@@ -7171,9 +7177,18 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  '@effect/platform-node@4.2.0(effect@4.2.2)(redis@6.2.1)':
+  '@effect/platform-node-shared@4.2.2(effect@4.2.2)':
     dependencies:
-      '@effect/platform-node-shared': 4.2.0(effect@4.2.2)
+      '@types/ws': 8.18.2
+      effect: 4.2.2
+      ws: 8.23.1
+    transitivePeerDependencies:
+      - bufferutil
+      - utf-8-validate
+
+  '@effect/platform-node@4.2.2(effect@4.2.2)(redis@6.2.1)':
+    dependencies:
+      '@effect/platform-node-shared': 4.2.2(effect@4.2.2)
       effect: 4.2.2
       redis: 6.2.1
       undici: 8.14.0
@@ -9336,7 +9351,7 @@ snapshots:
 
   cluster-key-slot@1.1.2: {}
 
-  code-block-writer@13.0.3: {}
+  code-block-writer@13.1.1: {}
 
   collapse-white-space@2.1.0: {}
 
@@ -12838,7 +12853,7 @@ snapshots:
   ts-morph@28.0.0:
     dependencies:
       '@ts-morph/common': 0.29.1
-      code-block-writer: 13.0.3
+      code-block-writer: 13.1.1
 
   tsconfck@3.1.6(typescript@5.9.3):
     optionalDependencies:

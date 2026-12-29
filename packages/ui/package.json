@@ -53,7 +53,7 @@
   "peerDependencies": {
     "@confect/core": "workspace:^",
     "@confect/js": "workspace:^",
-    "effect": ">=4.2.0 <=4.2.2"
+    "effect": ">=4.2.2 <=4.2.2"
   },
   "repository": {
     "type": "git",

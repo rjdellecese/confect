@@ -11,7 +11,7 @@
     "@effect/ai-openrouter": "4.2.0"
   },
   "devDependencies": {
-    "@effect/platform-node": "4.2.0",
+    "@effect/platform-node": "4.2.2",
     "@effect/tsgo": "0.80.0",
     "@effect/vitest": "4.2.0",
     "@swc/jest": "0.2.39",
@@ -70,9 +70,9 @@
   "module": "./dist/index.js",
   "peerDependencies": {
     "@confect/core": "workspace:^",
-    "@effect/platform-node": "~4.2.0",
+    "@effect/platform-node": "~4.2.2",
     "convex": "^1.48.0",
-    "effect": "~4.2.0"
+    "effect": "~4.2.2"
   },
   "peerDependenciesMeta": {
     "@effect/platform-node": {

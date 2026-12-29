@@ -51,7 +51,7 @@
   "module": "./dist/index.js",
   "peerDependencies": {
     "convex": "^1.48.0",
-    "effect": "~4.2.0"
+    "effect": "~4.2.2"
   },
   "repository": {
     "type": "git",

@@ -24,7 +24,6 @@ minimumReleaseAgeExclude:
   - "@effect/ai-openrouter@4.2.0"
   - "@effect/platform-bun@4.2.0"
   - "@effect/platform-node-shared@4.2.0"
-  - "@effect/platform-node@4.2.0"
   - "@effect/vitest@4.2.0"
   - effect@4.2.2
   - "@effect/tsgo-darwin-arm64@0.67.1"

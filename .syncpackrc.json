@@ -64,14 +64,14 @@
       "packages": ["@confect/ui"],
       "dependencies": ["effect"],
       "dependencyTypes": ["prod", "peer"],
-      "pinVersion": ">=4.2.0 <=4.2.2"
+      "pinVersion": ">=4.2.2 <=4.2.2"
     },
     {
       "label": "Effect peers stay within the verified minor release, which may change unstable APIs",
       "packages": ["@confect/*", "!@confect/server-mock-backend-fixtures"],
       "dependencies": ["effect", "@effect/platform-node"],
       "dependencyTypes": ["prod", "peer"],
-      "pinVersion": "~4.2.0"
+      "pinVersion": "~4.2.2"
     },
     {
       "label": "Every published @confect/* package shares one Convex peer floor, the one its most demanding package requires, so a raise in one raises all: today @confect/server's transactional Storage.get and Storage.store in mutations need Convex 1.48.0",
