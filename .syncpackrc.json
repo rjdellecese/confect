@@ -64,7 +64,7 @@
       "packages": ["@confect/ui"],
       "dependencies": ["effect"],
       "dependencyTypes": ["prod", "peer"],
-      "pinVersion": ">=4.2.0 <=4.2.1"
+      "pinVersion": ">=4.2.0 <=4.2.2"
     },
     {
       "label": "Effect peers stay within the verified minor release, which may change unstable APIs",
