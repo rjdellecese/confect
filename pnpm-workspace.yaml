@@ -26,7 +26,7 @@ minimumReleaseAgeExclude:
   - "@effect/platform-node-shared@4.2.0"
   - "@effect/platform-node@4.2.0"
   - "@effect/vitest@4.2.0"
-  - effect@4.2.0
+  - effect@4.2.2
   - "@effect/tsgo-darwin-arm64@0.67.1"
   - "@effect/tsgo-darwin-x64@0.67.1"
   - "@effect/tsgo-linux-arm64@0.67.1"
@@ -39,12 +39,12 @@ minimumReleaseAgeExclude:
 
 overrides:
   convex: 1.52.0
-  effect: 4.2.0
+  effect: 4.2.2
   react: 19.3.1
   react-dom: 19.3.1
 
 patchedDependencies:
-  "@ark/attest@0.59.7": patches/@ark__attest@0.59.7.patch
+  "@ark/attest@0.59.12": patches/@ark__attest@0.59.12.patch
 
 packageExtensions:
   "@mintlify/mdx":

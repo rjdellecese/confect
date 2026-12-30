@@ -9,19 +9,19 @@
     "@convex-dev/workpool": "0.5.1",
     "convex": "1.52.0",
     "convex-helpers": "0.1.137",
-    "effect": "4.2.0",
+    "effect": "4.2.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "vite": "8.4.2"
+    "vite": "8.4.4"
   },
   "devDependencies": {
     "@types/node": "26.6.12",
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
     "concurrently": "10.1.0",
-    "tsrs": "7.1.0-rc.3",
-    "vite-plus": "1.10.0"
+    "tsrs": "7.1.0",
+    "vite-plus": "1.11.1"
   },
   "private": true,
   "scripts": {
