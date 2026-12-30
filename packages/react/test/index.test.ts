@@ -1,6 +1,15 @@
 import * as Number from "effect/Number";
 import { FunctionSpec, Ref } from "@confect/core";
-import { it } from "@effect/vitest";
+import {
+  it,
+  afterEach,
+  assert,
+  beforeEach,
+  describe,
+  expect,
+  expectTypeOf,
+  test,
+} from "@effect/vitest";
 import { cleanup, renderHook } from "@testing-library/react";
 import { runInNewContext } from "node:vm";
 import { ConvexError } from "convex/values";
@@ -11,15 +20,6 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import {
-  afterEach,
-  assert,
-  beforeEach,
-  describe,
-  expect,
-  expectTypeOf,
-  test,
-} from "@effect/vitest";
 import { vi } from "vitest";
 import type {
   InvokeReturn,

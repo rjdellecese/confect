@@ -1,8 +1,7 @@
 import * as Record from "effect/Record";
 import { FunctionSpec, GroupSpec } from "@confect/core";
-import { Registry } from "@confect/server";
+import { Registry, FunctionImpl, GroupImpl } from "@confect/server";
 import type { RegistryItems } from "@confect/server";
-import { FunctionImpl, GroupImpl } from "@confect/server";
 import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

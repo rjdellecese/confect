@@ -2,13 +2,13 @@ import type {
   DefaultFunctionArgs,
   GenericDataModel,
   GenericQueryCtx,
+  TransactionLimits,
 } from "convex/server";
 import { FunctionSpec, Ref } from "@confect/core";
 import { QueryTransactionContext as BarrelControls } from "@confect/server";
 import * as QueryTransactionContext from "@confect/server/QueryTransactionContext";
 import type { MutationTransactionContext } from "@confect/server/MutationTransactionContext";
 import { describe, expect, expectTypeOf, it } from "@effect/vitest";
-import type { TransactionLimits } from "convex/server";
 import { ConvexError } from "convex/values";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

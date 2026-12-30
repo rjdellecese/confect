@@ -11,8 +11,7 @@ import {
   MutationRunner,
   QueryRunner,
 } from "../_generated/services";
-import typedErrorsSpec from "./typedErrors.spec";
-import { Forbidden, NotFound } from "./typedErrors.spec";
+import typedErrorsSpec, { Forbidden, NotFound } from "./typedErrors.spec";
 
 const getNoteOrFail = FunctionImpl.make(
   typedErrorsSpec,
