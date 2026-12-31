@@ -6,6 +6,7 @@ import * as Console from "effect/Console";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import { pipe } from "effect/Function";
 import type { OpenAPISpec } from "effect/http-api/OpenApi";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
@@ -879,6 +880,50 @@ const fetchDocument = Effect.fn("PlatformApis.fetchDocument")(function* (
   );
 });
 
+const typedTransport = (
+  source: string,
+  module: string,
+): Result.Result<string, string> => {
+  const make =
+    /export const make = <E, R>\(([\s\S]*?)options: (\{[\s\S]*?\}) = \{\}\n\): (\w+Api)<E, R> => \{/;
+  const response =
+    /^ {2}const withResponse = [\s\S]*?(?=^ {2}const __encodePathParam = )/m;
+  const error =
+    /class (\w+ApiErrorImpl) extends Data\.Error<\{[\s\S]*?\}> \{\}/;
+  if (!make.test(source) || !response.test(source) || !error.test(source)) {
+    return Result.fail(`Unexpected ${module} transport template`);
+  }
+  const typed = pipe(
+    source,
+    String.replace(
+      make,
+      "export function make<E, R>($1options?: $2\n): $3<E, R>\nexport function make<E, R>($1options: $2 = {}\n): Transport.Implementation<$3<E, R>> {",
+    ),
+    String.replace(
+      response,
+      "  const withResponse = Transport.withResponse(httpClient, options)\n",
+    ),
+    String.replaceAll(/(options\??\.params(?:\?\.)?\["\w+"\]) as any/g, "$1"),
+    String.replace(
+      error,
+      `class $1<Tag extends string, E> extends Data.Error<${module}Error<string, unknown>> {
+  declare readonly _tag: Tag
+  declare readonly cause: E
+  constructor(error: ${module}Error<Tag, E>) {
+    super(error)
+  }
+}`,
+    ),
+    String.replace(/ {2}\}\) as any\s*$/, "  })\n"),
+  );
+  if (/\bas any\b|:\s*any\b|Effect\.Effect<any/.test(typed)) {
+    return Result.fail(`Untyped ${module} transport`);
+  }
+  return Result.succeed(
+    `import * as Transport from "../Transport.js"\n${typed}`,
+  );
+};
+
 const generate = Effect.fn("PlatformApis.generate")(function* (api: Api) {
   const json = yield* fetchDocument(api);
   const spec: unknown = yield* Effect.fromResult(prepare(api, json));
@@ -925,13 +970,6 @@ const generate = Effect.fn("PlatformApis.generate")(function* (api: Api) {
       : []),
     "",
   ];
-  const transport = {
-    name: api.module,
-    source: Array.join(
-      [...header, String.replaceAll(/ +$/gm, "")(branded)],
-      "\n",
-    ),
-  };
   const models = Array.filter(
     String.split("\n")(branded),
     (line) =>
@@ -955,8 +993,20 @@ const generate = Effect.fn("PlatformApis.generate")(function* (api: Api) {
       },
     ];
   }
+  const transport = yield* typedTransport(branded, api.module).pipe(
+    Result.mapError((reason) =>
+      UnexpectedDocument.make({ document: api.document, reason }),
+    ),
+    Effect.fromResult,
+  );
   return [
-    transport,
+    {
+      name: api.module,
+      source: Array.join(
+        [...header, String.replaceAll(/ +$/gm, "")(transport)],
+        "\n",
+      ),
+    },
     {
       name: String.replace(/Api$/, "Models")(api.module),
       source: Array.join(

@@ -1677,6 +1677,11 @@ const isPreviewIdentifier = (identifier: string) =>
 const invalidRequest = (operation: keyof Service) =>
   Effect.fail(PlatformError.InvalidRequest.make({ operation }));
 
+const matchesJsonBody = (
+  schema: Schema.Top,
+  body: Readonly<Record<string, unknown>>,
+) => Schema.is(schema)(Record.filter(body, (value) => value !== undefined));
+
 const isDefaultDeployment = (body: CreateDeploymentInput) =>
   body.isDefault ??
   ((body.type === "prod" || body.type === "dev") &&
@@ -1942,7 +1947,10 @@ export const make = (
           ),
         createDeployment: (projectId, body) =>
           request("createDeployment", (api) =>
-            !Schema.is(ManagementApi.PlatformCreateDeploymentArgs)(body) ||
+            !matchesJsonBody(
+              ManagementApi.PlatformCreateDeploymentArgs,
+              body,
+            ) ||
             (body.type === "preview" &&
               Predicate.isNotNullish(body.reference) &&
               !isPreviewIdentifier(body.reference))
@@ -1975,7 +1983,7 @@ export const make = (
           ),
         updateDeployment: (name, body) =>
           request("updateDeployment", (api) =>
-            Schema.is(ManagementApi.PlatformUpdateDeploymentArgs)(body)
+            matchesJsonBody(ManagementApi.PlatformUpdateDeploymentArgs, body)
               ? api.updateDeployment(name, { payload: body })
               : invalidRequest("updateDeployment"),
           ),
@@ -2015,7 +2023,7 @@ export const make = (
           request(
             "createDeployKey",
             (api) =>
-              Schema.is(ManagementApi.PlatformCreateDeployKeyArgs)(body)
+              matchesJsonBody(ManagementApi.PlatformCreateDeployKeyArgs, body)
                 ? api.createDeployKey(name, { payload: body })
                 : invalidRequest("createDeployKey"),
             ({ deployKey }) => Client.isCredential(deployKey),
@@ -2036,7 +2044,10 @@ export const make = (
           request(
             "createPreviewDeployKey",
             (api) =>
-              Schema.is(ManagementApi.PlatformCreatePreviewDeployKeyArgs)(body)
+              matchesJsonBody(
+                ManagementApi.PlatformCreatePreviewDeployKeyArgs,
+                body,
+              )
                 ? api.createPreviewDeployKey(projectId, { payload: body })
                 : invalidRequest("createPreviewDeployKey"),
             ({ previewDeployKey }) => Client.isCredential(previewDeployKey),
@@ -2066,7 +2077,7 @@ export const make = (
           request(
             "createPersonalAccessToken",
             (api) =>
-              Schema.is(ManagementApi.CreatePersonalAccessTokenArgs)(body)
+              matchesJsonBody(ManagementApi.CreatePersonalAccessTokenArgs, body)
                 ? api.createPersonalAccessToken({ payload: body })
                 : invalidRequest("createPersonalAccessToken"),
             ({ accessToken }) => Client.isCredential(accessToken),
@@ -2120,7 +2131,10 @@ export const make = (
           request(
             "createTeamAccessToken",
             (api) =>
-              Schema.is(ManagementApi.CreateTeamAccessTokenArgs)(body ?? {})
+              matchesJsonBody(
+                ManagementApi.CreateTeamAccessTokenArgs,
+                body ?? {},
+              )
                 ? api.createTeamAccessToken(teamId, { payload: body ?? {} })
                 : invalidRequest("createTeamAccessToken"),
             ({ accessToken }) => Client.isCredential(accessToken),
@@ -2208,7 +2222,7 @@ export const make = (
           request(
             "createCustomRole",
             (api) =>
-              Schema.is(ManagementApi.CreateCustomRoleArgs)(body)
+              matchesJsonBody(ManagementApi.CreateCustomRoleArgs, body)
                 ? api.createCustomRole(teamId, { payload: body })
                 : invalidRequest("createCustomRole"),
             (role) => role.teamId === teamId,
@@ -2222,7 +2236,7 @@ export const make = (
           request(
             "updateCustomRole",
             (api) =>
-              Schema.is(ManagementApi.UpdateCustomRoleArgs)(body)
+              matchesJsonBody(ManagementApi.UpdateCustomRoleArgs, body)
                 ? api.updateCustomRole(teamId, { payload: body })
                 : invalidRequest("updateCustomRole"),
             (role) => role.teamId === teamId && role.id === body.id,

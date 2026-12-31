@@ -452,6 +452,31 @@ it.effect.each([
     }),
 );
 
+it.effect("omits undefined optional fields from management writes", () =>
+  Effect.gen(function* () {
+    const fetch = vi
+      .fn<Fetch>()
+      .mockResolvedValueOnce(new Response(null))
+      .mockResolvedValueOnce(Response.json({ accessToken: privateDetail }));
+    const client = yield* connect(fetch);
+    const optional: Record<string, undefined> = { expiresAt: undefined };
+    yield* client.updateDeployment(previewDeployment.name, {
+      ...optional,
+      sendLogsToClient: true,
+    });
+    yield* client.createPersonalAccessToken({ ...optional, name: "release" });
+    const bodies = yield* Effect.forEach(
+      fetch.mock.calls,
+      ([request]) =>
+        Effect.promise(() => request.text()).pipe(
+          Effect.flatMap(Schema.decodeEffect(JsonBody)),
+        ),
+      { concurrency: 1 },
+    );
+    expect(bodies).toEqual([{ sendLogsToClient: true }, { name: "release" }]);
+  }),
+);
+
 it.effect("only clears deployment expiry on an explicit null", () =>
   Effect.gen(function* () {
     const fetch = vi.fn<Fetch>(() => Promise.resolve(new Response(null)));

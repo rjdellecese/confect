@@ -4,6 +4,7 @@
 // Source: Convex, Inc.; specification license: LicenseRef-FSL-1.1-Apache-2.0.
 // License terms: https://fsl.software/FSL-1.1-Apache-2.0.txt
 
+import * as Transport from "../Transport.js"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import type { SchemaError } from "effect/Schema"
@@ -481,12 +482,18 @@ export type WithOptionalResponse<A, Config extends OperationConfig | undefined> 
   : Config extends { readonly includeResponse?: false | undefined } | undefined ? A
   : A | [A, HttpClientResponse.HttpClientResponse]
 
-export const make = <E, R>(
+export function make<E, R>(
+  httpClient: HttpClient.HttpClient.With<E, R>,
+  options?: {
+    readonly transformClient?: ((client: HttpClient.HttpClient.With<E, R>) => Effect.Effect<HttpClient.HttpClient.With<E, R>>) | undefined
+  }
+): DeploymentApi<E, R>
+export function make<E, R>(
   httpClient: HttpClient.HttpClient.With<E, R>,
   options: {
     readonly transformClient?: ((client: HttpClient.HttpClient.With<E, R>) => Effect.Effect<HttpClient.HttpClient.With<E, R>>) | undefined
   } = {}
-): DeploymentApi<E, R> => {
+): Transport.Implementation<DeploymentApi<E, R>> {
   const unexpectedStatus = (response: HttpClientResponse.HttpClientResponse) =>
     Effect.flatMap(
       Effect.orElseSucceed(response.json, () => "Unexpected status code"),
@@ -501,22 +508,7 @@ export const make = <E, R>(
           }),
         ),
     )
-  const withResponse = <Config extends OperationConfig>(config: Config | undefined) => (
-    f: (response: HttpClientResponse.HttpClientResponse) => Effect.Effect<any, any>,
-  ): (request: HttpClientRequest.HttpClientRequest) => Effect.Effect<any, any, R> => {
-    const withOptionalResponse = (
-      config?.includeResponse
-        ? (response: HttpClientResponse.HttpClientResponse) => Effect.map(f(response), (a) => [a, response])
-        : (response: HttpClientResponse.HttpClientResponse) => f(response)
-    ) as any
-    return options?.transformClient
-      ? (request) =>
-          Effect.flatMap(
-            Effect.flatMap(options.transformClient!(httpClient), (client) => client.execute(request)),
-            withOptionalResponse
-          )
-      : (request) => Effect.flatMap(httpClient.execute(request), withOptionalResponse)
-  }
+  const withResponse = Transport.withResponse(httpClient, options)
   const __encodePathParam = (
     name: string,
     value: unknown,
@@ -594,7 +586,7 @@ export const make = <E, R>(
     }))
     ),
     "listAuditLogEvents": (options: Parameters<DeploymentApi["listAuditLogEvents"]>[0]) => HttpClientRequest.get("/list_audit_log_events").pipe(
-      HttpClientRequest.setUrlParams({ "from": options.params["from"] as any, "limit": options.params["limit"] as any, "cursor": options.params["cursor"] as any }),
+      HttpClientRequest.setUrlParams({ "from": options.params["from"], "limit": options.params["limit"], "cursor": options.params["cursor"] }),
       withResponse(options.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListAuditLogEvents200),
       orElse: unexpectedStatus
@@ -767,7 +759,7 @@ export const make = <E, R>(
     }))
     ),
     "listActiveSyncs": (options: Parameters<DeploymentApi["listActiveSyncs"]>[0]) => HttpClientRequest.get("/data/list_active_syncs").pipe(
-      HttpClientRequest.setUrlParams({ "limit": options?.params?.["limit"] as any, "cursor": options?.params?.["cursor"] as any }),
+      HttpClientRequest.setUrlParams({ "limit": options?.params?.["limit"], "cursor": options?.params?.["cursor"] }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListActiveSyncs200),
       orElse: unexpectedStatus
@@ -1110,12 +1102,13 @@ export interface DeploymentApiError<Tag extends string, E> {
   readonly cause: E
 }
 
-class DeploymentApiErrorImpl extends Data.Error<{
-  _tag: string
-  cause: any
-  request: HttpClientRequest.HttpClientRequest
-  response: HttpClientResponse.HttpClientResponse
-}> {}
+class DeploymentApiErrorImpl<Tag extends string, E> extends Data.Error<DeploymentApiError<string, unknown>> {
+  declare readonly _tag: Tag
+  declare readonly cause: E
+  constructor(error: DeploymentApiError<Tag, E>) {
+    super(error)
+  }
+}
 
 export const DeploymentApiError = <Tag extends string, E>(
   tag: Tag,
@@ -1127,4 +1120,4 @@ export const DeploymentApiError = <Tag extends string, E>(
     cause,
     response,
     request: response.request,
-  }) as any
+  })

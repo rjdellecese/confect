@@ -3,6 +3,7 @@
 // convex/convex-backend@ed5a0c59fd906bceffc3b23b626ff624e0eaf1f1, the @convex-dev/platform@0.1.13 release.
 // Source: Convex, Inc.; specification license: LicenseRef-Convex.
 
+import * as Transport from "../Transport.js"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import type { SchemaError } from "effect/Schema"
@@ -900,12 +901,18 @@ export type WithOptionalResponse<A, Config extends OperationConfig | undefined> 
   : Config extends { readonly includeResponse?: false | undefined } | undefined ? A
   : A | [A, HttpClientResponse.HttpClientResponse]
 
-export const make = <E, R>(
+export function make<E, R>(
+  httpClient: HttpClient.HttpClient.With<E, R>,
+  options?: {
+    readonly transformClient?: ((client: HttpClient.HttpClient.With<E, R>) => Effect.Effect<HttpClient.HttpClient.With<E, R>>) | undefined
+  }
+): ManagementApi<E, R>
+export function make<E, R>(
   httpClient: HttpClient.HttpClient.With<E, R>,
   options: {
     readonly transformClient?: ((client: HttpClient.HttpClient.With<E, R>) => Effect.Effect<HttpClient.HttpClient.With<E, R>>) | undefined
   } = {}
-): ManagementApi<E, R> => {
+): Transport.Implementation<ManagementApi<E, R>> {
   const unexpectedStatus = (response: HttpClientResponse.HttpClientResponse) =>
     Effect.flatMap(
       Effect.orElseSucceed(response.json, () => "Unexpected status code"),
@@ -920,22 +927,7 @@ export const make = <E, R>(
           }),
         ),
     )
-  const withResponse = <Config extends OperationConfig>(config: Config | undefined) => (
-    f: (response: HttpClientResponse.HttpClientResponse) => Effect.Effect<any, any>,
-  ): (request: HttpClientRequest.HttpClientRequest) => Effect.Effect<any, any, R> => {
-    const withOptionalResponse = (
-      config?.includeResponse
-        ? (response: HttpClientResponse.HttpClientResponse) => Effect.map(f(response), (a) => [a, response])
-        : (response: HttpClientResponse.HttpClientResponse) => f(response)
-    ) as any
-    return options?.transformClient
-      ? (request) =>
-          Effect.flatMap(
-            Effect.flatMap(options.transformClient!(httpClient), (client) => client.execute(request)),
-            withOptionalResponse
-          )
-      : (request) => Effect.flatMap(httpClient.execute(request), withOptionalResponse)
-  }
+  const withResponse = Transport.withResponse(httpClient, options)
   const __encodePathParam = (
     name: string,
     value: unknown,
@@ -1030,7 +1022,7 @@ export const make = <E, R>(
   ),
     "listProjects": (teamId, options: Parameters<ManagementApi["listProjects"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam("team_id", teamId, "simple", false) + "/projects").pipe(
     Effect.flatMap((request) => request.pipe(
-      HttpClientRequest.setUrlParams({ "cursor": options?.params?.["cursor"] as any, "limit": options?.params?.["limit"] as any, "q": options?.params?.["q"] as any, "tag": options?.params?.["tag"] as any }),
+      HttpClientRequest.setUrlParams({ "cursor": options?.params?.["cursor"], "limit": options?.params?.["limit"], "q": options?.params?.["q"], "tag": options?.params?.["tag"] }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListProjects200),
       orElse: unexpectedStatus
@@ -1039,7 +1031,7 @@ export const make = <E, R>(
   ),
     "listProjectTags": (teamId, options: Parameters<ManagementApi["listProjectTags"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam("team_id", teamId, "simple", false) + "/list_project_tags").pipe(
     Effect.flatMap((request) => request.pipe(
-      HttpClientRequest.setUrlParams({ "cursor": options?.params?.["cursor"] as any, "limit": options?.params?.["limit"] as any }),
+      HttpClientRequest.setUrlParams({ "cursor": options?.params?.["cursor"], "limit": options?.params?.["limit"] }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListProjectTags200),
       orElse: unexpectedStatus
@@ -1048,7 +1040,7 @@ export const make = <E, R>(
   ),
     "listDeployments": (projectId, options: Parameters<ManagementApi["listDeployments"]>[1]) => __makePathRequest(HttpClientRequest.get, [projectId], () => "/projects/" + __encodePathParam("project_id", projectId, "simple", false) + "/list_deployments").pipe(
     Effect.flatMap((request) => request.pipe(
-      HttpClientRequest.setUrlParams({ "includeLocal": options?.params?.["includeLocal"] as any, "isDefault": options?.params?.["isDefault"] as any, "deploymentType": options?.params?.["deploymentType"] as any }),
+      HttpClientRequest.setUrlParams({ "includeLocal": options?.params?.["includeLocal"], "isDefault": options?.params?.["isDefault"], "deploymentType": options?.params?.["deploymentType"] }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListDeployments200),
       orElse: unexpectedStatus
@@ -1057,7 +1049,7 @@ export const make = <E, R>(
   ),
     "getDeploymentInProjectByProjectId": (projectId, options: Parameters<ManagementApi["getDeploymentInProjectByProjectId"]>[1]) => __makePathRequest(HttpClientRequest.get, [projectId], () => "/projects/" + __encodePathParam("project_id", projectId, "simple", false) + "/deployment").pipe(
     Effect.flatMap((request) => request.pipe(
-      HttpClientRequest.setUrlParams({ "reference": options?.params?.["reference"] as any, "defaultProd": options?.params?.["defaultProd"] as any, "defaultDev": options?.params?.["defaultDev"] as any }),
+      HttpClientRequest.setUrlParams({ "reference": options?.params?.["reference"], "defaultProd": options?.params?.["defaultProd"], "defaultDev": options?.params?.["defaultDev"] }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(GetDeploymentInProjectByProjectId200),
       orElse: unexpectedStatus
@@ -1066,7 +1058,7 @@ export const make = <E, R>(
   ),
     "getDeploymentInProjectByProjectSlug": (teamIdOrSlug, projectSlug, options: Parameters<ManagementApi["getDeploymentInProjectByProjectSlug"]>[2]) => __makePathRequest(HttpClientRequest.get, [teamIdOrSlug, projectSlug], () => "/teams/" + __encodePathParam("team_id_or_slug", teamIdOrSlug, "simple", false) + "/projects/" + __encodePathParam("project_slug", projectSlug, "simple", false) + "/deployment").pipe(
     Effect.flatMap((request) => request.pipe(
-      HttpClientRequest.setUrlParams({ "reference": options?.params?.["reference"] as any, "defaultProd": options?.params?.["defaultProd"] as any, "defaultDev": options?.params?.["defaultDev"] as any }),
+      HttpClientRequest.setUrlParams({ "reference": options?.params?.["reference"], "defaultProd": options?.params?.["defaultProd"], "defaultDev": options?.params?.["defaultDev"] }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(GetDeploymentInProjectByProjectSlug200),
       orElse: unexpectedStatus
@@ -1091,7 +1083,7 @@ export const make = <E, R>(
   ),
     "listDeletedProjects": (teamId, options: Parameters<ManagementApi["listDeletedProjects"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam("team_id", teamId, "simple", false) + "/list_deleted_projects").pipe(
     Effect.flatMap((request) => request.pipe(
-      HttpClientRequest.setUrlParams({ "cursor": options?.params?.["cursor"] as any, "limit": options?.params?.["limit"] as any }),
+      HttpClientRequest.setUrlParams({ "cursor": options?.params?.["cursor"], "limit": options?.params?.["limit"] }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListDeletedProjects200),
       orElse: unexpectedStatus
@@ -1167,7 +1159,7 @@ export const make = <E, R>(
   ),
     "listDeploymentsForTeam": (teamId, options: Parameters<ManagementApi["listDeploymentsForTeam"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam("team_id", teamId, "simple", false) + "/list_deployments").pipe(
     Effect.flatMap((request) => request.pipe(
-      HttpClientRequest.setUrlParams({ "cursor": options?.params?.["cursor"] as any, "limit": options?.params?.["limit"] as any, "sortBy": options?.params?.["sortBy"] as any, "sortOrder": options?.params?.["sortOrder"] as any, "deploymentType": options?.params?.["deploymentType"] as any, "q": options?.params?.["q"] as any, "projectId": options?.params?.["projectId"] as any, "creator": options?.params?.["creator"] as any, "isDefault": options?.params?.["isDefault"] as any }),
+      HttpClientRequest.setUrlParams({ "cursor": options?.params?.["cursor"], "limit": options?.params?.["limit"], "sortBy": options?.params?.["sortBy"], "sortOrder": options?.params?.["sortOrder"], "deploymentType": options?.params?.["deploymentType"], "q": options?.params?.["q"], "projectId": options?.params?.["projectId"], "creator": options?.params?.["creator"], "isDefault": options?.params?.["isDefault"] }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListDeploymentsForTeam200),
       orElse: unexpectedStatus
@@ -1228,7 +1220,7 @@ export const make = <E, R>(
   ),
     "listPreviewDeployKeys": (projectId, options: Parameters<ManagementApi["listPreviewDeployKeys"]>[1]) => __makePathRequest(HttpClientRequest.get, [projectId], () => "/projects/" + __encodePathParam("project_id", projectId, "simple", false) + "/list_preview_deploy_keys").pipe(
     Effect.flatMap((request) => request.pipe(
-      HttpClientRequest.setUrlParams({ "includeManaged": options?.params?.["includeManaged"] as any }),
+      HttpClientRequest.setUrlParams({ "includeManaged": options?.params?.["includeManaged"] }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListPreviewDeployKeys200),
       orElse: unexpectedStatus
@@ -1245,7 +1237,7 @@ export const make = <E, R>(
     ))
   ),
     "listPersonalAccessTokens": (options: Parameters<ManagementApi["listPersonalAccessTokens"]>[0]) => HttpClientRequest.get("/list_personal_access_tokens").pipe(
-      HttpClientRequest.setUrlParams({ "cursor": options?.params?.["cursor"] as any, "limit": options?.params?.["limit"] as any }),
+      HttpClientRequest.setUrlParams({ "cursor": options?.params?.["cursor"], "limit": options?.params?.["limit"] }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListPersonalAccessTokens200),
       orElse: unexpectedStatus
@@ -1267,7 +1259,7 @@ export const make = <E, R>(
     ),
     "listTeamAccessTokens": (teamId, options: Parameters<ManagementApi["listTeamAccessTokens"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam("team_id", teamId, "simple", false) + "/list_access_tokens").pipe(
     Effect.flatMap((request) => request.pipe(
-      HttpClientRequest.setUrlParams({ "cursor": options?.params?.["cursor"] as any, "limit": options?.params?.["limit"] as any }),
+      HttpClientRequest.setUrlParams({ "cursor": options?.params?.["cursor"], "limit": options?.params?.["limit"] }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListTeamAccessTokens200),
       orElse: unexpectedStatus
@@ -1344,7 +1336,7 @@ export const make = <E, R>(
   ),
     "listAuditLogEvents": (teamId, options: Parameters<ManagementApi["listAuditLogEvents"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam("team_id", teamId, "simple", false) + "/list_audit_log_events").pipe(
     Effect.flatMap((request) => request.pipe(
-      HttpClientRequest.setUrlParams({ "from": options.params["from"] as any, "to": options.params["to"] as any, "memberId": options.params["memberId"] as any, "action": options.params["action"] as any, "limit": options.params["limit"] as any, "cursor": options.params["cursor"] as any }),
+      HttpClientRequest.setUrlParams({ "from": options.params["from"], "to": options.params["to"], "memberId": options.params["memberId"], "action": options.params["action"], "limit": options.params["limit"], "cursor": options.params["cursor"] }),
       withResponse(options.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListAuditLogEvents200),
       orElse: unexpectedStatus
@@ -1379,7 +1371,7 @@ export const make = <E, R>(
   ),
     "listDefaultEnvironmentVariables": (projectId, options: Parameters<ManagementApi["listDefaultEnvironmentVariables"]>[1]) => __makePathRequest(HttpClientRequest.get, [projectId], () => "/projects/" + __encodePathParam("project_id", projectId, "simple", false) + "/list_default_environment_variables").pipe(
     Effect.flatMap((request) => request.pipe(
-      HttpClientRequest.setUrlParams({ "name": options?.params?.["name"] as any, "deploymentType": options?.params?.["deploymentType"] as any }),
+      HttpClientRequest.setUrlParams({ "name": options?.params?.["name"], "deploymentType": options?.params?.["deploymentType"] }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListDefaultEnvironmentVariables200),
       orElse: unexpectedStatus
@@ -1406,7 +1398,7 @@ export const make = <E, R>(
   ),
     "listCustomRoles": (teamId, options: Parameters<ManagementApi["listCustomRoles"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam("team_id", teamId, "simple", false) + "/list_custom_roles").pipe(
     Effect.flatMap((request) => request.pipe(
-      HttpClientRequest.setUrlParams({ "cursor": options?.params?.["cursor"] as any, "limit": options?.params?.["limit"] as any }),
+      HttpClientRequest.setUrlParams({ "cursor": options?.params?.["cursor"], "limit": options?.params?.["limit"] }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListCustomRoles200),
       orElse: unexpectedStatus
@@ -1966,12 +1958,13 @@ export interface ManagementApiError<Tag extends string, E> {
   readonly cause: E
 }
 
-class ManagementApiErrorImpl extends Data.Error<{
-  _tag: string
-  cause: any
-  request: HttpClientRequest.HttpClientRequest
-  response: HttpClientResponse.HttpClientResponse
-}> {}
+class ManagementApiErrorImpl<Tag extends string, E> extends Data.Error<ManagementApiError<string, unknown>> {
+  declare readonly _tag: Tag
+  declare readonly cause: E
+  constructor(error: ManagementApiError<Tag, E>) {
+    super(error)
+  }
+}
 
 export const ManagementApiError = <Tag extends string, E>(
   tag: Tag,
@@ -1983,4 +1976,4 @@ export const ManagementApiError = <Tag extends string, E>(
     cause,
     response,
     request: response.request,
-  }) as any
+  })
