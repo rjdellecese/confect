@@ -28,6 +28,7 @@ import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as String from "effect/String";
 import * as HttpClient from "effect/http/HttpClient";
 import * as TestClock from "effect/testing/TestClock";
 import { vi } from "vitest";
@@ -211,7 +212,7 @@ it.effect.each([
       const json = yield* Schema.encodeEffect(
         Schema.fromJsonString(Schema.Unknown),
       )(error);
-      const diagnostic = `${json} ${error.message} ${error.stack} ${String(error.cause)}`;
+      const diagnostic = `${json} ${error.message} ${error.stack} ${globalThis.String(error.cause)}`;
       expect(diagnostic).not.toContain(privateDetail);
       expect(diagnostic).not.toContain(Redacted.value(token));
     }),
@@ -253,7 +254,7 @@ it.effect(
       expect(fetch).not.toHaveBeenCalled();
       expect(error).toBeInstanceOf(PlatformError.InvalidRequest);
       expect(error).not.toHaveProperty("status");
-      expect(String(error)).not.toContain(privateDetail);
+      expect(globalThis.String(error)).not.toContain(privateDetail);
     }),
 );
 
@@ -267,12 +268,16 @@ const project = {
   tags: ["billing"],
 } satisfies ManagementApi.ProjectResponse;
 
+const previewIdentifier = "confect-0123456789abcdef0123456789abcdef";
 const previewDeployment = {
   kind: "cloud",
   id: DeploymentId.DeploymentId.make(32),
   projectId: project.id,
   name: DeploymentName.DeploymentName.make("happy-otter-123"),
-  reference: DeploymentReference.DeploymentReference.make("change-19"),
+  previewIdentifier,
+  reference: DeploymentReference.DeploymentReference.make(
+    `preview/${previewIdentifier}`,
+  ),
   deploymentType: "preview",
   region: "aws-eu-west-1",
   deploymentUrl: "https://happy-otter-123.eu-west-1.convex.cloud",
@@ -304,8 +309,17 @@ it.effect(
       const deployment = yield* client.createDeployment(created.id, {
         type: "preview",
         region: previewDeployment.region,
-        reference: previewDeployment.reference,
+        reference: previewIdentifier,
       });
+      const createBody: unknown = yield* Effect.promise(() =>
+        fetch.mock.calls[1][0].json(),
+      );
+      expect(createBody).toEqual({
+        type: "preview",
+        region: previewDeployment.region,
+        reference: previewIdentifier,
+      });
+      expect(deployment.reference).toBe(`preview/${previewIdentifier}`);
       expect(deployment.deploymentUrl).toBe(previewDeployment.deploymentUrl);
       const { deployKey } = yield* client.createDeployKey(deployment.name, {
         name: "test-release",
@@ -331,6 +345,9 @@ it.effect.each([
   { projectId: 9 },
   { deploymentType: "prod" },
   { reference: "unrelated" },
+  { reference: previewIdentifier },
+  { reference: "preview/unrelated" },
+  { previewIdentifier: "unrelated" },
   { region: "aws-us-east-1" },
   { deploymentUrl: "https://another-123.eu-west-1.convex.cloud" },
   {
@@ -347,12 +364,53 @@ it.effect.each([
       .createDeployment(project.id, {
         type: "preview",
         region: previewDeployment.region,
-        reference: previewDeployment.reference,
+        reference: previewIdentifier,
       })
       .pipe(Effect.flip);
     expect(PlatformError.InvalidResponse.is(error)).toBe(true);
     expect(fetch).toHaveBeenCalledTimes(1);
   }),
+);
+
+it.effect.each(["preview/change-19", "Mixed_case", "", String.repeat("a", 93)])(
+  "does not send ambiguous preview identifiers: %s",
+  (reference) =>
+    Effect.gen(function* () {
+      const fetch = vi.fn<Fetch>();
+      const client = yield* connect(fetch);
+      const error = yield* Effect.flip(
+        client.createDeployment(project.id, { type: "preview", reference }),
+      );
+      expect(PlatformError.InvalidRequest.is(error)).toBe(true);
+      expect(fetch).not.toHaveBeenCalled();
+    }),
+);
+
+it.effect.each(["prod", "dev", "custom"] as const)(
+  "requires an exact stored reference for a %s deployment",
+  (type) =>
+    Effect.gen(function* () {
+      const deployment = {
+        ...previewDeployment,
+        deploymentType: type,
+        previewIdentifier: null,
+      };
+      const fetch = vi
+        .fn<Fetch>()
+        .mockResolvedValueOnce(
+          Response.json({ ...deployment, reference: previewIdentifier }),
+        )
+        .mockResolvedValueOnce(Response.json(deployment));
+      const client = yield* connect(fetch);
+      const request = client.createDeployment(project.id, {
+        type,
+        reference: previewIdentifier,
+      });
+      const created = yield* request;
+      expect(created.reference).toBe(previewIdentifier);
+      const failure = yield* Effect.flip(request);
+      expect(PlatformError.InvalidResponse.is(failure)).toBe(true);
+    }),
 );
 
 it.effect(
@@ -659,7 +717,7 @@ it.effect.each([
         .pipe(Stream.runDrain, Effect.flip);
       expect(error._tag).toBe(tag);
       expect(error.operation).toBe("listCustomRoles");
-      expect(String(error)).not.toContain(privateDetail);
+      expect(globalThis.String(error)).not.toContain(privateDetail);
       expect(fetch).toHaveBeenCalledTimes(1);
     }),
 );

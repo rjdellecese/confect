@@ -68,6 +68,8 @@ When creating a deployment, only `"dev"` and `"prod"` accept an `isDefault` flag
 
 ### Provision a preview
 
+Pass the preview identifier as `reference`, without the `preview/` prefix. Use up to 92 lowercase letters, digits or single hyphens between words. For example, pass `change-19` to create the deployment and use the returned `preview/change-19` for later lookups. The client rejects identifiers that would need normalization before sending a request.
+
 This example creates a new preview deployment in an existing project and issues a deploy key for that deployment. It **writes to the team account** when run. Use a unique reference, restrict access to the returned key and revoke it with `deleteDeployKey` when the deployment job finishes. The example doesn't delete the deployment or roll it back if issuing the key fails.
 
 ```ts
@@ -109,7 +111,7 @@ const deploymentInfo = Effect.gen(function* () {
 }).pipe(Effect.provide(FetchHttpClient.layer));
 ```
 
-Operations with no inputs, such as `getDeploymentInfo` and `listEnvironmentVariables`, are lazy Effect values. Yielding the same value again sends a fresh request. `listEnvironmentVariables` returns non-secret values as `Redacted`; it omits write-only secrets. Absence doesn't prove that a name is available. `updateEnvironmentVariables` accepts a map of names to strings or redacted values, or `null` to delete. It checks the server's change report and returns `void`.
+Operations with no inputs, such as `getDeploymentInfo` and `listEnvironmentVariables`, are lazy Effect values. Yielding the same value again sends a fresh request. `listEnvironmentVariables` returns non-secret values as `Redacted`; it omits write-only secrets. Absence doesn't prove that a name is available. `updateEnvironmentVariables` accepts a map of names to strings or redacted values, or `null` to delete. It accepts an empty success response, checks the change report when Convex sends one and returns `void`.
 
 `syncData` returns one export page rather than a stream that polls forever: use the returned status and cursor to decide when to request the next page.
 
@@ -209,7 +211,7 @@ const findProject = (projectId: ProjectId.ProjectId) =>
   });
 ```
 
-`InvalidRequest` means the client couldn't construct the request. `TransportError` means no response arrived. `InvalidResponse` means a success body didn't match the expected schema or request, for example when a deployment belongs to a different project. For an environment update, a backend that returns no change report also produces `InvalidResponse`. Check remote state before repeating a write.
+`InvalidRequest` means the client couldn't construct the request. `TransportError` means no response arrived. `InvalidResponse` means a success body didn't match the expected schema or request, for example when a deployment belongs to a different project. Check remote state before repeating a write.
 
 A cursor stream fails with `InvalidPagination` if a page repeats a cursor it already followed. A page that promises more results without a cursor fails with `InvalidResponse`. Interrupting the fiber aborts the request or the wait before a retry.
 

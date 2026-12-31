@@ -107,6 +107,36 @@ it.effect("keeps a redirected write and echoed body out of diagnostics", () =>
   }),
 );
 
+it.effect.each([200, 204])(
+  "accepts an empty %i after an environment write without replaying it",
+  (status) =>
+    Effect.gen(function* () {
+      const fetch = vi.fn<Fetch>(() =>
+        Promise.resolve(new Response(null, { status })),
+      );
+      const client = yield* connect(fetch);
+      const updated = yield* client.updateEnvironmentVariables({
+        TOKEN: "synthetic-value",
+      });
+      expect(updated).toBeUndefined();
+      expect(fetch).toHaveBeenCalledTimes(1);
+    }),
+);
+
+it.effect.each(["null", "{}", "bad json"])(
+  "rejects malformed nonempty environment reports: %s",
+  (body) =>
+    Effect.gen(function* () {
+      const fetch = vi.fn<Fetch>(() => Promise.resolve(new Response(body)));
+      const client = yield* connect(fetch);
+      const failure = yield* Effect.flip(
+        client.updateEnvironmentVariables({ TOKEN: "synthetic-value" }),
+      );
+      expect(PlatformError.InvalidResponse.is(failure)).toBe(true);
+      expect(fetch).toHaveBeenCalledTimes(1);
+    }),
+);
+
 it.effect.each([[], ["OTHER"], ["TOKEN", "TOKEN"]])(
   "rejects uncorrelated environment changes: %j",
   (names) =>

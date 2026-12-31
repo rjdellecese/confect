@@ -115,6 +115,10 @@ export type UpdateTeamMemberRoleInput = Omit<
  * `isDefault`; omit it for any other type, even when you would set it to
  * `false`.
  *
+ * For previews, supply the normalized identifier (for example `change-19`), not
+ * the stored reference (`preview/change-19`). Use at most 92 lowercase letters,
+ * digits or single hyphens between words.
+ *
  * @category Models
  */
 export type CreateDeploymentInput = Omit<
@@ -649,8 +653,9 @@ export interface Service {
    *
    * Without a `reference`, Convex creates the project's default production
    * deployment, or the calling member's default development deployment, and
-   * generates a reference. Pass a `reference` to create additional
-   * deployments.
+   * generates a reference. Pass a `reference` to create additional deployments.
+   * For previews, pass the unprefixed identifier. Convex stores
+   * `preview/<identifier>` as the reference to use in later lookups.
    *
    * `body`: The deployment `type`, with an optional `reference`, `class`,
    * `region`, and `isDefault`.
@@ -1666,6 +1671,20 @@ const matchesSelector = (
   );
 };
 
+const isPreviewIdentifier = (identifier: string) =>
+  identifier.length <= 92 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(identifier);
+
+const matchesCreatedReference = (
+  deployment: CloudDeployment,
+  body: CreateDeploymentInput,
+) =>
+  Predicate.isNullish(body.reference) ||
+  (body.type === "preview"
+    ? deployment.reference === `preview/${body.reference}` &&
+      (Predicate.isNullish(deployment.previewIdentifier) ||
+        deployment.previewIdentifier === body.reference)
+    : deployment.reference === body.reference);
+
 const streamItems = <Q extends { cursor?: string | null }, A, E>(
   operation: string,
   query: Q,
@@ -1915,7 +1934,15 @@ export const make = (
           ),
         createDeployment: (projectId, body) =>
           request("createDeployment", (api) =>
-            api.createDeployment(projectId, { payload: body }),
+            body.type === "preview" &&
+            Predicate.isNotNullish(body.reference) &&
+            !isPreviewIdentifier(body.reference)
+              ? Effect.fail(
+                  PlatformError.InvalidRequest.make({
+                    operation: "createDeployment",
+                  }),
+                )
+              : api.createDeployment(projectId, { payload: body }),
           ).pipe(
             cloudDeployment(
               "createDeployment",
@@ -1924,8 +1951,7 @@ export const make = (
                 deployment.deploymentType === body.type &&
                 (Predicate.isNullish(body.region) ||
                   deployment.region === body.region) &&
-                (Predicate.isNullish(body.reference) ||
-                  deployment.reference === body.reference) &&
+                matchesCreatedReference(deployment, body) &&
                 (Predicate.isNullish(body.isDefault) ||
                   deployment.isDefault === body.isDefault),
             ),

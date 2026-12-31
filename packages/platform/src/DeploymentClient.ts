@@ -7,6 +7,7 @@ import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import type * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
 import type * as Stream from "effect/Stream";
 import * as Struct from "effect/Struct";
 import * as HttpClient from "effect/http/HttpClient";
@@ -152,6 +153,9 @@ export type ActiveSyncsPage = typeof SyncResponse.ListActiveSyncsResponse.Type;
 
 const text = Effect.flatMap(
   (response: HttpClientResponse.HttpClientResponse) => response.text,
+);
+const EnvironmentReport = Schema.fromJsonString(
+  DeploymentApi.UpdateEnvVarsResponse,
 );
 const decodeDataSync = SyncResponse.decode(SyncResponse.DataSyncResponse);
 const decodeActiveSync = SyncResponse.decode(SyncResponse.ActiveDataSync);
@@ -393,7 +397,8 @@ export interface Service {
    * **Details**
    *
    * `changes`: The variables to set or delete. `Redacted` values are revealed
-   * only when the Effect runs.
+   * only when the Effect runs. Convex can return an empty success response or a
+   * change report. The client validates any report and returns `void`.
    *
    * **Gotchas**
    *
@@ -1031,18 +1036,33 @@ export const make = (
           request(
             "updateEnvironmentVariables",
             (api) =>
-              api.updateEnvironmentVariables({
-                payload: {
-                  changes: Array.map(
-                    Record.toEntries(changes),
-                    ([name, value]) => ({
-                      name,
-                      value: reveal(value),
-                    }),
+              api.httpClient
+                .execute(
+                  HttpClientRequest.post("/update_environment_variables").pipe(
+                    HttpClientRequest.bodyJsonUnsafe({
+                      changes: Array.map(
+                        Record.toEntries(changes),
+                        ([name, value]) => ({
+                          name,
+                          value: reveal(value),
+                        }),
+                      ),
+                    } satisfies Api.UpdateEnvVarsRequest),
                   ),
-                },
-              }),
-            ({ changes: updates }) => {
+                )
+                .pipe(
+                  text,
+                  Effect.flatMap((body) =>
+                    body === ""
+                      ? Effect.undefined
+                      : Schema.decodeEffect(EnvironmentReport)(body),
+                  ),
+                ),
+            (report) => {
+              if (report === undefined) {
+                return true;
+              }
+              const updates = report.changes;
               const names = Array.dedupe(
                 Array.map(updates, (update) => update.name),
               );

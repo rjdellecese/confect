@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/confect-setup
-      - run: pnpm exec vitest run --project scripts
+      - run: pnpm exec vitest run --project scripts --maxWorkers=1
       - run: bun --no-env-file scripts/platformApis.ts --check
 
   format:

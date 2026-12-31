@@ -442,6 +442,10 @@
       "destination": "/clients/ui"
     },
     {
+      "source": "/v9/clients/platform",
+      "destination": "/clients/platform"
+    },
+    {
       "source": "/v9/guides/deployment",
       "destination": "/guides/deployment"
     },
@@ -588,6 +592,10 @@
     {
       "source": "/v10/clients/ui",
       "destination": "/clients/ui"
+    },
+    {
+      "source": "/v10/clients/platform",
+      "destination": "/clients/platform"
     },
     {
       "source": "/v10/guides/deployment",
