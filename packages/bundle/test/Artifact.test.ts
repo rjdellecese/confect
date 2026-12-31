@@ -1,7 +1,7 @@
 import * as NodeUtil from "node:util";
 import * as NodeBuffer from "node:buffer";
 import { Artifact } from "@confect/bundle";
-import { expect, it } from "@effect/vitest";
+import { expect, expectTypeOf, it } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -55,6 +55,18 @@ const envelope = Effect.fnUntraced(function* (payload: unknown) {
 });
 const encode = (payload: unknown) =>
   envelope(payload).pipe(Effect.flatMap(Schema.encodeEffect(Json)));
+
+it("accepts portable artifact declarations but not a plain envelope", () => {
+  type PortableArtifact = Pick<
+    Artifact.Artifact,
+    Extract<keyof Artifact.Artifact, string>
+  >;
+  expectTypeOf<PortableArtifact>().toExtend<Artifact.Artifact>();
+  expectTypeOf<
+    Pick<Artifact.Artifact, "contents" | "digest">
+  >().not.toExtend<Artifact.Artifact>();
+  expectTypeOf<string>().not.toExtend<Artifact.Artifact>();
+});
 
 it.effect(
   "checks Node imports and the reachable closure of external pins",

@@ -107,10 +107,12 @@ export interface Contents extends Schema.Schema.Type<
   typeof ArtifactContents.Contents
 > {}
 
-const ArtifactTypeId = Symbol.for("~@confect/bundle/Artifact");
+const ArtifactBrand = "~@confect/bundle/Artifact";
+const ArtifactTypeId = Symbol.for(ArtifactBrand);
 const issuer = Symbol();
 
-class ArtifactProto {
+class ArtifactProto implements Artifact {
+  declare readonly [ArtifactBrand]: void;
   readonly #contents: Contents;
   readonly #issued: boolean;
   constructor(
@@ -141,7 +143,11 @@ class ArtifactProto {
  *
  * @see {@link encode} to save the complete artifact.
  */
-export interface Artifact extends ArtifactProto {}
+export interface Artifact {
+  readonly [ArtifactBrand]: void;
+  readonly contents: Contents;
+  readonly digest: string;
+}
 
 const Envelope = Schema.fromJsonString(
   Schema.Struct({
