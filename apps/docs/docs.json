@@ -103,6 +103,7 @@
             "group": "Guides",
             "pages": [
               "guides/deployment",
+              "guides/alchemy",
               "guides/testing",
               "guides/convex-values"
             ]

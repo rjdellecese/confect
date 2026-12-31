@@ -1,0 +1,387 @@
+/**
+ * Provisions retained Convex Cloud resources and authorizes a Confect push
+ * without putting credentials in Alchemy state.
+ */
+import type { Artifact } from "@confect/bundle";
+import { ManagementClient } from "@confect/platform";
+import type { ManagementApi } from "@confect/platform";
+import * as Diff from "alchemy/Diff";
+import * as Provider from "alchemy/Provider";
+import * as Resource from "alchemy/Resource";
+import * as Array from "effect/Array";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
+import type * as Redacted from "effect/Redacted";
+import * as Stream from "effect/Stream";
+import * as String from "effect/String";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as Functions from "./Functions";
+import * as CloudError from "./internal/CloudError";
+import * as CloudManagement from "./internal/CloudManagement";
+import * as CloudTarget from "./internal/CloudTarget";
+import * as DeployKey from "./internal/DeployKey";
+
+export {
+  IdentityError,
+  IssuanceError,
+  ManagementError,
+} from "./internal/CloudError";
+
+/**
+ * Public identity of a project created for this resource.
+ *
+ * @category Models
+ */
+export interface ProjectAttributes {
+  readonly projectId: ManagementApi.ProjectId;
+  readonly teamId: ManagementApi.TeamId;
+  readonly name: string;
+}
+
+/**
+ * A Convex project retained when the Alchemy resource is removed.
+ *
+ * @category Models
+ */
+export type Project = Resource.Resource<
+  "Confect.Cloud.Project",
+  Record<never, never>,
+  ProjectAttributes
+>;
+
+const projectResource = Resource.Resource<Project>("Confect.Cloud.Project", {
+  defaultRemovalPolicy: "retain",
+});
+
+/**
+ * Declares a new project in the team that owns the provider token. Alchemy
+ * generates a unique physical name. Confect doesn't adopt existing projects.
+ *
+ * @category Constructors
+ */
+export const Project = (
+  id: string,
+): Effect.Effect<Project, never, Provider.Provider<Project>> =>
+  projectResource(id, {});
+
+/**
+ * A cloud deployment with public identity, Convex API URL and HTTP actions URL.
+ *
+ * @category Models
+ */
+export type Deployment = Resource.Resource<
+  "Confect.Cloud.Deployment",
+  CloudTarget.DeploymentProperties,
+  CloudTarget.Attributes
+>;
+
+/**
+ * A new deployment in a project managed by this stack. Choose its type
+ * explicitly. Confect doesn't select an existing default deployment.
+ *
+ * @category Models
+ */
+export interface DeploymentDeclaration {
+  readonly project: Project;
+  readonly type: ManagementApi.CreateDeploymentType;
+}
+
+const deploymentResource = Resource.Resource<Deployment>(
+  "Confect.Cloud.Deployment",
+  { defaultRemovalPolicy: "retain" },
+);
+
+/**
+ * Declares a deployment with its own reference. A change of project or type
+ * creates another deployment without deleting the old one.
+ *
+ * **Gotchas**
+ *
+ * An expired preview can be replaced with an empty one. Confect won't replace
+ * missing durable data or delete a deployment on removal.
+ *
+ * @category Constructors
+ */
+export const Deployment = (
+  id: string,
+  declaration: DeploymentDeclaration,
+): Effect.Effect<Deployment, never, Provider.Provider<Deployment>> =>
+  deploymentResource(id, {
+    projectFqn: declaration.project.FQN,
+    projectId: declaration.project.projectId,
+    teamId: declaration.project.teamId,
+    type: declaration.type,
+  });
+
+/**
+ * A private release for a deployment managed by the Cloud provider.
+ *
+ * @category Models
+ */
+export interface Release {
+  readonly _tag: "Cloud";
+  readonly artifact: Artifact.Artifact;
+}
+
+/**
+ * Requests a temporary deploy-only key at apply time for the declared Cloud
+ * deployment. Supply the result to `Confect.Functions`, not stack outputs.
+ *
+ * @category Constructors
+ */
+export const release = (artifact: Artifact.Artifact): Release => ({
+  _tag: "Cloud",
+  artifact,
+});
+
+const projectProvider = (client: ManagementClient.Service) =>
+  Provider.succeed(projectResource, {
+    diff: Effect.fn("Project.diff")(function* ({ output }) {
+      if (output === undefined) {
+        return undefined;
+      }
+      yield* CloudManagement.verifyProject(client, output);
+      return {
+        action: "noop",
+        stables: ["projectId", "teamId", "name"],
+      } satisfies Diff.Diff;
+    }),
+    reconcile: Effect.fn("Project.reconcile")(function* ({
+      id,
+      instanceId,
+      output,
+    }) {
+      if (output !== undefined) {
+        yield* CloudManagement.verifyProject(client, output);
+        return output;
+      }
+      const teamId = yield* CloudManagement.teamId(client);
+      const name = `${String.slice(0, 24)(id)}-${instanceId}`;
+      const matches = yield* CloudManagement.request(
+        "listProjects",
+        client.streamProjects(teamId).pipe(
+          Stream.filter(
+            (project) => project.teamId === teamId && project.name === name,
+          ),
+          Stream.runCollect,
+        ),
+      );
+      if (matches.length !== 0) {
+        return yield* CloudError.IdentityError.make({ field: "project name" });
+      }
+      const created = yield* CloudManagement.request(
+        "createProject",
+        client.createProject(teamId, { projectName: name }),
+      );
+      const project = { teamId, projectId: created.id, name };
+      const current = yield* CloudManagement.verifyProject(client, project);
+      if (
+        current.name !== name ||
+        created.projectId !== current.id ||
+        created.slug !== current.slug
+      ) {
+        return yield* CloudError.IdentityError.make({ field: "project" });
+      }
+      return project;
+    }),
+    delete: () => Effect.void,
+  });
+
+const sameDeployment = (
+  properties: CloudTarget.Properties,
+  output: CloudTarget.Attributes,
+) =>
+  properties.type === output.type &&
+  properties.projectId === output.projectId &&
+  properties.teamId === output.teamId;
+
+const deploymentProvider = (client: ManagementClient.Service) =>
+  Provider.succeed(deploymentResource, {
+    diff: Effect.fn("Deployment.diff")(function* ({ news, olds, output }) {
+      if (output === undefined) {
+        return undefined;
+      }
+      if (!Diff.isResolved<CloudTarget.DeploymentProperties>(news)) {
+        if (
+          Predicate.hasProperty(news, "projectFqn") &&
+          typeof news.projectFqn === "string" &&
+          news.projectFqn !== olds.projectFqn
+        ) {
+          return { action: "replace" } satisfies Diff.Diff;
+        }
+        return { action: "update" } satisfies Diff.Diff;
+      }
+      if (!sameDeployment(news, output)) {
+        return { action: "replace" } satisfies Diff.Diff;
+      }
+      yield* CloudManagement.verifyProject(client, news);
+      const deployments = yield* CloudManagement.request(
+        "listDeployments",
+        client.listDeployments(news.projectId),
+      );
+      const existing = Array.findFirst(
+        deployments,
+        (deployment) => deployment.name === output.deploymentName,
+      );
+      if (existing._tag === "None") {
+        if (
+          output.type === "preview" &&
+          output.expiresAt !== null &&
+          output.expiresAt <= (yield* Clock.currentTimeMillis) &&
+          !Array.some(
+            deployments,
+            (deployment) =>
+              deployment.kind === "cloud" &&
+              (deployment.reference === output.reference ||
+                deployment.id === output.deploymentId),
+          )
+        ) {
+          return { action: "replace" } satisfies Diff.Diff;
+        }
+        return yield* CloudError.IdentityError.make({ field: "deployment" });
+      }
+      const current = yield* CloudManagement.attributes(
+        existing.value,
+        news,
+        output.reference,
+      );
+      if (
+        current.deploymentId !== output.deploymentId ||
+        current.region !== output.region ||
+        current.url !== output.url
+      ) {
+        return yield* CloudError.IdentityError.make({ field: "deployment" });
+      }
+      return {
+        action: current.expiresAt === output.expiresAt ? "noop" : "update",
+        stables: [
+          "teamId",
+          "projectId",
+          "type",
+          "deploymentId",
+          "deploymentName",
+          "region",
+          "reference",
+          "url",
+          "siteUrl",
+        ],
+      } satisfies Diff.Diff;
+    }),
+    reconcile: Effect.fn("Deployment.reconcile")(function* ({
+      news,
+      instanceId,
+      output,
+    }) {
+      if (output !== undefined) {
+        if (!sameDeployment(news, output)) {
+          return yield* CloudError.IdentityError.make({ field: "deployment" });
+        }
+        return yield* CloudManagement.verifyDeployment(
+          client,
+          output,
+          output.deploymentId,
+          output.url,
+        );
+      }
+      yield* CloudManagement.verifyProject(client, news);
+      const identifier = `confect-${instanceId}`;
+      const reference =
+        news.type === "preview" ? `preview/${identifier}` : identifier;
+      const deployments = yield* CloudManagement.request(
+        "listDeployments",
+        client.listDeployments(news.projectId),
+      );
+      if (
+        Array.some(
+          deployments,
+          (deployment) =>
+            deployment.kind === "cloud" && deployment.reference === reference,
+        )
+      ) {
+        return yield* CloudError.IdentityError.make({
+          field: "deployment reference",
+        });
+      }
+      const created = yield* CloudManagement.request(
+        "createDeployment",
+        client.createDeployment(news.projectId, {
+          type: news.type,
+          reference: identifier,
+        }),
+      );
+      return yield* CloudManagement.attributes(created, news, reference);
+    }),
+    delete: () => Effect.void,
+  });
+
+/**
+ * Registers the Cloud and Functions providers. Supply a team access token
+ * privately to the layer, never to a resource or output.
+ *
+ * **Example** (Creating a development backend and deploying one artifact)
+ *
+ * ```ts
+ * import * as Confect from "@confect/alchemy";
+ * import * as Cloud from "@confect/alchemy/Cloud";
+ * import type { Artifact } from "@confect/bundle";
+ * import * as Alchemy from "alchemy";
+ * import * as Effect from "effect/Effect";
+ * import type * as Redacted from "effect/Redacted";
+ *
+ * declare const accessToken: Redacted.Redacted<string>;
+ * declare const artifact: Artifact.Artifact;
+ *
+ * const stack = Alchemy.Stack(
+ *   "Notes",
+ *   {
+ *     providers: Cloud.providers({ accessToken }),
+ *     state: Alchemy.localState(),
+ *   },
+ *   Effect.gen(function* () {
+ *     const project = yield* Cloud.Project("Notes");
+ *     const deployment = yield* Cloud.Deployment("Dev", {
+ *       project,
+ *       type: "dev",
+ *     });
+ *     const code = yield* Confect.Functions("Code", {
+ *       deployment,
+ *       release: Cloud.release(artifact),
+ *     });
+ *     return {
+ *       url: code.origin,
+ *       digest: code.digest,
+ *       siteUrl: deployment.siteUrl,
+ *     };
+ *   }),
+ * );
+ * ```
+ *
+ * @category Layers
+ */
+export const providers = ({
+  accessToken,
+}: {
+  readonly accessToken: Redacted.Redacted<string>;
+}): Layer.Layer<
+  | Provider.Provider<Project>
+  | Provider.Provider<Deployment>
+  | Provider.Provider<Functions.Functions>
+> =>
+  Layer.unwrap(
+    Effect.gen(function* () {
+      const client = yield* ManagementClient.make(accessToken, {
+        retry: { times: 0 },
+      });
+      return Layer.mergeAll(
+        projectProvider(client),
+        deploymentProvider(client),
+        Functions.providers(),
+        Layer.succeed(
+          CloudTarget.WithDeployKey,
+          DeployKey.withDeployKey(client),
+        ),
+      );
+    }),
+  ).pipe(Layer.provide(FetchHttpClient.layer));

@@ -1,0 +1,162 @@
+---
+title: "Deploy with Alchemy"
+description: "Deploy a saved Confect artifact to an existing target or provision a Convex Cloud backend and push code in one Alchemy apply."
+---
+
+Use `Confect.Functions` as the **only code writer** for a deployment.
+Alchemy orders resources and records the last successful push. Confect
+uploads the verified artifact directly. Don't run another push job, a
+deployment watcher or `Convex.Functions` against the same target.
+
+Start with a [saved artifact](/guides/deployment#build-once-and-deploy-later)
+from a trusted build. Keep it private: it includes code and source maps.
+The examples use `@confect/alchemy`, `@confect/bundle`, `alchemy@2.0.0-beta.88`,
+Effect 4.2.x and `@effect/platform-node` in the deployment program, not in
+Convex handlers. You don't need `@alchemy.run/convex`. Its beta.88 release
+pins Distilled rc.23, which requires Effect 4.1.x. Don't bypass peer checks.
+
+## Create a backend and deploy code
+
+Give the deployment program a Convex **team access token** for the intended
+team through your secret manager. It needs permission to inspect the team,
+projects and deployments, create projects and deployments, and list, issue
+and revoke deploy keys. The program below reads `CONVEX_TEAM_ACCESS_TOKEN`
+explicitly. Neither provider discovers credentials.
+
+```ts alchemy.run.ts
+import * as Confect from "@confect/alchemy";
+import * as Cloud from "@confect/alchemy/Cloud";
+import { Artifact } from "@confect/bundle";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Alchemy from "alchemy";
+import * as Config from "effect/Config";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+
+const { artifact, accessToken } = await Effect.runPromise(
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const text = yield* fs.readFileString("../private/release.json");
+    return {
+      artifact: yield* Artifact.decode(text),
+      accessToken: yield* Config.Redacted("CONVEX_TEAM_ACCESS_TOKEN"),
+    };
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+export default Alchemy.Stack(
+  "Notes",
+  { providers: Cloud.providers({ accessToken }), state: Alchemy.localState() },
+  Effect.gen(function* () {
+    const project = yield* Cloud.Project("Notes");
+    const deployment = yield* Cloud.Deployment("Dev", { project, type: "dev" });
+    const code = yield* Confect.Functions("Code", {
+      deployment,
+      release: Cloud.release(artifact),
+    });
+    return {
+      url: code.origin,
+      digest: code.digest,
+      siteUrl: deployment.siteUrl,
+    };
+  }),
+);
+```
+
+From the stack directory, run `pnpm exec alchemy plan --stage dev` and
+review the plan. Apply it with `pnpm exec alchemy deploy --stage dev`.
+Planning can read management metadata, but
+doesn't provision resources, mint keys, stage code or check live code for
+drift. Applying can create billable resources and replace live code, even
+in Alchemy dev mode. Keep the same stack, stage, logical IDs and state
+between runs. Secure and back up state: losing it can create another backend.
+
+1. `Cloud.Project` creates a uniquely named project in the token's team.
+   `Cloud.Deployment` creates a deployment with a unique reference, not
+   an existing default. Choose `dev`, `preview`, `custom` or `prod` explicitly.
+2. After the outputs resolve, Confect checks the team, project, deployment
+   ID, name, type, reference, region and API origin against management data.
+   It never sends the team token to the deployment or pushes to the HTTP
+   actions URL or a custom domain.
+3. Confect requests a one-hour key scoped to `deployment:deploy`, checks
+   issuance, pushes and attempts to revoke the exact key on every exit.
+   Use `code.origin` for a consumer that must wait for a successful push.
+
+The release and credentials stay private. Never put them in resource
+properties, bindings or stack outputs. Alchemy can persist the contents
+of `Redacted` values. Confect saves public identity and revision fields
+and the acknowledged artifact digest, not a copy of the build.
+
+## Use an existing or self-hosted deployment
+
+You don't need a team token. In the example above, omit the Cloud import
+and use `Confect.providers()` instead. Load the artifact as before, replacing
+the token lookup with `Config.String("CONFECT_DEPLOY_URL")` and
+`Config.Redacted("CONFECT_DEPLOY_KEY")`. Return and destructure
+`{ artifact, url, adminKey }`. Use this stack body instead:
+
+```ts
+Effect.gen(function* () {
+  const deployment = {
+    deploymentId: "local-notes-1",
+    url: "http://127.0.0.1:3210",
+  };
+  const code = yield* Confect.Functions("Code", {
+    deployment,
+    release: { artifact, target: { url, adminKey } },
+  });
+  return { digest: code.digest };
+});
+```
+
+Replace the example identity with the intended deployment. The public
+`deploymentId` and `url` can also be Alchemy outputs. The resolved origin
+must match your independently supplied target. Change the ID when replacing
+a self-hosted backend, even at the same URL. Rotating the key alone doesn't
+trigger a push.
+
+## Order configuration changes
+
+Manage variables outside Confect. Set required values **before** deploying
+the code that uses them. If an external resource performs that update,
+make it depend on `deployment.deploymentId` and expose a **non-secret**
+revision only after the update succeeds. Use its output, not the revision
+you passed into it:
+
+```ts
+const code =
+  yield *
+  Confect.Functions("Code", {
+    deployment,
+    release: Cloud.release(artifact),
+    configurationRevision: environment.appliedRevision,
+  });
+```
+
+This dependency blocks the push if configuration fails. Bump the revision
+when configuration changes should reapply the same build. Don't pass
+variable values or hashes of secrets. Retire obsolete variables only after
+the dependent code has deployed successfully.
+
+## Recover or remove resources
+
+- **No change:** Alchemy compares deployment ID, origin, digest and revision
+  with the receipt. An unresolved output can schedule a push even when its
+  final value is unchanged. Force and recovery also run the push. To correct
+  an out-of-band change, inspect it first and deliberately reapply.
+- **Failed apply:** Provisioning and pushing aren't one transaction.
+  Successfully created resources remain. Check the account before retrying
+  an unacknowledged creation. Confect won't claim a matching name or
+  reference. If a push loses its commit response, inspect the live deployment
+  before retrying: the old receipt doesn't prove that the old code is live.
+- **Temporary key warning:** Check the indicated key in Convex and revoke it
+  if necessary. A lost issuance response can leave an expiring key without a
+  usable credential. A failed revocation doesn't undo a committed push.
+- **Replacement:** Changing project or deployment type creates a new backend
+  without migrating data. A missing, expired preview can be replaced with an
+  empty one. Confect stops on missing durable deployments. Serialize applies
+  and don't reuse a generated preview reference outside the stack.
+- **Removal:** Keep the provider registered while removing declarations and
+  their release-loading code. Applying forgets the receipt. Confect doesn't
+  delete projects, deployments, data or code. Review and retire retained
+  resources separately to avoid ongoing charges.
