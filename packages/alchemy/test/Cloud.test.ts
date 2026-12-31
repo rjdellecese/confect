@@ -8,6 +8,7 @@ import * as Resource from "alchemy/Resource";
 import * as State from "alchemy/State";
 import * as Array from "effect/Array";
 import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -18,6 +19,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as TestClock from "effect/testing/TestClock";
 import { vi } from "vitest";
 import { artifact, expectPrivate, push } from "./fixtures/Release";
 
@@ -26,7 +28,8 @@ const Json = Schema.fromJsonString(Schema.Unknown);
 const ProjectInput = Schema.Struct({ projectName: Schema.String });
 const DeploymentInput = Schema.Struct({
   type: Schema.String,
-  reference: Schema.String,
+  reference: Schema.optionalKey(Schema.String),
+  isDefault: Schema.optionalKey(Schema.Boolean),
 });
 const KeyInput = Schema.Struct({
   name: Schema.String,
@@ -72,6 +75,7 @@ interface Run {
 const harness = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const dotAlchemy = yield* fileSystem.makeTempDirectoryScoped();
+  const previewExpiration = (yield* Clock.currentTimeMillis) + 3_600_000;
   const createProject = vi.fn<(name: string) => void>();
   const projectId = () => 11 + createProject.mock.calls.length;
   const createDeployment =
@@ -85,6 +89,8 @@ const harness = Effect.gen(function* () {
       kind: "cloud",
       id: createDeployment.mock.calls.length,
       deploymentType: previous?.type,
+      previewIdentifier:
+        previous?.type === "preview" ? previous.reference : null,
       reference:
         previous?.type === "preview"
           ? `preview/${previous.reference}`
@@ -93,8 +99,11 @@ const harness = Effect.gen(function* () {
       region: "aws-eu-west-1",
       class: "s",
       createTime: 1,
-      isDefault: false,
-      expiresAt: previous?.type === "preview" ? 0 : null,
+      isDefault:
+        previous?.isDefault ??
+        (previous?.reference === undefined &&
+          (previous?.type === "dev" || previous?.type === "prod")),
+      expiresAt: previous?.type === "preview" ? previewExpiration : null,
     };
   };
   const run = Effect.fnUntraced(function* (options: Run = {}) {
@@ -415,6 +424,7 @@ layer(NodeServices.layer)("Cloud lifecycle", (it) => {
       isActive: true,
     },
     { id: 2 },
+    { isDefault: true },
     { projectId: 13 },
     { reference: "other" },
     { deploymentType: "prod" },
@@ -526,16 +536,39 @@ layer(NodeServices.layer)("Cloud lifecycle", (it) => {
   );
 
   it.effect(
+    "requires the preview identifier to agree with the stored reference before issuing a key",
+    () =>
+      Effect.gen(function* () {
+        const run = yield* harness;
+        const rejected = yield* run({
+          type: "preview",
+          mismatch: { previewIdentifier: "another-preview" },
+        });
+        expect(Exit.isFailure(rejected.outcome)).toBe(true);
+        expect(rejected.acquire).not.toHaveBeenCalled();
+        expect(rejected.upload).not.toHaveBeenCalled();
+      }),
+  );
+  it.effect(
     "replaces an expired preview and invalidates code, but refuses to recreate durable data",
     () =>
       Effect.gen(function* () {
         const run = yield* harness;
         const first = yield* run({ type: "preview" });
         yield* first.outcome;
+        expect(first.revoke).toHaveBeenCalledExactlyOnceWith(true);
+        const unchanged = yield* run({ type: "preview" });
+        yield* unchanged.outcome;
+        expect(unchanged.acquire).not.toHaveBeenCalled();
+        const hidden = yield* run({ type: "preview", missing: true });
+        expect(Exit.isFailure(hidden.outcome)).toBe(true);
+        expect(hidden.createDeployment).toHaveBeenCalledTimes(1);
+        yield* TestClock.adjust("1 hour");
         const next = yield* run({ type: "preview", missing: true });
         yield* next.outcome;
         expect(next.createDeployment).toHaveBeenCalledTimes(2);
         const [firstRequest, replacement] = next.createDeployment.mock.calls;
+        expect(firstRequest[0]).not.toHaveProperty("isDefault");
         expect(firstRequest[0].reference).toMatch(/^confect-[0-9a-f]{32}$/u);
         expect(replacement[0].reference).not.toEqual(firstRequest[0].reference);
         expect(next.row).toMatchObject({ attr: { deploymentId: 2 } });
@@ -554,6 +587,7 @@ layer(NodeServices.layer)("Cloud lifecycle", (it) => {
     () =>
       Effect.gen(function* () {
         const run = yield* harness;
+        const issuedAt = yield* Clock.currentTimeMillis;
         const first = yield* run();
         const outputs = yield* first.outcome;
         expect(outputs).toEqual({
@@ -564,9 +598,13 @@ layer(NodeServices.layer)("Cloud lifecycle", (it) => {
         expect(first.acquire).toHaveBeenCalledExactlyOnceWith({
           name: expect.stringMatching(/^confect-[a-f0-9]{32}$/u),
           allowedActions: ["deployment:deploy"],
-          expiresAt: 3_600_000,
+          expiresAt: issuedAt + 3_600_000,
         });
         expect(first.syncEnvironment).toHaveBeenCalledBefore(first.acquire);
+        expect(first.createDeployment).toHaveBeenCalledExactlyOnceWith({
+          type: "dev",
+          reference: expect.stringMatching(/^confect-[a-f0-9]{32}$/u),
+        });
         expect(first.upload).toHaveBeenCalledTimes(3);
         expect(first.revoke).toHaveBeenCalledExactlyOnceWith(true);
         const noop = yield* run();

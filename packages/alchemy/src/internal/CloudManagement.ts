@@ -64,7 +64,12 @@ export const attributes = Effect.fnUntraced(function* (
     deployment.kind !== "cloud" ||
     deployment.projectId !== properties.projectId ||
     deployment.deploymentType !== properties.type ||
-    deployment.reference !== reference
+    deployment.reference !== reference ||
+    deployment.isDefault ||
+    (properties.type === "preview" &&
+      deployment.previewIdentifier !== undefined &&
+      deployment.previewIdentifier !== null &&
+      reference !== `preview/${deployment.previewIdentifier}`)
   ) {
     return yield* CloudError.IdentityError.make({ field: "deployment" });
   }
