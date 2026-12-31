@@ -8,6 +8,7 @@ import * as String from "effect/String";
 import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import type * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
 import type * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 import * as ManagementApi from "./internal/_generated/ManagementApi.js";
@@ -651,10 +652,9 @@ export interface Service {
    *
    * **Details**
    *
-   * Without a `reference`, Convex creates the project's default production
-   * deployment, or the calling member's default development deployment, and
-   * generates a reference. Pass a `reference` to create additional deployments.
-   * For previews, pass the unprefixed identifier. Convex stores
+   * If `isDefault` is omitted, only a dev or prod deployment created without a
+   * `reference` becomes the default. Pass a `reference` to create additional
+   * deployments. For previews, pass the unprefixed identifier. Convex stores
    * `preview/<identifier>` as the reference to use in later lookups.
    *
    * `body`: The deployment `type`, with an optional `reference`, `class`,
@@ -1674,6 +1674,14 @@ const matchesSelector = (
 const isPreviewIdentifier = (identifier: string) =>
   identifier.length <= 92 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(identifier);
 
+const invalidRequest = (operation: keyof Service) =>
+  Effect.fail(PlatformError.InvalidRequest.make({ operation }));
+
+const isDefaultDeployment = (body: CreateDeploymentInput) =>
+  body.isDefault ??
+  ((body.type === "prod" || body.type === "dev") &&
+    Predicate.isNullish(body.reference));
+
 const matchesCreatedReference = (
   deployment: CloudDeployment,
   body: CreateDeploymentInput,
@@ -1934,14 +1942,11 @@ export const make = (
           ),
         createDeployment: (projectId, body) =>
           request("createDeployment", (api) =>
-            body.type === "preview" &&
-            Predicate.isNotNullish(body.reference) &&
-            !isPreviewIdentifier(body.reference)
-              ? Effect.fail(
-                  PlatformError.InvalidRequest.make({
-                    operation: "createDeployment",
-                  }),
-                )
+            !Schema.is(ManagementApi.PlatformCreateDeploymentArgs)(body) ||
+            (body.type === "preview" &&
+              Predicate.isNotNullish(body.reference) &&
+              !isPreviewIdentifier(body.reference))
+              ? invalidRequest("createDeployment")
               : api.createDeployment(projectId, { payload: body }),
           ).pipe(
             cloudDeployment(
@@ -1952,8 +1957,7 @@ export const make = (
                 (Predicate.isNullish(body.region) ||
                   deployment.region === body.region) &&
                 matchesCreatedReference(deployment, body) &&
-                (Predicate.isNullish(body.isDefault) ||
-                  deployment.isDefault === body.isDefault),
+                deployment.isDefault === isDefaultDeployment(body),
             ),
           ),
         deleteDeployment: (name) =>
@@ -1971,7 +1975,9 @@ export const make = (
           ),
         updateDeployment: (name, body) =>
           request("updateDeployment", (api) =>
-            api.updateDeployment(name, { payload: body }),
+            Schema.is(ManagementApi.PlatformUpdateDeploymentArgs)(body)
+              ? api.updateDeployment(name, { payload: body })
+              : invalidRequest("updateDeployment"),
           ),
         transferDeployment: (name, body) =>
           request("transferDeployment", (api) =>
@@ -2008,7 +2014,10 @@ export const make = (
         createDeployKey: (name, body) =>
           request(
             "createDeployKey",
-            (api) => api.createDeployKey(name, { payload: body }),
+            (api) =>
+              Schema.is(ManagementApi.PlatformCreateDeployKeyArgs)(body)
+                ? api.createDeployKey(name, { payload: body })
+                : invalidRequest("createDeployKey"),
             ({ deployKey }) => Client.isCredential(deployKey),
           ).pipe(
             Effect.map(({ deployKey }) => ({
@@ -2026,7 +2035,10 @@ export const make = (
         createPreviewDeployKey: (projectId, body) =>
           request(
             "createPreviewDeployKey",
-            (api) => api.createPreviewDeployKey(projectId, { payload: body }),
+            (api) =>
+              Schema.is(ManagementApi.PlatformCreatePreviewDeployKeyArgs)(body)
+                ? api.createPreviewDeployKey(projectId, { payload: body })
+                : invalidRequest("createPreviewDeployKey"),
             ({ previewDeployKey }) => Client.isCredential(previewDeployKey),
           ).pipe(
             Effect.map(({ previewDeployKey }) => ({
@@ -2053,7 +2065,10 @@ export const make = (
         createPersonalAccessToken: (body) =>
           request(
             "createPersonalAccessToken",
-            (api) => api.createPersonalAccessToken({ payload: body }),
+            (api) =>
+              Schema.is(ManagementApi.CreatePersonalAccessTokenArgs)(body)
+                ? api.createPersonalAccessToken({ payload: body })
+                : invalidRequest("createPersonalAccessToken"),
             ({ accessToken }) => Client.isCredential(accessToken),
           ).pipe(
             Effect.map(({ accessToken }) => ({
@@ -2104,7 +2119,10 @@ export const make = (
         createTeamAccessToken: (teamId, body) =>
           request(
             "createTeamAccessToken",
-            (api) => api.createTeamAccessToken(teamId, { payload: body ?? {} }),
+            (api) =>
+              Schema.is(ManagementApi.CreateTeamAccessTokenArgs)(body ?? {})
+                ? api.createTeamAccessToken(teamId, { payload: body ?? {} })
+                : invalidRequest("createTeamAccessToken"),
             ({ accessToken }) => Client.isCredential(accessToken),
           ).pipe(
             Effect.mapBoth({
@@ -2189,7 +2207,10 @@ export const make = (
         createCustomRole: (teamId, body) =>
           request(
             "createCustomRole",
-            (api) => api.createCustomRole(teamId, { payload: body }),
+            (api) =>
+              Schema.is(ManagementApi.CreateCustomRoleArgs)(body)
+                ? api.createCustomRole(teamId, { payload: body })
+                : invalidRequest("createCustomRole"),
             (role) => role.teamId === teamId,
           ),
         listCustomRoles,
@@ -2200,7 +2221,10 @@ export const make = (
         updateCustomRole: (teamId, body) =>
           request(
             "updateCustomRole",
-            (api) => api.updateCustomRole(teamId, { payload: body }),
+            (api) =>
+              Schema.is(ManagementApi.UpdateCustomRoleArgs)(body)
+                ? api.updateCustomRole(teamId, { payload: body })
+                : invalidRequest("updateCustomRole"),
             (role) => role.teamId === teamId && role.id === body.id,
           ),
         deleteCustomRole: (teamId, body) =>

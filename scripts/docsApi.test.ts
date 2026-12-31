@@ -49,20 +49,32 @@ let directory: string;
 let revision: string;
 const pages = new Map<string, string>();
 
+const renderReference = Effect.fnUntraced(function* (pass: "first" | "second") {
+  const result = yield* run("bun", [
+    "scripts/docsApi.ts",
+    "--check",
+    "--out",
+    `${directory}/${pass}`,
+  ]);
+  assert.strictEqual(result.exitCode, 0, result.stdout + result.stderr);
+});
+
 beforeAll(
   () =>
     Effect.runPromise(
       Effect.gen(function* () {
         directory = yield* fs.makeTempDirectory({ prefix: "confect-api-" });
-        for (const pass of ["first", "second"]) {
-          const result = yield* run("bun", [
-            "scripts/docsApi.ts",
-            "--check",
-            "--out",
-            `${directory}/${pass}`,
-          ]);
-          assert.strictEqual(result.exitCode, 0, result.stdout + result.stderr);
-        }
+        yield* renderReference("first");
+      }).pipe(Effect.provide(NodeServices.layer)),
+    ),
+  90_000,
+);
+
+beforeAll(
+  () =>
+    Effect.runPromise(
+      Effect.gen(function* () {
+        yield* renderReference("second");
         const head = yield* run("git", ["rev-parse", "HEAD"]);
         assert.strictEqual(head.exitCode, 0, head.stderr);
         revision = String.trim(head.stdout);

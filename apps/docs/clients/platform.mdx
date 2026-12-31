@@ -64,7 +64,7 @@ When inviting a member, pass a built-in `role` (`"admin"` or `"developer"`) with
 
 A project can carry `tags`. Set them with `createProject` or `updateProject`, list a team's tags with `streamProjectTags`, and pass `tag` to `listProjects` or `streamProjects` to keep the projects that have any of the given tags. Convex keeps a deleted project recoverable for seven days: find it with `streamDeletedProjects` and restore it with `recoverProject`.
 
-When creating a deployment, only `"dev"` and `"prod"` accept an `isDefault` flag. Omit it for `"preview"` and `"custom"`, even if you would otherwise set it to `false`.
+When creating a deployment, only `"dev"` and `"prod"` accept an `isDefault` flag. If omitted, only dev and prod deployments created without a `reference` become defaults. Omit the flag for `"preview"` and `"custom"`, even if you would otherwise set it to `false`.
 
 ### Provision a preview
 
@@ -112,6 +112,8 @@ const deploymentInfo = Effect.gen(function* () {
 ```
 
 Operations with no inputs, such as `getDeploymentInfo` and `listEnvironmentVariables`, are lazy Effect values. Yielding the same value again sends a fresh request. `listEnvironmentVariables` returns non-secret values as `Redacted`; it omits write-only secrets. Absence doesn't prove that a name is available. `updateEnvironmentVariables` accepts a map of names to strings or redacted values, or `null` to delete. It accepts an empty success response, checks the change report when Convex sends one and returns `void`.
+
+Only an explicit `null` deletes a variable. If you pass a missing lookup, the client fails with `InvalidRequest` before sending any changes. Likewise, use a safe integer in milliseconds for `expiresAt` when issuing credentials or configuring deployments. The client rejects invalid timestamps rather than letting JSON convert them to `null`.
 
 `syncData` returns one export page rather than a stream that polls forever: use the returned status and cursor to decide when to request the next page.
 
@@ -189,6 +191,8 @@ const tryCreateTeam = (name: string) =>
 ```
 
 The clients use the [Convex OpenAPI documents for `@convex-dev/platform` 0.1.13](https://github.com/convex/convex-backend/tree/ed5a0c59fd906bceffc3b23b626ff624e0eaf1f1/npm-packages/%40convex-dev/platform). The [management operations](/api/reference/platform/ManagementClient) and [deployment operations](/api/reference/platform/DeploymentClient) are a subset, not every endpoint in those documents. The type-only `ManagementApi` and `DeploymentApi` namespaces describe wire models. Use the client signatures for returned values: for example, the clients redact issued credentials and convert revision timestamps to `bigint`.
+
+Audit logs and role responses also recognize the [December 30 backend's action names](https://github.com/convex/convex-backend/tree/498db5e0870533a655ac14645be910300c2ac72c/npm-packages/%40convex-dev/platform). Creating and updating roles and issuing keys still require the permissions listed in the published contract.
 
 - When Convex returns a known code for the operation, match on its tag, such as `ProjectNotFound` for `getProject` or `EnvVarNameForbidden` for `updateEnvironmentVariables`. The error includes the operation and HTTP status.
 - For `createTeam` and `createTeamAccessToken`, the documented 400 and 403 failures take precedence over code matching.

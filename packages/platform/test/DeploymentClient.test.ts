@@ -107,6 +107,26 @@ it.effect("keeps a redirected write and echoed body out of diagnostics", () =>
   }),
 );
 
+it.effect(
+  "rejects a missing environment lookup before dispatching any changes",
+  () =>
+    Effect.gen(function* () {
+      const fetch = vi.fn<Fetch>(() =>
+        Promise.resolve(Response.json({ environmentVariables: {} })),
+      );
+      const client = yield* connect(fetch);
+      const { environmentVariables } = yield* client.listEnvironmentVariables;
+      const failure = yield* Effect.flip(
+        client.updateEnvironmentVariables({
+          OTHER: null,
+          TOKEN: environmentVariables.TOKEN,
+        }),
+      );
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(PlatformError.InvalidRequest.is(failure)).toBe(true);
+    }),
+);
+
 it.effect.each([200, 204])(
   "accepts an empty %i after an environment write without replaying it",
   (status) =>
@@ -765,6 +785,34 @@ it.effect(
         ["PATCH", "/api/v1/integrations/datadog"],
       ]);
     }),
+);
+
+it.effect("streams the snapshot import audit actions", () =>
+  Effect.gen(function* () {
+    const actions = [
+      "request_snapshot_import",
+      "confirm_snapshot_import",
+      "cancel_snapshot_import",
+    ];
+    const fetch = vi.fn<Fetch>(() =>
+      Promise.resolve(
+        Response.json({
+          items: Array.map(actions, (action) => ({
+            action,
+            actor: { kind: "system" },
+            createTime: 1,
+            metadata: {},
+          })),
+          pagination: { hasMore: false },
+        }),
+      ),
+    );
+    const client = yield* connect(fetch);
+    const events = yield* Stream.runCollect(
+      client.streamAuditLogEvents({ from: 0 }),
+    );
+    expect(Array.map(events, (event) => event.action)).toEqual(actions);
+  }),
 );
 
 it.effect(

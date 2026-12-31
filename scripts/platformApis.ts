@@ -267,6 +267,23 @@ const cursorPagination: Adjustment = {
   },
 };
 
+const additionalTeamAuditActions = [
+  "deployment:backups:configureSchedule",
+  "deployment:backups:disableSchedule",
+  "team:wildcardDomain:create",
+  "team:wildcardDomain:delete",
+] as const;
+
+const extendReadActions = (
+  path: string,
+  actions: ReadonlyArray<string>,
+): ReadonlyArray<Adjustment> =>
+  Array.map(actions, (action) => ({
+    path: `${path}/enum/-`,
+    expected: Schema.Undefined,
+    replacement: action,
+  }));
+
 const apis: ReadonlyArray<Api> = [
   {
     document: "management",
@@ -297,6 +314,48 @@ const apis: ReadonlyArray<Api> = [
       cursorPagination,
       ...deploymentNames,
       projectSlugInput,
+      ...extendReadActions(
+        "/components/schemas/AuditLogEventResponse/properties/action",
+        additionalTeamAuditActions,
+      ),
+      ...extendReadActions(
+        "/paths/~1teams~1{team_id}~1list_audit_log_events/get/parameters/4/schema",
+        additionalTeamAuditActions,
+      ),
+      {
+        path: "/components/schemas/CustomRoleResponse/properties/statements/items",
+        expected: Schema.Struct({
+          $ref: Schema.Literal("#/components/schemas/RoleStatement"),
+        }),
+        replacement: {
+          type: "object",
+          required: ["effect", "actions", "resource"],
+          properties: {
+            effect: { $ref: "#/components/schemas/RoleStatementEffect" },
+            resource: { type: "string" },
+            actions: {
+              oneOf: [
+                { $ref: "#/components/schemas/RoleStatementWildcardAction" },
+                {
+                  type: "array",
+                  items: {
+                    oneOf: [
+                      { $ref: "#/components/schemas/RoleStatementAction" },
+                      {
+                        type: "string",
+                        enum: [
+                          ...additionalTeamAuditActions,
+                          "team:wildcardDomain:view",
+                        ],
+                      },
+                    ],
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
       {
         // A key issued by a newer Convex release may report actions this
         // document does not list. Only the metadata read accepts them;
@@ -352,6 +411,14 @@ const apis: ReadonlyArray<Api> = [
       cursorPagination,
       ...deploymentInfoIds,
       ...logStreamIds,
+      ...extendReadActions(
+        "/components/schemas/DeploymentAuditLogEventResponse/properties/action",
+        [
+          "request_snapshot_import",
+          "confirm_snapshot_import",
+          "cancel_snapshot_import",
+        ],
+      ),
       {
         // A selection maps names to choices beside a fixed `_other` key. Effect
         // index signatures also apply to declared keys, so the generator

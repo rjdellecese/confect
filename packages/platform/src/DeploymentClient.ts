@@ -397,8 +397,10 @@ export interface Service {
    * **Details**
    *
    * `changes`: The variables to set or delete. `Redacted` values are revealed
-   * only when the Effect runs. Convex can return an empty success response or a
-   * change report. The client validates any report and returns `void`.
+   * only when the Effect runs. Only explicit `null` deletes a variable. A
+   * missing lookup fails with `InvalidRequest` before any changes are sent.
+   * Convex can return an empty success response or a change report. The client
+   * validates any report and returns `void`.
    *
    * **Gotchas**
    *
@@ -1035,18 +1037,33 @@ export const make = (
         updateEnvironmentVariables: (changes) =>
           request(
             "updateEnvironmentVariables",
-            (api) =>
-              api.httpClient
+            (api) => {
+              const updates = Array.map(
+                Record.toEntries(changes),
+                ([name, value]) => ({
+                  name,
+                  value: reveal(value),
+                }),
+              );
+              if (
+                !Array.every(
+                  updates,
+                  ({ name, value }) =>
+                    typeof value === "string" ||
+                    (value === null && changes[name] === null),
+                )
+              ) {
+                return Effect.fail(
+                  InvalidRequest.make({
+                    operation: "updateEnvironmentVariables",
+                  }),
+                );
+              }
+              return api.httpClient
                 .execute(
                   HttpClientRequest.post("/update_environment_variables").pipe(
                     HttpClientRequest.bodyJsonUnsafe({
-                      changes: Array.map(
-                        Record.toEntries(changes),
-                        ([name, value]) => ({
-                          name,
-                          value: reveal(value),
-                        }),
-                      ),
+                      changes: updates,
                     } satisfies Api.UpdateEnvVarsRequest),
                   ),
                 )
@@ -1057,7 +1074,8 @@ export const make = (
                       ? Effect.undefined
                       : Schema.decodeEffect(EnvironmentReport)(body),
                   ),
-                ),
+                );
+            },
             (report) => {
               if (report === undefined) {
                 return true;

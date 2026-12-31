@@ -348,6 +348,7 @@ it.effect.each([
   { reference: previewIdentifier },
   { reference: "preview/unrelated" },
   { previewIdentifier: "unrelated" },
+  { isDefault: true },
   { region: "aws-us-east-1" },
   { deploymentUrl: "https://another-123.eu-west-1.convex.cloud" },
   {
@@ -383,6 +384,188 @@ it.effect.each(["preview/change-19", "Mixed_case", "", String.repeat("a", 93)])(
       );
       expect(PlatformError.InvalidRequest.is(error)).toBe(true);
       expect(fetch).not.toHaveBeenCalled();
+    }),
+);
+
+it.effect.each(["prod", "dev"] as const)(
+  "checks implicit and explicit defaults for %s deployments",
+  (type) =>
+    Effect.gen(function* () {
+      const nonDefault = {
+        ...previewDeployment,
+        previewIdentifier: null,
+        deploymentType: type,
+        reference: "named",
+      };
+      const fetch = vi.fn<Fetch>(() =>
+        Promise.resolve(Response.json(nonDefault)),
+      );
+      const client = yield* connect(fetch);
+      const failure = yield* Effect.flip(
+        client.createDeployment(project.id, { type }),
+      );
+      expect(PlatformError.InvalidResponse.is(failure)).toBe(true);
+      const created = yield* client.createDeployment(project.id, {
+        type,
+        isDefault: false,
+      });
+      expect(created.isDefault).toBe(false);
+    }),
+);
+
+it.effect.each([
+  Number.NaN,
+  Number.POSITIVE_INFINITY,
+  Number.NEGATIVE_INFINITY,
+  0.5,
+  Number.MAX_SAFE_INTEGER + 1,
+])(
+  "rejects invalid expiry %s before changing deployments or issuing credentials",
+  (expiresAt) =>
+    Effect.gen(function* () {
+      const fetch = vi.fn<Fetch>(() =>
+        Promise.resolve(new Response(null, { status: 400 })),
+      );
+      const client = yield* connect(fetch);
+      const options = { name: "release", expiresAt };
+      const failures = yield* Effect.all(
+        [
+          Effect.flip(
+            client.updateDeployment(previewDeployment.name, { expiresAt }),
+          ),
+          Effect.flip(
+            client.createDeployment(project.id, { type: "preview", expiresAt }),
+          ),
+          Effect.flip(client.createDeployKey(previewDeployment.name, options)),
+          Effect.flip(client.createPreviewDeployKey(project.id, options)),
+          Effect.flip(client.createPersonalAccessToken(options)),
+          Effect.flip(client.createTeamAccessToken(project.teamId, options)),
+        ],
+        { concurrency: 1 },
+      );
+      expect(fetch).not.toHaveBeenCalled();
+      expect(
+        Array.every(failures, (error) =>
+          PlatformError.InvalidRequest.is(error),
+        ),
+      ).toBe(true);
+    }),
+);
+
+it.effect("only clears deployment expiry on an explicit null", () =>
+  Effect.gen(function* () {
+    const fetch = vi.fn<Fetch>(() => Promise.resolve(new Response(null)));
+    const client = yield* connect(fetch);
+    yield* client.updateDeployment(previewDeployment.name, { expiresAt: null });
+    const body: unknown = yield* Effect.promise(() =>
+      fetch.mock.calls[0][0].json(),
+    );
+    expect(body).toEqual({ expiresAt: null });
+  }),
+);
+
+it.effect(
+  "streams newer team audit and role actions while retaining old names",
+  () =>
+    Effect.gen(function* () {
+      const actions = [
+        "deployment:backups:configurePeriodic",
+        "deployment:backups:configureSchedule",
+        "deployment:backups:disableSchedule",
+        "team:wildcardDomain:create",
+        "team:wildcardDomain:delete",
+      ];
+      const statements = [
+        {
+          effect: "allow",
+          resource: "project:*",
+          actions: [...actions, "team:wildcardDomain:view"],
+        },
+      ];
+      const pagination = { hasMore: false };
+      const fetch = vi
+        .fn<Fetch>()
+        .mockResolvedValueOnce(
+          Response.json({
+            items: Array.map(actions, (action) => ({
+              teamId: project.teamId,
+              action,
+              actor: { kind: "system" },
+              createTime: 1,
+              metadata: {},
+            })),
+            pagination,
+          }),
+        )
+        .mockResolvedValueOnce(
+          Response.json({
+            items: [
+              {
+                id: 1,
+                teamId: project.teamId,
+                name: "reviewer",
+                statements,
+                createTime: 1,
+              },
+            ],
+            pagination,
+          }),
+        );
+      const client = yield* connect(fetch);
+      const events = yield* Stream.runCollect(
+        client.streamAuditLogEvents(project.teamId, { from: 0, to: 2 }),
+      );
+      expect(Array.map(events, (event) => event.action)).toEqual(actions);
+      const roles = yield* Stream.runCollect(
+        client.streamCustomRoles(project.teamId),
+      );
+      expect(roles[0].statements).toEqual(statements);
+      expectTypeOf<"team:wildcardDomain:view">().not.toExtend<ManagementApi.RoleStatementAction>();
+    }),
+);
+
+it.effect(
+  "does not issue read-only action names in roles or deployment keys",
+  () =>
+    Effect.gen(function* () {
+      const fetch = vi.fn<Fetch>(() =>
+        Promise.resolve(new Response(null, { status: 400 })),
+      );
+      const client = yield* connect(fetch);
+      const role = {
+        name: "reviewer",
+        statements: [
+          {
+            effect: "allow",
+            resource: "project:*",
+            actions: ["team:wildcardDomain:view"],
+          },
+        ],
+      } as const;
+      const create = yield* Effect.flip(
+        // @ts-expect-error Reading an action does not grant it as a write option.
+        client.createCustomRole(project.teamId, role),
+      );
+      const update = yield* Effect.flip(
+        // @ts-expect-error Updates use the same permission set as creation.
+        client.updateCustomRole(project.teamId, {
+          ...role,
+          id: CustomRoleId.CustomRoleId.make(1),
+        }),
+      );
+      const key = yield* Effect.flip(
+        client.createDeployKey(previewDeployment.name, {
+          name: "release",
+          // @ts-expect-error The newer backup action is only for reads.
+          allowedActions: ["deployment:backups:configureSchedule"],
+        }),
+      );
+      expect(fetch).not.toHaveBeenCalled();
+      expect(
+        Array.every([create, update, key], (error) =>
+          PlatformError.InvalidRequest.is(error),
+        ),
+      ).toBe(true);
     }),
 );
 
