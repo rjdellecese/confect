@@ -3,6 +3,8 @@
  * artifact contains executable JavaScript and source maps, not credentials or a
  * deployment target. Keep its contents and encoded text private.
  */
+import type * as Array from "effect/Array";
+import type * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -10,6 +12,7 @@ import { WebCrypto } from "effect/crypto";
 import * as Hex from "effect/encoding/Hex";
 import type * as Bundle from "./Bundle";
 import * as ArtifactContents from "./internal/ArtifactContents";
+import * as ArtifactDiff from "./internal/ArtifactDiff";
 
 const InvalidArtifactErrorTypeId =
   "~@confect/bundle/Artifact/InvalidArtifactError";
@@ -288,3 +291,159 @@ export const decode: (text: string) => Effect.Effect<Artifact, DecodeError> =
     }
     return artifact;
   });
+
+/**
+ * A file addition, removal or edit. `changed` distinguishes JavaScript, source
+ * map and metadata edits, including edits that affect several at once.
+ *
+ * @category Models
+ */
+export type FileChange<Metadata> = Data.TaggedEnum<{
+  Added: { readonly next: Metadata };
+  Removed: { readonly previous: Metadata };
+  Modified: {
+    readonly previous: Metadata;
+    readonly next: Metadata;
+    readonly changed: Array.NonEmptyReadonlyArray<
+      "source" | "sourceMap" | "metadata"
+    >;
+  };
+}>;
+
+/**
+ * A change to a configuration module, keyed by `definitionPath` (`""` for the
+ * root). Metadata includes dependencies and ordered, parent-local mount
+ * declarations, even for a definition that has no mounted instance.
+ *
+ * @category Models
+ */
+export type DefinitionChange = { readonly definitionPath: string } & FileChange<
+  Pick<Contents["definition"], "dependencies" | "mounts">
+>;
+
+/**
+ * A change to one entry point or shared chunk within a definition. Metadata
+ * records the role, runtime, static and dynamic imports, and Node external
+ * packages. A `Modified` file with only `"sourceMap"` in `changed` has the same
+ * JavaScript and metadata.
+ *
+ * @category Models
+ */
+export type ModuleChange = {
+  readonly definitionPath: string;
+  readonly modulePath: string;
+} & FileChange<ModuleMetadata>;
+
+type ModuleMetadata<Module = Contents["modules"][number]> =
+  Module extends Contents["modules"][number]
+    ? Omit<Module, "path" | "source" | "sourceMap">
+    : never;
+
+/**
+ * A change to the definition assigned to a slash-separated component path
+ * expanded from the root. A rename appears as a removal and an addition.
+ *
+ * @category Models
+ */
+export type MountChange = Data.TaggedEnum<{
+  Added: { readonly componentPath: string; readonly definitionPath: string };
+  Removed: { readonly componentPath: string; readonly definitionPath: string };
+  Retargeted: {
+    readonly componentPath: string;
+    readonly previousDefinitionPath: string;
+    readonly nextDefinitionPath: string;
+  };
+}>;
+
+/**
+ * The complete change list for expanded mounts, or an explicit indication that
+ * expansion would exceed the per-artifact instance limit. In that case use the
+ * mount declarations in {@link DefinitionChange} instead.
+ *
+ * @category Models
+ */
+export type MountDiff = Data.TaggedEnum<{
+  Complete: { readonly changes: ReadonlyArray<MountChange> };
+  ExpansionLimitExceeded: { readonly limit: number };
+}>;
+
+type Settings = Omit<Contents["options"], "externalPackages">;
+
+/**
+ * A changed deployment setting. A `null` Node setting leaves the choice to the
+ * deployment.
+ *
+ * @category Models
+ */
+export type SettingChange = Data.TaggedEnum<{
+  [Name in keyof Settings]: {
+    readonly previous: Settings[Name];
+    readonly next: Settings[Name];
+  };
+}>;
+
+type Pin = Contents["options"]["externalPackages"][number];
+
+/**
+ * A change to an external Node package pin, including changes to its imported
+ * status or dependencies without a version change.
+ *
+ * @category Models
+ */
+export type ExternalPackageChange = Data.TaggedEnum<{
+  Added: { readonly next: Pin };
+  Removed: { readonly previous: Pin };
+  Modified: { readonly previous: Pin; readonly next: Pin };
+}>;
+
+/**
+ * The differences between two supplied builds, identified by digest.
+ * Definitions and their modules are compared once per definition path,
+ * regardless of how many times the definition is mounted.
+ *
+ * @category Models
+ */
+export interface Diff {
+  readonly previousDigest: string;
+  readonly nextDigest: string;
+  readonly definitions: ReadonlyArray<DefinitionChange>;
+  readonly modules: ReadonlyArray<ModuleChange>;
+  readonly mounts: MountDiff;
+  readonly settings: ReadonlyArray<SettingChange>;
+  readonly externalPackages: ReadonlyArray<ExternalPackageChange>;
+}
+
+/**
+ * Compares two verified artifacts offline without running their code,
+ * serializing them or contacting a deployment. Changes are sorted by path or
+ * name, with root files first. Results omit JavaScript and source maps.
+ *
+ * **Gotchas**
+ *
+ * Use {@link decode} for saved text. This comparison trusts both artifacts; it
+ * doesn't verify their origin, detect live drift, or infer changes to exports,
+ * schemas, indexes or evaluated mount arguments. Names and paths can still be
+ * sensitive.
+ *
+ * **Example** (Review a saved candidate against a retained release)
+ *
+ * ```ts
+ * import { Artifact } from "@confect/bundle";
+ * import * as Effect from "effect/Effect";
+ *
+ * const preview = (previousText: string, nextText: string) =>
+ *   Effect.gen(function* () {
+ *     const previous = yield* Artifact.decode(previousText);
+ *     const next = yield* Artifact.decode(nextText);
+ *     const changes = Artifact.diff(previous, next);
+ *     return changes.modules.filter(
+ *       (module) =>
+ *         module._tag === "Modified" && module.changed.includes("source"),
+ *     );
+ *   });
+ * ```
+ *
+ * @category Comparisons
+ */
+export const diff: (previous: Artifact, next: Artifact) => Diff =
+  ArtifactDiff.fromArtifacts;

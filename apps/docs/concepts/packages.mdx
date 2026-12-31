@@ -549,6 +549,39 @@ One difference from the Convex CLI: if a TypeScript `paths` alias resolves to a 
 
 Convex installs by name and version, not from your lockfile. Ordinary transitive dependencies can differ. Check that each name and version identifies the package you intend to deploy, especially with aliases, local patches or workspace packages declared using ordinary version ranges.
 
+## Compare two releases offline
+
+Use [`Artifact.diff`](/api/reference/bundle/Artifact) to review a candidate against a previous build. Keep both artifacts in private storage. An [Alchemy receipt](#deploy-a-saved-artifact-with-alchemy) gives you a digest to match against `previous.digest`, not the previous files. Choose the receipt for the intended deployment and check the match before using that build as your baseline.
+
+```ts
+import { Artifact } from "@confect/bundle";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+
+const changes = await Effect.runPromise(
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const previousText = yield* fs.readFileString("../private/previous.json");
+    const nextText = yield* fs.readFileString("../private/candidate.json");
+    const previous = yield* Artifact.decode(previousText);
+    const next = yield* Artifact.decode(nextText);
+    return Artifact.diff(previous, next);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+console.log(changes.previousDigest, changes.nextDigest);
+console.log(changes.modules.length, changes.mounts._tag);
+```
+
+Pass already verified artifacts directly. `diff` trusts its inputs. It doesn't run the app, contact a deployment or include JavaScript or source maps in the result. Treat paths and package names as private too.
+
+- `definitions` and `modules` compare files once per definition path (`""` for the root). A modified file lists what changed: `source`, `sourceMap`, `metadata`, or a combination. A shared chunk can change even if its importers don't.
+- `mounts` compares expanded instance paths, such as `workpool/batchWorker`. `Complete` lists additions, removals and paths that now point to a different definition. Repeated mounts can multiply at every level. If expansion would exceed 1,024 non-root instances in either build, `ExpansionLimitExceeded` returns no partial list. Compare the ordered mount declarations in `definitions` instead. Identical declarations need no expansion.
+- `settings` compares the functions directory, Convex version and Node settings. `externalPackages` compares exact pins, including import status and dependency edges.
+
+These are **deployment inputs**, not live state. A changed schema module doesn't tell you which indexes will change. The comparison can't infer exported functions, evaluated mount arguments, environment changes or out-of-band deployments. It doesn't affect Alchemy's decision to deploy.
+
 ## Deploy to an existing target
 
 Install `@confect/deploy` on the machine that will upload your app. Supply [`Deployment.Target`](/api/reference/deploy/Deployment) with the deployment's HTTPS origin and a redacted deploy or admin key. For local development you can also use HTTP on `localhost`, `127.0.0.1` or `[::1]`. Don't include a path, query, fragment or credentials in the URL.
