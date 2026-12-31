@@ -9,7 +9,7 @@ import * as Record from "effect/Record";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
-import type * as Bundle from "../Bundle";
+import type * as ProjectBundle from "../ProjectBundle";
 import * as DefinitionGraph from "./DefinitionGraph";
 import * as DeploymentOptions from "./DeploymentOptions";
 import * as ExternalPackage from "./ExternalPackage";
@@ -99,7 +99,7 @@ const importedPackageNames = (
 ) => Array.flatMap(pins, (pin) => (pin.imported ? [pin.name] : []));
 
 const portableModules = (
-  modules: ReadonlyArray<Bundle.Module>,
+  modules: ReadonlyArray<ProjectBundle.Module>,
   imported: ReadonlyArray<string>,
 ) => {
   const byPath = Record.fromIterableBy(modules, (module) => module.path);
@@ -119,7 +119,7 @@ const portableModules = (
     ),
   );
   const renamed = (path: string) => chunks[path] ?? path;
-  const portableSource = (module: Bundle.Module) => {
+  const portableSource = (module: ProjectBundle.Module) => {
     const { path, source } = module;
     const mapped =
       module.role === "chunk"
@@ -194,7 +194,7 @@ const portableModules = (
   );
 };
 const portableRoot = (
-  { definition, modules }: Pick<Bundle.ProjectBundle, "definition" | "modules">,
+  { definition, modules }: ProjectBundle.Root,
   imported: ReadonlyArray<string>,
 ) => ({
   definition: {
@@ -208,11 +208,13 @@ const portableRoot = (
 /**
  * @internal
  */
-export const fromProjectBundle = (projectBundle: Bundle.ProjectBundle) => ({
+export const fromProjectBundle = (
+  projectBundle: ProjectBundle.ProjectBundle,
+) => ({
   version: Contents.fields.version.literal,
   options: projectBundle.options,
   ...portableRoot(
-    projectBundle,
+    projectBundle.root,
     importedPackageNames(projectBundle.options.externalPackages),
   ),
   components: Array.map(projectBundle.components, (component) => ({
@@ -499,7 +501,10 @@ const modulePaths = (
   byPath: Readonly<
     Record<
       string,
-      Pick<Bundle.Module, "path" | "role" | "staticImports" | "dynamicImports">
+      Pick<
+        ProjectBundle.Module,
+        "path" | "role" | "staticImports" | "dynamicImports"
+      >
     >
   >,
 ) =>

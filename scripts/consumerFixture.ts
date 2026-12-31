@@ -279,12 +279,19 @@ console.log("Installed compiler smoke passed on", host);
 ${
   profile === "ui"
     ? `
-const { Bundle } = await import("@confect/bundle");
-const BundleModule = await import("@confect/bundle/Bundle");
-NodeAssert.equal(BundleModule.fromConvexApp, Bundle.fromConvexApp);
+const bundlePackage = await import("@confect/bundle");
+const ProjectBundle = await import("@confect/bundle/ProjectBundle");
+NodeAssert.equal(ProjectBundle.fromProject, bundlePackage.ProjectBundle.fromProject);
+NodeAssert.ok(!("fromConvexApp" in ProjectBundle));
+for (const name of ["Bundle", "ModuleBundle", "internal/ModuleBundle"]) {
+  NodeAssert.ok(!(name in bundlePackage));
+  await NodeAssert.rejects(import("@confect/bundle/" + name));
+}
 const BundleConsumer = await import("./bundleConsumer");
-const bundle = await Effect.runPromise(BundleConsumer.buildBundle(convexApp));
-const bundledModules = BundleConsumer.bundledModules(bundle);
+const projectBundle = await Effect.runPromise(BundleConsumer.buildProjectBundle(project).pipe(Effect.provide(NodeServices.layer)));
+const bundledModules = BundleConsumer.rootModules(projectBundle);
+NodeAssert.equal(projectBundle.root.definition.path, "convex.config.js");
+NodeAssert.deepEqual(projectBundle.components, []);
 for (const modulePath of ["schema.js", "notes.js"]) {
   const bundledModule = bundledModules.find(({ path }) => path === modulePath);
   NodeAssert.ok(bundledModule, modulePath);
@@ -420,13 +427,15 @@ export function Count() {
 `,
       }
     : {
-        "bundleConsumer.ts": `import { Bundle } from "@confect/bundle";
-import type { ConvexApp } from "@confect/compiler";
+        "bundleConsumer.ts": `import { ProjectBundle } from "@confect/bundle";
+import type { Project } from "@confect/compiler";
 import type * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import type * as Path from "effect/Path";
 
-export const buildBundle = (convexApp: ConvexApp.ConvexApp) =>
-  Bundle.fromConvexApp(convexApp) satisfies Effect.Effect<Bundle.Bundle, Bundle.BuildError>;
-export const bundledModules = (bundle: Bundle.Bundle) => bundle.modules;
+export const buildProjectBundle = (project: Project.Project) =>
+  ProjectBundle.fromProject(project) satisfies Effect.Effect<ProjectBundle.ProjectBundle, ProjectBundle.BuildError, FileSystem.FileSystem | Path.Path>;
+export const rootModules = (projectBundle: ProjectBundle.ProjectBundle) => projectBundle.root.modules;
 `,
         "deployConsumer.ts": `import { Deployment } from "@confect/deploy";
 import * as Effect from "effect/Effect";

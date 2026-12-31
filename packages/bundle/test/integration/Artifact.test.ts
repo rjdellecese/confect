@@ -1,5 +1,5 @@
 import * as NodeUrl from "node:url";
-import { Artifact, Bundle } from "@confect/bundle";
+import { Artifact, ProjectBundle } from "@confect/bundle";
 import { Project } from "@confect/compiler";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
@@ -29,7 +29,7 @@ const build = Effect.gen(function* () {
     yield* writeFile(name, source);
   }
   const project = yield* Project.discover(packageRoot);
-  const projectBundle = yield* Bundle.fromProject(project);
+  const projectBundle = yield* ProjectBundle.fromProject(project);
   const artifact = yield* Artifact.fromProjectBundle(projectBundle);
   const encoded = yield* Artifact.encode(artifact);
   expect(String.includes(encoded, packageRoot)).toBe(false);
@@ -55,7 +55,7 @@ last\`
         });`,
       );
       const project = yield* Project.discover(packageRoot);
-      const projectBundle = yield* Bundle.fromProject(project);
+      const projectBundle = yield* ProjectBundle.fromProject(project);
       const artifact = yield* Artifact.fromProjectBundle(projectBundle);
       const sources = Array.map(
         artifact.contents.modules,
@@ -90,9 +90,9 @@ last\`
       );
       yield* writeFile("dead.ts", `export const unused = "unreachable-lazy";`);
       const project = yield* Project.discover(packageRoot);
-      const projectBundle = yield* Bundle.fromProject(project);
+      const projectBundle = yield* ProjectBundle.fromProject(project);
       expect(
-        Array.some(projectBundle.modules, (module) =>
+        Array.some(projectBundle.root.modules, (module) =>
           String.includes(module.source, "unreachable-lazy"),
         ),
       ).toBe(true);
@@ -159,10 +159,10 @@ last\`
                 `export default globalThis.value;\n//# sourceMappingURL=data:application/json;base64,${Base64.encode(raw)}`,
               );
               const project = yield* Project.discover(absolutePath(directory));
-              const projectBundle = yield* Bundle.fromProject(project);
+              const projectBundle = yield* ProjectBundle.fromProject(project);
               expect(
                 Array.some(
-                  projectBundle.modules,
+                  projectBundle.root.modules,
                   (module) =>
                     module.role === "chunk" &&
                     String.includes(module.sourceMap, "private-home"),
@@ -206,7 +206,7 @@ last\`
          const app = defineApp(); app.use(cache); export default app;`,
         );
         const project = yield* Project.discover(packageRoot);
-        const projectBundle = yield* Bundle.fromProject(project);
+        const projectBundle = yield* ProjectBundle.fromProject(project);
         const artifact = yield* Artifact.fromProjectBundle(projectBundle);
         const text = yield* Artifact.encode(artifact);
         const decoded = yield* Artifact.decode(text);
@@ -227,7 +227,7 @@ last\`
           )({ node: { externalPackages: allowed } });
           yield* writeFile("convex.json", config);
           const project = yield* Project.discover(packageRoot);
-          const projectBundle = yield* Bundle.fromProject(project);
+          const projectBundle = yield* ProjectBundle.fromProject(project);
           const artifact = yield* Artifact.fromProjectBundle(projectBundle);
           const text = yield* Artifact.encode(artifact);
           const decoded = yield* Artifact.decode(text);
@@ -275,8 +275,8 @@ last\`
           `{"version":"latest"}`,
         );
         const project = yield* Project.discover(packageRoot);
-        const failure = yield* Effect.flip(Bundle.fromProject(project));
-        expect(Bundle.ExternalManifestError.is(failure)).toBe(true);
+        const failure = yield* Effect.flip(ProjectBundle.fromProject(project));
+        expect(ProjectBundle.ExternalManifestError.is(failure)).toBe(true);
       }),
     60_000,
   );
@@ -336,8 +336,12 @@ last\`
         ]) {
           yield* writeFile("convex.json", config);
           const project = yield* Project.discover(packageRoot);
-          const failure = yield* Effect.flip(Bundle.fromProject(project));
-          expect(Bundle.DeploymentConfigurationError.is(failure)).toBe(true);
+          const failure = yield* Effect.flip(
+            ProjectBundle.fromProject(project),
+          );
+          expect(ProjectBundle.DeploymentConfigurationError.is(failure)).toBe(
+            true,
+          );
           expect(String.includes(failure.message, "sensitive")).toBe(false);
         }
       }),

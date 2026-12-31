@@ -8,7 +8,7 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { WebCrypto } from "effect/crypto";
 import * as Hex from "effect/encoding/Hex";
-import type * as Bundle from "./Bundle";
+import type * as ProjectBundle from "./ProjectBundle";
 import * as ArtifactContents from "./internal/ArtifactContents";
 
 const InvalidArtifactErrorTypeId =
@@ -194,7 +194,7 @@ const verify = Effect.fnUntraced(function* ({
  * **Example** (Save a release for a separate deployment job)
  *
  * ```ts
- * import { Artifact, Bundle } from "@confect/bundle";
+ * import { Artifact, ProjectBundle } from "@confect/bundle";
  * import { Project } from "@confect/compiler";
  * import * as NodeServices from "@effect/platform-node/NodeServices";
  * import * as Effect from "effect/Effect";
@@ -203,7 +203,7 @@ const verify = Effect.fnUntraced(function* ({
  * const build = Effect.gen(function* () {
  *   const fs = yield* FileSystem.FileSystem;
  *   const project = yield* Project.discover(".");
- *   const projectBundle = yield* Bundle.fromProject(project);
+ *   const projectBundle = yield* ProjectBundle.fromProject(project);
  *   const artifact = yield* Artifact.fromProjectBundle(projectBundle);
  *   const text = yield* Artifact.encode(artifact);
  *   yield* fs.writeFileString("../private/release.json", text, {
@@ -225,10 +225,10 @@ const verify = Effect.fnUntraced(function* ({
  *
  * @category Constructors
  *
- * @see {@link Bundle.fromProject}
+ * @see {@link ProjectBundle.fromProject}
  */
 export const fromProjectBundle: (
-  projectBundle: Bundle.ProjectBundle,
+  projectBundle: ProjectBundle.ProjectBundle,
 ) => Effect.Effect<Artifact, InvalidArtifactError> = Effect.fn(
   "Artifact.fromProjectBundle",
 )(function* (projectBundle) {

@@ -3,7 +3,7 @@
  * redacted key. No operation looks for local credentials, creates a deployment
  * or invokes the Convex CLI.
  */
-import { Artifact, Bundle } from "@confect/bundle";
+import { Artifact, ProjectBundle } from "@confect/bundle";
 import { Project } from "@confect/compiler";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -160,7 +160,7 @@ export type PushError = Artifact.DecodeError | CommitError;
  */
 export type BuildAndPushError =
   | Project.DiscoveryError
-  | Bundle.ProjectBuildError
+  | ProjectBundle.BuildError
   | Artifact.InvalidArtifactError
   | CommitError;
 
@@ -243,7 +243,7 @@ export const push: (
 
 const build = (workingDirectory: string) =>
   Project.discover(workingDirectory).pipe(
-    Effect.flatMap(Bundle.fromProject),
+    Effect.flatMap(ProjectBundle.fromProject),
     Effect.flatMap(Artifact.fromProjectBundle),
   );
 

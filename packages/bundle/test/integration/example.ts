@@ -1,5 +1,5 @@
 import * as NodeAssert from "node:assert/strict";
-import { Bundle } from "@confect/bundle";
+import { ProjectBundle } from "@confect/bundle";
 import { Project } from "@confect/compiler";
 import * as Array from "effect/Array";
 import * as Console from "effect/Console";
@@ -114,7 +114,7 @@ export const standaloneSources = Effect.gen(function* () {
 export const standaloneExample = Effect.gen(function* () {
   const { fileSystem, destination, packageRoot } = yield* standaloneSources;
   const project = yield* Project.discover(packageRoot);
-  const projectBundle = yield* Bundle.fromProject(project);
+  const projectBundle = yield* ProjectBundle.fromProject(project);
   for (const directory of [
     "convex",
     "confect/_generated",
@@ -155,7 +155,7 @@ export const cleanExample = Effect.gen(function* () {
     yield* fileSystem.writeFileString(destination(file), source);
   }
   const project = yield* Project.discover(packageRoot);
-  const projectBundle = yield* Bundle.fromProject(project).pipe(
+  const projectBundle = yield* ProjectBundle.fromProject(project).pipe(
     Effect.tapError((error) => Console.error(error.message)),
   );
   for (const directory of ["confect", "convex", "child"]) {

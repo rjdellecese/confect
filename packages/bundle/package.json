@@ -30,9 +30,9 @@
       "types": "./dist/Artifact.d.ts",
       "default": "./dist/Artifact.js"
     },
-    "./Bundle": {
-      "types": "./dist/Bundle.d.ts",
-      "default": "./dist/Bundle.js"
+    "./ProjectBundle": {
+      "types": "./dist/ProjectBundle.d.ts",
+      "default": "./dist/ProjectBundle.js"
     },
     "./package.json": "./package.json"
   },
