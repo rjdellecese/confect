@@ -9,7 +9,7 @@ description: "Install Confect and build a type-safe Convex app with Effect schem
 Use Node.js 24 or later and an existing React + TypeScript app. The client examples
 below use [Vite](https://vite.dev/guide/) and its `VITE_CONVEX_URL` environment
 variable. Run all commands from your app's root directory. If you already have
-Confect-generated files, [migrate them first](/concepts/packages#migrate-an-app-to-the-compiler).
+Confect-generated files, [migrate them first](/guides/deployment).
 
 ## Installation
 
@@ -110,7 +110,7 @@ for how it affects optional properties and schema validation.
     `confect/_generated/`, including the `tables/notes.ts` handle,
     the `server.ts` builders, the `services.ts` service tags, and `id.ts`.
     If you commit the output, include the
-    [ownership manifest](/concepts/packages#keep-generated-files-together).
+    [ownership manifest](/api/generated#ownership-manifest).
 
     This tutorial generates table bindings before you write the functions. If
     your table, spec, and implementation files are already complete, one codegen

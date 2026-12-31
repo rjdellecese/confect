@@ -166,7 +166,7 @@ import type { Components } from "./_generated/components";
 
 Pass entries to component clients or their function references to native Convex APIs. They are Convex references, not Confect codec-bearing refs, and accessing the registry does not invoke a function.
 
-Use this module for component references in implementations. When the app resolves a different copy of the component than the one mounted, the registry falls back to generic references. Direct commands supply supported SDK values in memory. For conventional generation with SDK runtime imports, [prepare the Convex SDK](/concepts/packages#prepare-the-convex-sdk) first. See [Components](/server/components) for installation and usage.
+Use this module for component references in implementations. When the app resolves a different copy of the component than the one mounted, the registry falls back to generic references. Direct commands supply supported SDK values in memory. For conventional generation with SDK runtime imports, [prepare the Convex SDK](/guides/deployment#prepare-the-convex-sdk) first. See [Components](/server/components) for installation and usage.
 
 ## Generated deployment glue
 
@@ -175,3 +175,9 @@ Direct builds use these modules in memory. To update them on disk for tests or t
 `_generated/registeredFunctions/<path>.ts` binds one function group to its implementation. Generated `convex/<path>.ts` exposes that group's registered functions to Convex. These are deployment artifacts, not the helpers you import to call functions; use `refs` and the appropriate client or runner instead.
 
 When configured, generated `convex/http.ts`, `convex/crons.ts`, and `convex/auth.config.ts` expose your HTTP router, recurring jobs, and authentication configuration. Their source counterparts and ownership rules are listed in [Project structure](/concepts/project-structure).
+
+## Ownership manifest
+
+Keep `confect/_generated/.confect-outputs.json` with the helpers and any Convex wrappers, including in version control. `confect codegen` preserves wrapper ownership but doesn't refresh the wrappers.
+
+Confect checks the exact bytes before replacing or removing a file. Preserve LF line endings and exclude generated files from automatic formatting. If the manifest is missing, restore it and the files from the same backup or follow the [migration guide](/guides/deployment). Don't edit the manifest to resolve a conflict.

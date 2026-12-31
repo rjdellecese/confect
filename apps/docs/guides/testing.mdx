@@ -36,7 +36,7 @@ registrations or wrappers that these tests load.
 
 1. Stop other generation and deployment watchers. Create the configured
    functions directory (`convex/` by default) if it's missing. If your app
-   imports SDK values at runtime, [prepare the Convex SDK](/concepts/packages#prepare-the-convex-sdk)
+   imports SDK values at runtime, [prepare the Convex SDK](/guides/deployment#prepare-the-convex-sdk)
    before generating wrappers.
 2. Run `pnpm exec confect build --target convex` before tests, including in CI.
    Repeat after table or function changes, or use `pnpm exec confect dev --target convex`

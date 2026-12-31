@@ -191,9 +191,7 @@ edits a dependency. The test invokes a query to check the deployed revision,
 exercises Workpool, breaks and repairs a source file, drops a successful
 commit reply and checks for a clean stop instead of a replay. After checking
 the live revision, it restarts the watcher and interrupts it during a commit.
-The proxy checks the request order without recording bodies. The test also
-checks that `confect dev` writes local Confect helpers but no wrappers,
-functions directory or child SDK.
+The proxy checks the request order without recording bodies.
 
 ## Use the harness
 

@@ -27,7 +27,7 @@ the other package manager, profile and dependency combinations.
 
 ## Intentional changes
 
-See the [app migration guide](../../../../apps/docs/concepts/packages.mdx#migrate-an-app-to-the-compiler). These apply to **all** generation commands; the short spellings don't select an older loader.
+See the [app migration guide](../../../../apps/docs/guides/deployment.mdx). These apply to **all** generation commands; the short spellings don't select an older loader.
 
 - The owning app declares `"type": "module"`. Convert local CommonJS to ESM. Diagnose common forms such as direct `require()` calls and `module.exports`, not every possible indirect use. Installed packages retain native interop. Keep runtime enums and constructor parameter properties working on both hosts.
 - Use one app-root `tsconfig.json` with optional inherited settings. Import neighboring workspace packages by name through runnable ESM `exports`, not aliases into their source. Restart watchers on TypeScript configuration, package resolution or dependency installation changes. Polling can't observe a restore that preserves all monitored metadata.
