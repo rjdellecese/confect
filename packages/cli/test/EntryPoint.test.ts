@@ -1,8 +1,7 @@
 import * as Number from "effect/Number";
-import { layer } from "@effect/vitest";
+import { layer, assert, expect, expectTypeOf, it } from "@effect/vitest";
 import * as Layer from "effect/Layer";
 import * as Array from "effect/Array";
-import { assert, expect, expectTypeOf, it } from "@effect/vitest";
 import * as EntryPoint from "@confect/cli/EntryPoint";
 import { ImplModulePath } from "@confect/cli/ImplModulePath";
 import { SpecModulePath } from "@confect/cli/SpecModulePath";

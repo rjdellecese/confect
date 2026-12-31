@@ -48,7 +48,7 @@ include core, server, and CLI; React adds `@confect/react`, while Effect UI adds
 `@confect/js` and `@confect/ui`. These are whole applications, not independently
 installable client and backend snippets.
 
-- **Baseline** selects Effect 4.2.0, platform-node 4.2.0 **and node-shared 4.2.0**,
+- **Baseline** selects Effect 4.2.2, platform-node 4.2.2 **and node-shared 4.2.2**,
   plus Convex 1.48.0. It is a coherent minimum-Effect baseline with a selected
   React 19.3.0 host in the React profile, not a claim that every package is at
   its absolute minimum. Effect is the Effect UI profile's only host.
@@ -57,7 +57,7 @@ installable client and backend snippets.
 - **Fresh** uses the declared host ranges and normal fresh resolution, with no
   node-shared selection. In the Effect UI profile, Effect's range is
   `@confect/ui`'s Effect peer, the patch releases it was verified against,
-  rather than the suite's `~4.2.0`. It records the versions the installer actually chose;
+  rather than the suite's `~4.2.2`. It records the versions the installer actually chose;
   it is not a resolver that maximizes every transitive version. pnpm's release-age
   delay is disabled for this isolated compatibility probe so new upstream
   releases are visible.
