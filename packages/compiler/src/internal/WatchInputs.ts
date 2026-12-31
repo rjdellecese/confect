@@ -132,6 +132,7 @@ export interface Recorder {
   ) => Effect.Effect<void>;
   readonly observeInventoryDirectory: (
     absolutePath: string,
+    include?: EntryFilter,
   ) => Effect.Effect<void>;
   readonly observeImportShadows: (
     absolutePath: string,
@@ -165,9 +166,8 @@ const withHelperEntries = (
   const removals = Array.groupBy(removed, (filePath) => path.dirname(filePath));
   return HashMap.map((observation, probe) => {
     if (
-      (probe.kind !== "InventoryDirectory" &&
-        probe.kind !== "BundleDirectory") ||
-      observation.version._tag !== "Directory"
+      probe.kind !== "InventoryDirectory" &&
+      probe.kind !== "BundleDirectory"
     ) {
       return observation;
     }
@@ -176,14 +176,23 @@ const withHelperEntries = (
     if (added === undefined && deleted === undefined) {
       return observation;
     }
+    const directory =
+      added !== undefined &&
+      observation.version._tag === "Unavailable" &&
+      observation.version.reason === "NotFound"
+        ? Version.Directory({ entries: [], symbolicLinks: [] })
+        : observation.version;
+    if (directory._tag !== "Directory") {
+      return observation;
+    }
     const retained = Array.difference(
-      observation.version.entries,
+      directory.entries,
       Array.map(deleted ?? [], (filePath) => `File:${path.basename(filePath)}`),
     );
     return {
       ...observation,
       version: Version.Directory({
-        ...observation.version,
+        ...directory,
         entries: Array.sort(
           Array.dedupe([
             ...retained,
@@ -367,10 +376,10 @@ export const make = Effect.gen(function* (): Effect.gen.Return<
       observeDirectory(directory, "Directory", isSourceEntry),
     readSourceDirectory,
     observeBundleCandidate,
-    observeInventoryDirectory: (directory) =>
+    observeInventoryDirectory: (directory, include = () => true) =>
       ModulePath.isInstalled(directory)
         ? Effect.void
-        : observeDirectory(directory, "InventoryDirectory", () => true),
+        : observeDirectory(directory, "InventoryDirectory", include),
     observeImportShadows: (directory, isShadow) =>
       observeDirectory(directory, "ImportShadows", isShadow),
     observeWorkerFiles,

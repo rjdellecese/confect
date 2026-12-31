@@ -539,6 +539,7 @@ const componentTypeSpecifier = Effect.fn("ModuleGraph.componentTypeSpecifier")(
     project: WatchBatch.Declarations,
     moduleSpecifier: string | undefined,
     componentFilePath: string,
+    resolutionConditions: ReadonlyArray<string> | undefined,
   ) {
     const path = yield* Path.Path;
     const fileSystem = yield* FileSystem.FileSystem;
@@ -560,11 +561,10 @@ const componentTypeSpecifier = Effect.fn("ModuleGraph.componentTypeSpecifier")(
       const importerUrl = NodeUrl.pathToFileURL(
         path.join(generatedDirectory, "components.ts"),
       );
-      const definitionFilePath = packageFilePath(
-        moduleSpecifier,
-        importerUrl,
-        deploymentImportConditions(RuntimeImports.platforms.Convex),
-      );
+      const definitionFilePath =
+        resolutionConditions === undefined
+          ? Option.getOrUndefined(bunFilePath(moduleSpecifier, importerUrl))
+          : packageFilePath(moduleSpecifier, importerUrl, resolutionConditions);
       const typeConditions = ["types", "import"];
       const typeFilePath = packageFilePath(
         typeSpecifier,
@@ -1365,6 +1365,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           project,
           resolution === "package" ? moduleSpecifier : undefined,
           resolvedFilePath,
+          resolutionConditions,
         ).pipe(Effect.mapError(readError));
         const wrapperBasePath = `${resolvedFilePath}.confect-component`;
         const componentWrapper = Match.value(moduleImport).pipe(

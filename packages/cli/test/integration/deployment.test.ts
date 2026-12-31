@@ -300,6 +300,42 @@ layer(NodeServices.layer, {
   );
 
   it.effect.each(BinaryConsumer.Runtime.literals)(
+    "notices type-only helper edits immediately after the first direct publish on %s",
+    (runtime) =>
+      Effect.gen(function* () {
+        const {
+          write,
+          read,
+          fileSystem,
+          absolutePath,
+          startDirect,
+          requested,
+        } = yield* application;
+        yield* write(
+          "confect/tables/tasks.ts",
+          `import { Table } from "@confect/core"; export default Table.make(() => ({}));`,
+        );
+        const expectReport = yield* startDirect(runtime);
+        yield* expectReport("RequestRejectedError");
+        const docs = "confect/_generated/docs.ts";
+        const generated = yield* read(docs);
+        yield* write(docs, "edited");
+        yield* expectReport("ModifiedOutputError").pipe(
+          Effect.timeout("10 seconds"),
+        );
+        expect(requested).toHaveBeenCalledTimes(1);
+        const preserved = yield* read(docs);
+        expect(preserved).toBe("edited");
+        yield* fileSystem.remove(absolutePath(docs));
+        yield* expectReport("RequestRejectedError");
+        const repaired = yield* read(docs);
+        expect(repaired).toBe(generated);
+        expect(requested).toHaveBeenCalledTimes(2);
+      }),
+    60_000,
+  );
+
+  it.effect.each(BinaryConsumer.Runtime.literals)(
     "recovers declaration and bundle-only inputs in direct dev on %s",
     (runtime) =>
       Effect.gen(function* () {

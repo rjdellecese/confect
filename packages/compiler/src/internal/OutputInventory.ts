@@ -274,6 +274,9 @@ const checkApplicationImports = Effect.fn(
   }
 });
 
+const isHelperDirectory = ({ name }: FileSystem.DirectoryEntry) =>
+  String.toLowerCase(name) === "_generated";
+
 /**
  * @internal
  */
@@ -307,14 +310,14 @@ export const read = Effect.fn("OutputInventory.read")(function* (
   yield* checkApplicationImports(applicationImports);
   const inputs = yield* WatchBatch.bundleInputs;
   if (inputs !== undefined) {
-    yield* inputs.observeInventoryDirectory(confectDirectory);
+    yield* inputs.observeInventoryDirectory(
+      confectDirectory,
+      isHelperDirectory,
+    );
   }
   const confectEntries =
     yield* fileSystem.readDirectoryEntries(confectDirectory);
-  const helperEntries = Array.filter(
-    confectEntries,
-    ({ name }) => String.toLowerCase(name) === "_generated",
-  );
+  const helperEntries = Array.filter(confectEntries, isHelperDirectory);
   if (
     Array.some(
       helperEntries,
@@ -430,6 +433,13 @@ export const read = Effect.fn("OutputInventory.read")(function* (
   }
   const manifestFilePath = OutputManifest.filePath(path, confectDirectory);
   yield* Effect.fromResult(checkedPathPrefixes(manifestFilePath));
+  if (inputs !== undefined && helpersOnly) {
+    yield* inputs.observeFile(manifestFilePath);
+    for (const { absoluteFilePath } of outputModules) {
+      yield* inputs.observeInventoryDirectory(path.dirname(absoluteFilePath));
+      yield* inputs.observeFile(absoluteFilePath);
+    }
+  }
   const functionsPrefix = `${ModulePath.relative(path, packageRoot, functionsDirectory)}/`;
   const helpersPrefix = `${ModulePath.relative(path, packageRoot, helperDirectory)}/`;
   const boundaryPrefixes = Array.flatMap(entries, (entry) =>
