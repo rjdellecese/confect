@@ -253,6 +253,38 @@ const limit = {
 
 const usageLimitId = UsageLimitId.UsageLimitId.make("first");
 
+it.effect.each([2 ** 53, 0, 1.5, Number.NaN])(
+  "rejects an unreadable usage limit of %s before either write",
+  (value) =>
+    Effect.gen(function* () {
+      const body = {
+        ...limit,
+        limitType: "disable",
+        enabled: false,
+        limit: value,
+      } satisfies DeploymentApi.UsageLimitConfigRequest;
+      const fetch = vi.fn<Fetch>(() =>
+        Promise.resolve(
+          Response.json({ usageLimit: { ...body, id: usageLimitId } }),
+        ),
+      );
+      const client = yield* connect(fetch);
+      const create = yield* Effect.flip(client.createUsageLimit(body));
+      const update = yield* Effect.flip(
+        client.updateUsageLimit(usageLimitId, body),
+      );
+      expect(fetch).not.toHaveBeenCalled();
+      expect(create).toMatchObject({
+        _tag: "InvalidRequest",
+        operation: "createUsageLimit",
+      });
+      expect(update).toMatchObject({
+        _tag: "InvalidRequest",
+        operation: "updateUsageLimit",
+      });
+    }),
+);
+
 it.effect(
   "posts a usage limit to the regional deployment, not the management host",
   () =>
@@ -363,6 +395,13 @@ const checkDeploymentRequestTypes = (client: DeploymentClient.Service) => {
   expectTypeOf(
     withColumns({ _id: "excluded" } as const),
   ).not.toExtend<DeploymentClient.Selection>();
+  const excludedColumns = withTables({
+    users: { default: "excluded" },
+  } as const);
+  expectTypeOf(excludedColumns).toExtend<DeploymentClient.Selection>();
+  expectTypeOf(
+    excludedColumns,
+  ).not.toExtend<DeploymentClient.ExportSelection>();
   // @ts-expect-error Updating a usage limit requires the replacement body.
   void client.updateUsageLimit(usageLimitId);
   const invalid = { ...limit, enabled: "yes" };
@@ -512,29 +551,30 @@ it.effect(
     }),
 );
 
+const s3Config = {
+  logStreamType: "s3Export",
+  id: "s3",
+  status: { type: "active" },
+  bucket: "bucket",
+  region: "region",
+  roleArn: "arn:aws:iam::123456789012:role/convex/ConvexIntegrations-ext",
+  roleExternalId: "ext",
+  selection: wireExportSelection,
+};
+
 it.effect(
   "reuses an S3 selection without dropping prototype-named entries and rejects an excluded document ID on read",
   () =>
     Effect.gen(function* () {
-      const config = {
-        logStreamType: "s3Export",
-        id: "s3",
-        status: { type: "active" },
-        bucket: "bucket",
-        region: "region",
-        roleArn: "arn:aws:iam::123456789012:role/convex/ConvexIntegrations-ext",
-        roleExternalId: "ext",
-        selection: wireExportSelection,
-      };
       const fetch = vi
         .fn<Fetch>()
-        .mockResolvedValueOnce(Response.json(config))
+        .mockResolvedValueOnce(Response.json(s3Config))
         .mockResolvedValueOnce(new Response(null))
         .mockResolvedValueOnce(
           Response.json(
             [
               {
-                ...config,
+                ...s3Config,
                 selection: {
                   _other: "included",
                   "": {
@@ -575,6 +615,110 @@ it.effect(
         _tag: "InvalidResponse",
         operation: "listIntegrations",
       });
+    }),
+);
+
+const s3WithUsers = (users: Schema.JsonObject) => ({
+  ...s3Config,
+  selection: {
+    ...wireExportSelection,
+    "": { ...wireExportSelection[""], users },
+  },
+});
+
+it.effect("normalizes redundant S3 column inclusions on get and list", () =>
+  Effect.gen(function* () {
+    const config = s3WithUsers({
+      _other: "included",
+      _id: "included",
+      name: "included",
+    });
+    const fetch = vi
+      .fn<Fetch>()
+      .mockResolvedValueOnce(Response.json(config))
+      .mockResolvedValueOnce(Response.json([config]));
+    const client = yield* connect(fetch);
+    const integration = yield* client.getIntegration(
+      LogStreamId.LogStreamId("s3Export").make("s3"),
+    );
+    const normalized = { ...s3Config, selection: exportSelection };
+    expect(integration).toStrictEqual(normalized);
+    const integrations = yield* client.listIntegrations;
+    expect(integrations).toStrictEqual([normalized]);
+  }),
+);
+
+it.effect.each([
+  s3WithUsers({ _other: "excluded" }),
+  s3WithUsers({ _other: "included", ssn: "excluded" }),
+])("rejects S3 column filtering on read: $selection", (config) =>
+  Effect.gen(function* () {
+    const fetch = vi.fn<Fetch>(() => Promise.resolve(Response.json([config])));
+    const client = yield* connect(fetch);
+    const error = yield* Effect.flip(client.listIntegrations);
+    expect(error).toMatchObject({
+      _tag: "InvalidResponse",
+      operation: "listIntegrations",
+    });
+  }),
+);
+
+it.effect(
+  "rejects S3 column filtering before creating or updating an export",
+  () =>
+    Effect.gen(function* () {
+      const fetch = vi.fn<Fetch>(() => Promise.resolve(new Response(null)));
+      const client = yield* connect(fetch);
+      const id = LogStreamId.LogStreamId("s3Export").make("s3");
+      for (const users of [
+        { default: "excluded" },
+        { default: "included", columns: { ssn: "excluded" } },
+      ] as const) {
+        const input = {
+          logStreamType: "s3Export",
+          selection: withTables({ users }),
+        } as const;
+        const createInput = { ...input, bucket: "bucket", region: "region" };
+        const create = yield* Effect.flip(
+          // @ts-expect-error An S3 table selection must include every column.
+          client.createIntegration(createInput),
+        );
+        const update = yield* Effect.flip(
+          // @ts-expect-error The same restriction applies to updates.
+          client.updateIntegration(id, input),
+        );
+        expect(create).toMatchObject({
+          _tag: "InvalidRequest",
+          operation: "createIntegration",
+        });
+        expect(update).toMatchObject({
+          _tag: "InvalidRequest",
+          operation: "updateIntegration",
+        });
+      }
+      expect(fetch).not.toHaveBeenCalled();
+    }),
+);
+
+it.effect(
+  "preserves explicit opt-in, omission and reset of webhook topics",
+  () =>
+    Effect.gen(function* () {
+      const fetch = vi.fn<Fetch>(() => Promise.resolve(new Response(null)));
+      const client = yield* connect(fetch);
+      const id = LogStreamId.LogStreamId("webhook").make("hook");
+      const updates = [
+        { logStreamType: "webhook", topics: ["custom_audit", "console"] },
+        { logStreamType: "webhook", format: "json" },
+        { logStreamType: "webhook", topics: null },
+      ] as const;
+      for (const [index, update] of updates.entries()) {
+        yield* client.updateIntegration(id, update);
+        const body: unknown = yield* Effect.promise(() =>
+          fetch.mock.calls[index][0].json(),
+        );
+        expect(body).toEqual(update);
+      }
     }),
 );
 

@@ -115,11 +115,15 @@ Operations with no inputs, such as `getDeploymentInfo` and `listEnvironmentVaria
 
 Only an explicit `null` deletes a variable. If you pass a missing lookup, the client fails with `InvalidRequest` before sending any changes. Likewise, use a safe integer in milliseconds for `expiresAt` when issuing credentials or configuring deployments. The client rejects invalid timestamps rather than letting JSON convert them to `null`.
 
+Use a positive safe integer for `limit` in `createUsageLimit` and `updateUsageLimit`. The client rejects larger values before sending the request because it couldn't read the saved limit back exactly.
+
 `syncData` returns one export page rather than a stream that polls forever: use the returned status and cursor to decide when to request the next page.
 
 Data-sync revision timestamps (`values[].ts`, `status.snapshotTs`, and active-sync `status.syncedTs`) are `bigint` values, so you can compare consecutive revisions without losing precision. Use `.toString()` if you need to store one in JSON. These operations require a runtime with JSON parse source access, such as Node.js 24 or later. Wall-clock milliseconds such as `lastUpdated` and numbers inside exported documents remain JavaScript numbers.
 
 Use `createIntegration` to stream the deployment's logs to a destination such as Datadog or a webhook, or to export its data to S3. An S3 export writes through an IAM role that Convex assumes. Create the export first: its response carries the `roleExternalId` that the role's name (`ConvexIntegrations-<roleExternalId>`, with path `/convex/`) and its trust policy's `sts:ExternalId` condition need. Then set the role's ARN as `roleArn` with `updateIntegration`; the export waits until you do. The separate `ConvexEventLog` type describes delivered log events by `topic`; it isn't a subscription or a runtime webhook validator.
+
+To receive custom audit events on a webhook, explicitly list `custom_audit` and every other topic you want, for example `topics: ["custom_audit", "console"]`. The default subscription excludes `custom_audit` even if your deployment has access. Omitting `topics` on creation or passing `null` uses that default. Omitting `topics` on update keeps the current subscription.
 
 ### Select data for sync or S3 export
 
@@ -141,7 +145,7 @@ const posts = {
 } satisfies DeploymentClient.Selection;
 ```
 
-Pass `{ selection: posts }` to `syncData`. An S3 export takes a `DeploymentClient.ExportSelection` and writes whole documents, so omit `columns`. Use `"excluded"` to omit a named table or component entirely; to include it, supply a nested selection. Convex always includes the `_id` column of an exported document. The client handles Convex's `_other` wire key.
+Pass `{ selection: posts }` to `syncData`. An S3 export takes a `DeploymentClient.ExportSelection` and writes whole documents. Replace the `posts` entry with `posts: { default: "included" }` to export every column. Use `"excluded"` to omit a named table or component entirely. Convex always includes the `_id` column of an exported document. The client handles Convex's `_other` wire key.
 
 ## Provide a client to other Effects
 

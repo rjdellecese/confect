@@ -81,8 +81,8 @@ type WithSecretFields<T, Keys extends string> = {
  *   sent.
  * - Convex always exports a document's `_id`, so the `_id` column cannot be
  *   `"excluded"`.
- * - An S3 export writes whole documents, so Convex rejects a selection that lists
- *   `columns` for it.
+ * - Only `syncData` supports column filters. Use {@link ExportSelection} for
+ *   whole-document S3 exports.
  *
  * **Example** (Exporting one table without a private column)
  *
@@ -107,14 +107,15 @@ type WithSecretFields<T, Keys extends string> = {
  *
  * @category Models
  */
-export type Selection = Selections.Selection;
+export interface Selection extends Selections.Selection {}
 /**
- * Selection of whole documents for an S3 export. Unlike {@link Selection}, table
- * overrides can't filter individual columns.
+ * Selection of whole documents for an S3 export. Use `"excluded"` to omit a
+ * named table or `{ default: "included" }` to include every column. The client
+ * normalizes redundant column inclusions to this form when reading an export.
  *
  * @category Models
  */
-export type ExportSelection = Selections.ExportSelection;
+export interface ExportSelection extends Selections.ExportSelection {}
 type WithSelection<T, Selected = Selection> = {
   [K in keyof T]: K extends "selection"
     ? Exclude<T[K], Api.Selection> | Selected
@@ -157,6 +158,7 @@ const text = Effect.flatMap(
 const EnvironmentReport = Schema.fromJsonString(
   DeploymentApi.UpdateEnvVarsResponse,
 );
+const isUsageLimitConfig = Schema.is(DeploymentApi.UsageLimitConfigRequest);
 const decodeDataSync = SyncResponse.decode(SyncResponse.DataSyncResponse);
 const decodeActiveSync = SyncResponse.decode(SyncResponse.ActiveDataSync);
 const decodeActiveSyncs = SyncResponse.decode(
@@ -207,9 +209,11 @@ type LogStreamCredential =
  *
  * **Details**
  *
- * `topics` lists the topics the stream delivers and cannot be empty. Omit it,
- * or pass `null`, to deliver every topic, including topics Convex adds later.
- * The `verification` and `exception` topics cannot be subscribed to.
+ * Omit `topics` or pass `null` for the default subscription, which excludes
+ * `custom_audit` even on entitled deployments. To receive custom audit events,
+ * list `custom_audit` and every other topic you want. The list cannot be empty.
+ * `verification` always passes through and `exception` goes to exception
+ * integrations; neither can be selected.
  *
  * @category Models
  */
@@ -226,8 +230,9 @@ export type CreateLogStreamInput = WithSecretFields<
  * **Details**
  *
  * Only optional settings accept `null`, which unsets them: `service`,
- * `ingestUrl`, `tags`, `host`, and `serviceName`. A `null` `topics` subscribes
- * the stream to every topic, including topics Convex adds later.
+ * `ingestUrl`, `tags`, `host`, and `serviceName`. Omit `topics` to keep the
+ * current subscription. Set it to `null` to restore the default, which excludes
+ * `custom_audit`. An explicit topic list replaces the current list.
  *
  * @category Models
  */
@@ -498,7 +503,8 @@ export interface Service {
    * **Details**
    *
    * `body`: The metric, window, limit type, limit, and whether the limit is
-   * enabled.
+   * enabled. The limit must be a positive safe integer. Otherwise the client
+   * fails with `InvalidRequest` before sending the request.
    *
    * @category Usage
    */
@@ -512,7 +518,9 @@ export interface Service {
     | PlatformError.UsageLimitBelowCurrentUsage
   >;
   /**
-   * Replaces an existing usage limit with a new configuration.
+   * Replaces an existing usage limit with a new configuration. As with
+   * `createUsageLimit`, the client rejects a limit that isn't a positive safe
+   * integer before sending the request.
    *
    * @category Usage
    */
@@ -1118,12 +1126,21 @@ export const make = (
         ),
         createUsageLimit: (body) =>
           request("createUsageLimit", (api) =>
-            api.createUsageLimit({ payload: body }),
+            isUsageLimitConfig(body)
+              ? api.createUsageLimit({ payload: body })
+              : Effect.fail(
+                  InvalidRequest.make({ operation: "createUsageLimit" }),
+                ),
           ),
         updateUsageLimit: (id, body) =>
           request(
             "updateUsageLimit",
-            (api) => api.updateUsageLimit(id, { payload: body }),
+            (api) =>
+              isUsageLimitConfig(body)
+                ? api.updateUsageLimit(id, { payload: body })
+                : Effect.fail(
+                    InvalidRequest.make({ operation: "updateUsageLimit" }),
+                  ),
             ({ usageLimit }) => usageLimit.id === id,
           ),
         deleteUsageLimit: (id) =>

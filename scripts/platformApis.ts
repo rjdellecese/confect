@@ -285,6 +285,28 @@ const extendReadActions = (
     replacement: action,
   }));
 
+const nonNegativeInt64 = { type: "integer", format: "int64", minimum: 0 };
+const concurrencyStats = {
+  $ref: `${COMPONENT_PREFIX}FunctionConcurrencyStats`,
+};
+
+const webhookEvent = (
+  topic: string,
+  fields: Readonly<Record<string, Schema.Json>>,
+): Adjustment => ({
+  path: "/components/schemas/LogStreamEvent/oneOf/-",
+  expected: Schema.Undefined,
+  replacement: {
+    type: "object",
+    required: ["topic", "timestamp", ...Record.keys(fields)],
+    properties: {
+      topic: { type: "string", enum: [topic] },
+      timestamp: nonNegativeInt64,
+      ...fields,
+    },
+  },
+});
+
 const apis: ReadonlyArray<Api> = [
   {
     document: "management",
@@ -447,7 +469,28 @@ const apis: ReadonlyArray<Api> = [
     version: "2.0.0",
     sha256: "f97f52f164e318b788a3d2ad742406c930899294da12878b4c4160c420fd537a",
     brands: [],
-    adjustments: [],
+    adjustments: [
+      {
+        path: "/components/schemas/FunctionConcurrencyStats",
+        expected: Schema.Undefined,
+        replacement: {
+          type: "object",
+          required: ["num_running", "num_queued"],
+          properties: {
+            num_running: nonNegativeInt64,
+            num_queued: nonNegativeInt64,
+          },
+        },
+      },
+      webhookEvent("concurrency_stats", {
+        query: concurrencyStats,
+        mutation: concurrencyStats,
+        action: concurrencyStats,
+        node_action: concurrencyStats,
+        http_action: concurrencyStats,
+      }),
+      webhookEvent("log_stream_egress", { egress_bytes: nonNegativeInt64 }),
+    ],
     includeSchemas: ["LogStreamEvent"],
   },
 ];

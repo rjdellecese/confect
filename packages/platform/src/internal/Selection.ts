@@ -58,7 +58,10 @@ const selectionSchema = <TableSchema extends Schema.Constraint>(
 };
 const SelectionSchema = selectionSchema(Table);
 const ExportSchema = selectionSchema(
-  node({ default: Inclusion, columns: Schema.optionalKey(Schema.Never) }),
+  node({
+    default: Schema.Literal("included"),
+    columns: Schema.optionalKey(Schema.Never),
+  }),
 );
 
 /**
@@ -118,7 +121,9 @@ const fromWire = (value: Schema.Json, depth: number): Schema.Json => {
     return value;
   }
   const { _other = null, ...entries } = value;
-  return Record.isEmptyRecord(entries)
+  return Record.isEmptyRecord(entries) ||
+    (level === "columns" &&
+      Record.every(entries, (entry) => entry === "included"))
     ? { default: _other }
     : {
         default: _other,
