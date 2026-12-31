@@ -42,16 +42,16 @@ export type Manager = "npm" | "pnpm";
 export const consumerDependencies = (profile: Profile, lane: Lane) =>
   lane === "baseline"
     ? {
-        effect: "4.2.0",
+        effect: "4.2.2",
         convex: "1.48.0",
-        "@effect/platform-node": "4.2.0",
-        "@effect/platform-node-shared": "4.2.0",
+        "@effect/platform-node": "4.2.2",
+        "@effect/platform-node-shared": "4.2.2",
         ...profiles[profile].baseline,
       }
     : {
-        effect: "~4.2.0",
+        effect: "~4.2.2",
         convex: "^1.48.0",
-        "@effect/platform-node": "~4.2.0",
+        "@effect/platform-node": "~4.2.2",
         ...profiles[profile].hosts,
       };
 

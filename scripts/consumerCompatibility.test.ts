@@ -84,7 +84,7 @@ test("both advertised profiles include the whole backend and CLI graph", () => {
   expect(profiles.react.packages).toEqual(["core", "server", "cli", "react"]);
   expect(profiles.ui.packages).toEqual(["core", "server", "cli", "js", "ui"]);
   expect(consumerDependencies("ui", "baseline")).toMatchObject({
-    effect: "4.2.0",
+    effect: "4.2.2",
   });
 });
 
@@ -92,7 +92,7 @@ test("the ui profile's fresh lane resolves Effect within the patches @confect/ui
   expect(consumerDependencies("ui", "fresh").effect).toBe(
     uiManifest.peerDependencies.effect,
   );
-  expect(consumerDependencies("react", "fresh").effect).toBe("~4.2.0");
+  expect(consumerDependencies("react", "fresh").effect).toBe("~4.2.2");
 });
 
 test.each(["react", "ui"] as const)(
@@ -105,13 +105,13 @@ test.each(["react", "ui"] as const)(
 
 test("the coherent baseline selects both moving Node companions; fresh resolution does not", () => {
   expect(consumerDependencies("react", "baseline")).toMatchObject({
-    effect: "4.2.0",
-    "@effect/platform-node": "4.2.0",
-    "@effect/platform-node-shared": "4.2.0",
+    effect: "4.2.2",
+    "@effect/platform-node": "4.2.2",
+    "@effect/platform-node-shared": "4.2.2",
   });
   expect(consumerDependencies("react", "fresh")).toMatchObject({
-    effect: "~4.2.0",
-    "@effect/platform-node": "~4.2.0",
+    effect: "~4.2.2",
+    "@effect/platform-node": "~4.2.2",
   });
   expect(consumerDependencies("react", "fresh")).not.toHaveProperty(
     "@effect/platform-node-shared",

@@ -9,7 +9,7 @@
     "@confect/test": "workspace:*",
     "@confect/ui": "workspace:*",
     "@effect/docgen": "4.2.0",
-    "effect": "4.2.2"
+    "effect": "4.2.3"
   },
   "homepage": "https://confect.dev",
   "private": true,
