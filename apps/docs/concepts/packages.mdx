@@ -19,29 +19,31 @@ description: "Understand the packages that make up the Confect ecosystem."
 | [`@confect/test`](https://www.npmjs.com/package/@confect/test)     | Utilities for testing Confect apps without a live Convex backend |
 
 We recommend [deploying directly with Confect](#build-and-deploy-directly-with-the-cli).
-Generate local files separately for editors, clients and tests. To migrate
+The development watcher also refreshes Confect helpers for editors, clients
+and tests. To migrate
 an existing app or use the Convex CLI instead, follow [Migrate and deploy a
 Confect app](/guides/deployment).
 
 ## Generate files with the CLI
 
 Run the installed `confect` executable from your app package. It executes
-application code, so only run it on trusted projects. It generates helpers
-in `confect/_generated/` and writes Convex
-entry points in `convex/` (or the `functions` directory in `convex.json`).
-These generation commands don't run the Convex CLI, start a backend, push code or need credentials.
+application code, so only run it on trusted projects. `confect codegen`
+writes helpers and types in `confect/_generated/` without needing a functions
+directory or generating the Convex SDK. For wrappers too, create `convex/`
+(or the `functions` directory in `convex.json`) and use `--target convex`.
+None of the commands in this table deploy, start a backend or need credentials.
 Run your TypeScript checker separately.
 
-| Command                                           | Result                                   |
-| ------------------------------------------------- | ---------------------------------------- |
-| `pnpm exec confect build --target convex`         | Generate once and exit.                  |
-| `pnpm exec confect codegen`                       | Same one-time build.                     |
-| `pnpm exec confect build --target convex --watch` | Generate now and watch for source edits. |
-| `pnpm exec confect dev`                           | Same local watcher.                      |
-| `pnpm exec confect --help`                        | Show usage and runtime examples.         |
-| `pnpm exec confect --version`                     | Print the CLI version.                   |
+| Command                                           | Result                                 |
+| ------------------------------------------------- | -------------------------------------- |
+| `pnpm exec confect codegen`                       | Generate Confect helpers once.         |
+| `pnpm exec confect build --target convex`         | Generate helpers and wrappers once.    |
+| `pnpm exec confect dev --target convex`           | Watch and update helpers and wrappers. |
+| `pnpm exec confect build --target convex --watch` | Same local watcher.                    |
+| `pnpm exec confect --help`                        | Show usage and runtime examples.       |
+| `pnpm exec confect --version`                     | Print the CLI version.                 |
 
-Use `pnpm exec confect dev` for Node.js or `bunx --bun --no-install confect dev`
+Use `pnpm exec confect codegen` for Node.js or `bunx --bun --no-install confect codegen`
 for Bun. At startup, the CLI prints the actual build runtime and version once
 to stdout. Warnings and errors go to stderr.
 Both use the same compiler. The build host can affect conditional package exports,
@@ -79,13 +81,15 @@ if you omit `--out`. On POSIX systems, Confect requests owner-only access
 (`0600`).
 
 ```sh
-pnpm exec confect build --target bundle --out ../private/deployment.json
+pnpm exec confect build --out ../private/deployment.json
 ```
 
 This builds the whole app, including components, without contacting Convex
-or requiring credentials. It prints the artifact digest. By default, it
+or requiring credentials. `--target bundle` is the default. Neither this
+build nor `confect deploy` writes helpers or wrappers. By default, the build
 creates `deployment.json` in your working directory. Use `--out` to specify
-a new file in an existing directory. Confect won't overwrite a file.
+a new file in an existing directory. Confect prints the artifact digest
+and won't overwrite a file.
 `--watch` only works with `--target convex`.
 
 ### Deploy from source or a saved artifact
@@ -140,9 +144,9 @@ through the Convex CLI.
 ### Push edits to a development backend
 
 <Warning>
-  `confect dev --direct` uploads code and source maps and replaces the app on
-  startup and after edits. Use a development backend only. Stop `convex dev` and
-  any other writer for that deployment first.
+  `confect dev` uploads code and source maps and replaces the app on startup and
+  after edits. Use a development backend only. Stop `convex dev` and any other
+  writer for that deployment first.
 </Warning>
 
 Set `CONFECT_DEV_URL` to the trusted origin of an existing development
@@ -155,20 +159,24 @@ but Confect can't tell whether you've supplied a production pair by mistake.
 Run one watcher from your app package:
 
 ```sh
-pnpm exec confect dev --direct
+pnpm exec confect dev
 # Or use Bun:
-bunx --bun --no-install confect dev --direct
+bunx --bun --no-install confect dev
 ```
 
 Confect prints the validated origin before the first upload. If you know the
 expected origin independently, add `--url`, for example
-`confect dev --direct --url http://127.0.0.1:3210`. It must match
+`confect dev --url http://127.0.0.1:3210`. It must match
 `CONFECT_DEV_URL` exactly, including any trailing slash. It never selects
 a deployment.
 
-The watcher builds in memory. It doesn't write helpers, a functions directory
-or an artifact file. To generate files for the Convex CLI instead, omit
-`--direct` and run `convex dev` separately.
+Before uploading each successful build, the watcher updates the same local
+helpers and ownership manifest as `confect codegen`. A write conflict blocks
+that push. The helpers reflect local source even if the backend rejects the
+upload. Don't run a second generator in the same checkout. The watcher doesn't
+write a functions directory, wrappers, an SDK or an artifact file.
+To generate files for the Convex CLI instead, use `confect dev --target convex`
+and run `convex dev` separately.
 
 `Committed artifact` reports the digest that the backend acknowledged. Edits
 during a push go into the next build. A build error leaves the last deployment
@@ -186,6 +194,11 @@ without changing their metadata.
 `build`, `codegen`, `dev` and `deploy` from source all use the same source rules. There is no
 legacy mode. Stop both Confect and Convex watchers before migrating.
 Back up your app, including ignored and untracked files.
+
+Check your scripts **before running them**. Replace generation-only `confect dev`
+with `confect dev --target convex`, and `confect codegen` with
+`confect build --target convex` wherever you need Convex wrappers.
+Remove `--direct` from development push commands.
 
 ### Identify old generated files
 
@@ -241,12 +254,12 @@ Both targets must resolve, even if you only use one format in development.
 
 ### Prepare the Convex SDK
 
-Skip this bootstrap for direct deployment with [supported SDK imports](#bundle-a-project-with-components).
-Also skip it for local generation if your app doesn't import runtime
-values from `convex/_generated/`. You may still need SDK declarations
-to typecheck type-only imports.
+Direct builds, `confect dev` and `confect codegen` supply
+[supported SDK runtime imports](#bundle-a-project-with-components) in memory.
+They don't generate declarations. TypeScript still needs the real SDK for
+imports from `convex/_generated/`, even type-only imports.
 
-If you import `api` or `server` at runtime, as in the
+For `--target convex`, if you import `api` or `server` at runtime, as in the
 [Workpool example](/server/plain-convex-functions), restore the matching
 `convex/_generated/` directory from version control or a known-good backup.
 With dependencies installed, this lets you build offline. The generated
@@ -273,7 +286,7 @@ functions and component mounts that didn't exist yet.
 
 ```bash
 pnpm exec convex codegen
-pnpm exec confect codegen
+pnpm exec confect build --target convex
 pnpm exec convex codegen
 ```
 
@@ -287,13 +300,14 @@ regenerate the SDK by default, but both push code.
 
 ### Keep generated files together
 
-For local generation without SDK imports, run `pnpm exec confect codegen`
-in the migrated app. Review the new files and typecheck before restarting
+Run `pnpm exec confect codegen` for helpers or `pnpm exec confect build --target convex`
+for helpers and wrappers. Review the new files and typecheck before restarting
 watchers. Repeating generation with unchanged inputs should produce no
 content changes.
 
-Keep `confect/_generated/.confect-outputs.json` with **both** the helpers and
-the Convex wrappers. If you commit the files, commit the manifest with them.
+Keep `confect/_generated/.confect-outputs.json` with the helpers and any
+Convex wrappers. Helper-only generation preserves wrapper ownership but doesn't
+refresh the wrappers. If you commit the files, commit the manifest with them.
 Confect checks the exact bytes before replacing or deleting an owned file,
 even on a fresh run. Exclude generated files from formatter and lint fixes.
 Use LF on every checkout, including Windows. For example, in the app's

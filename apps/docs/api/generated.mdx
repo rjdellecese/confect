@@ -3,7 +3,7 @@ title: "Generated APIs"
 description: "Reference for Confect's generated function refs, service tags, document types, table schemas, and component registry."
 ---
 
-`confect build --target convex` (or `confect codegen`) creates application-specific helpers in `confect/_generated/`. This page describes their shared contracts; table names, function paths, document aliases, and installed components come from your project. Do not edit generated files directly.
+`confect codegen` creates application-specific helpers in `confect/_generated/`. The direct development watcher updates them before each push. For Convex wrappers too, use `confect build --target convex`. This page describes the helpers' shared contracts; table names, function paths, document aliases, and installed components come from your project. Do not edit generated files directly.
 
 Import examples below are relative to a module directly inside `confect/`. Adjust the relative path for other locations. See [Project structure](/concepts/project-structure) for the full generated layout.
 

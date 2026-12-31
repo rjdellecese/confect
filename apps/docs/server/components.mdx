@@ -18,7 +18,9 @@ export default app;
 
 We recommend [deploying directly](/guides/deployment). Confect reads `app.ts` without a generated `convex.config.ts`. Keep imports relative to `app.ts`, even if you use a custom functions directory.
 
-For local generation, create the functions directory (`convex/` by default) and run `pnpm exec confect codegen` or `pnpm exec confect dev`. Confect also generates `convex.config.ts` there for the Convex CLI. The CLI discovers component dependencies through direct imports between config files. Re-exporting `app.ts` alone wouldn't give it that information.
+Run `pnpm exec confect codegen` for local helpers, including the typed component registry. The direct development watcher also updates these helpers.
+
+For the Convex CLI, create the functions directory (`convex/` by default) and run `pnpm exec confect build --target convex` or `pnpm exec confect dev --target convex`. Confect also generates `convex.config.ts` there. The Convex CLI discovers component dependencies through direct imports between config files. Re-exporting `app.ts` alone wouldn't give it that information.
 
 In this example, the generated file imports Workpool as `child0`. The line `void child0;` keeps TypeScript from dropping the import as unused. It doesn't mount a second component. `app.ts` still controls the mount name and options.
 
@@ -26,7 +28,7 @@ Use child imports ending in `/convex.config`, including when you use TypeScript 
 
 If a workspace helper imports a child, the generated entry must be able to import the same child. Check that your app's `paths` aliases don't redirect that import. For a helper-private child, export it publicly, for example as `helper/cache/convex.config`, and use its default import in `app.ts`. If the helper handles the mount, write `import cache from "helper/cache/convex.config";` and `void cache;` in `app.ts`. TypeScript can remove an unused import. Confect reports `InaccessibleComponentError` rather than generating an entry that points to a different component.
 
-Edit `app.ts`, not the generated entry point. Keep the [ownership manifest](/concepts/packages#keep-generated-files-together) with your generated files. If you remove `app.ts`, the next successful generation removes the unchanged entry point.
+Edit `app.ts`, not the generated entry point. Keep the [ownership manifest](/concepts/packages#keep-generated-files-together) with your generated files. If you remove `app.ts`, the next successful `--target convex` generation removes the unchanged entry point.
 
 Already have a handwritten `convex.config.ts`? You can keep it instead of `app.ts` in either workflow. To switch, move the definition to `confect/app.ts` and adjust relative imports. Don't keep two authored roots. If you used the top-level `confect/app.ts` for an ordinary helper, rename it and update its imports.
 

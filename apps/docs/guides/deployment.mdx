@@ -6,7 +6,9 @@ description: "Migrate an app to ESM, deploy directly with Confect, and keep clie
 
 We recommend deploying directly with Confect. Start with an existing
 development deployment. If you already deploy with the Convex CLI, you
-can keep doing so. The breaking change is how Confect loads your source.
+can keep doing so. Check your scripts before upgrading: **bare `confect dev`
+now pushes**. Use `confect dev --target convex` for a generation-only watcher
+and `confect build --target convex` wherever you used `confect codegen` for wrappers.
 
 ## 1. Migrate the app package
 
@@ -76,7 +78,7 @@ The build needs no credentials. Transfer the file unchanged to the deployment
 host and supply the deployment credentials there:
 
 ```sh
-pnpm exec confect build --target bundle --out "$HOME/private/release.json"
+pnpm exec confect build --out "$HOME/private/release.json"
 pnpm exec confect deploy --artifact "$HOME/private/release.json"
 ```
 
@@ -95,28 +97,32 @@ outputs. Use Alchemy core with an existing deployment; don't force-install
 
 ### Push development edits
 
-For automatic pushes to a development deployment, use `pnpm exec confect dev --direct`
+For automatic pushes to a development deployment, use `pnpm exec confect dev`
 with **only** `CONFECT_DEV_URL` and `CONFECT_DEV_KEY` as the target pair.
 Check the displayed origin. Never run `convex dev` against that target at
 the same time. A broken edit leaves the last successful deployment in place.
 
 ## 3. Refresh local files when you need them
 
-Direct deployment builds helpers and [supported SDK values](/concepts/packages#bundle-a-project-with-components)
-in memory. It doesn't generate files for your editor, React app or tests.
-If those tools import `confect/_generated/`, create the configured functions
-directory (`convex/` by default). `confect codegen` writes helpers and
-Convex wrappers locally. `convex codegen` writes the Convex SDK.
+`confect dev` updates `confect/_generated/` before each push. If you aren't
+running that watcher, use `pnpm exec confect codegen` to refresh helpers and
+types for editors, clients and tests without pushing. Neither command needs
+a functions directory. `confect build` and `confect deploy` don't write helpers.
+
+Confect supplies [supported SDK values](/concepts/packages#bundle-a-project-with-components)
+in memory for these commands, not declarations for TypeScript. If you need
+Convex SDK types or want to use the Convex CLI, stop the direct watcher and
+create the configured functions directory (`convex/` by default).
 
 1. **Bootstrap only if necessary.** If your code imports runtime values
    from `convex/_generated/` and the SDK is missing, [restore or generate
    it first](/concepts/packages#prepare-the-convex-sdk). Otherwise Confect
-   can't load those imports for local generation. Skip this step if you
+   can't load those imports for `--target convex`. Skip this step if you
    have a working SDK or don't import those values. If only the SDK is
    missing and the wrappers and helpers are current, one
    `pnpm exec convex codegen` can be enough.
 2. **Generate the wrappers and helpers when they need updating.** Run
-   `pnpm exec confect codegen` once or `pnpm exec confect dev` to watch.
+   `pnpm exec confect build --target convex` once or `pnpm exec confect dev --target convex` to watch.
    Neither pushes. Keep the [ownership manifest](/concepts/packages#keep-generated-files-together)
    with the generated files.
 3. **Refresh SDK types if needed.** Run `pnpm exec convex codegen` if you
@@ -143,7 +149,7 @@ A saved artifact alone isn't a conventional project.
 
 Generate the local wrappers as described above. Confirm the deployment
 selected by the Convex CLI; Confect's direct credentials don't select it.
-For development, run `pnpm exec confect dev` in one terminal and
+For development, run `pnpm exec confect dev --target convex` in one terminal and
 `pnpm exec convex dev` in another. Only Convex pushes. For a one-time
 release, stop both watchers and run `pnpm exec convex deploy` instead.
 Switching tools doesn't reverse schema changes or restore deleted data.

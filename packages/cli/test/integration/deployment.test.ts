@@ -14,7 +14,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { vi } from "vitest";
 import * as BinaryConsumer from "./BinaryConsumer";
 
-const build = ["build", "--target", "bundle"];
+const build = ["build"];
 const deploy = ["deploy"];
 const syntheticKey = "synthetic-private-key";
 const privateMessage = "sensitive-response-text";
@@ -72,7 +72,7 @@ const application = Effect.gen(function* () {
     runtime: typeof BinaryConsumer.Runtime.Type,
   ) {
     const watcher = yield* consumer.start(
-      ["dev", "--direct"],
+      ["dev"],
       undefined,
       {
         ...developmentEnvironment(`${url}/`),
@@ -108,7 +108,7 @@ layer(NodeServices.layer, {
     (runtime) =>
       Effect.gen(function* () {
         const { run, requested, url } = yield* application;
-        const direct = ["dev", "--direct"];
+        const direct = ["dev"];
         const help = yield* run(["dev", "--help"], {}, runtime);
         expect(help.status).toBe(0);
         expect(help.output).toContain("CONFECT_DEV_URL");
@@ -156,7 +156,7 @@ layer(NodeServices.layer, {
           "Refusing deployment",
         );
         yield* rejected(
-          ["dev", "--url", url],
+          ["dev", "--target", "convex", "--url", url],
           developmentEnvironment(url),
           "--url requires",
         );
@@ -203,6 +203,77 @@ layer(NodeServices.layer, {
   );
 
   it.effect.each(BinaryConsumer.Runtime.literals)(
+    "blocks pushes on unowned helpers and publishes each fixed revision once on %s",
+    (runtime) =>
+      Effect.gen(function* () {
+        const {
+          requested,
+          startDirect,
+          read,
+          write,
+          fileSystem,
+          absolutePath,
+          exists,
+        } = yield* application;
+        const refs = "confect/_generated/refs.ts";
+        const table = "confect/tables/tasks.ts";
+        const helper = "confect/_generated/tables/tasks.ts";
+        const tableSource = `import { Table } from "@confect/core"; export default Table.make(() => ({}));`;
+        yield* write(
+          "confect/jobs.spec.ts",
+          `
+          import { FunctionSpec, GroupSpec } from "@confect/core";
+          import * as Schema from "effect/Schema";
+          export default GroupSpec.makeNode().addFunction(FunctionSpec.internalNodeAction({
+            name: "run", returns: () => Schema.Null,
+          }));`,
+        );
+        yield* write(
+          "confect/jobs.impl.ts",
+          `
+          import * as NodeFileSystem from "node:fs";
+          import * as Effect from "effect/Effect";
+          import * as Layer from "effect/Layer";
+          import { FunctionImpl, GroupImpl } from "./_generated/server";
+          import jobs from "./jobs.spec";
+          NodeFileSystem.appendFileSync(new URL("../evaluations", import.meta.url), "run\\n");
+          export default GroupImpl.make(jobs).pipe(
+            Layer.provide(FunctionImpl.make(jobs, "run", () => Effect.succeed(null))),
+            GroupImpl.finalize,
+          );`,
+        );
+        yield* write(refs, "manual");
+        const expectReport = yield* startDirect(runtime);
+        yield* expectReport("ModuleConflictError");
+        expect(requested).not.toHaveBeenCalled();
+        const manualRefs = yield* read(refs);
+        expect(manualRefs).toBe("manual");
+        yield* fileSystem.remove(absolutePath("confect/_generated"), {
+          recursive: true,
+        });
+        yield* expectReport("RequestRejectedError");
+        const generatedRefs = yield* exists(refs);
+        expect(generatedRefs).toBe(true);
+        yield* write(table, tableSource);
+        yield* expectReport("RequestRejectedError");
+        const addedTable = yield* exists(helper);
+        expect(addedTable).toBe(true);
+        yield* fileSystem.remove(absolutePath(table));
+        yield* expectReport("RequestRejectedError");
+        const removedTable = yield* exists(helper);
+        expect(removedTable).toBe(false);
+        const evaluations = yield* read("evaluations");
+        expect(evaluations).toBe("run\nrun\nrun\nrun\n");
+        yield* write(table, `throw new Error("private-source-literal");`);
+        yield* expectReport("ImportError");
+        expect(requested).toHaveBeenCalledTimes(3);
+        const functionsDirectoryExists = yield* exists("convex");
+        expect(functionsDirectoryExists).toBe(false);
+      }),
+    60_000,
+  );
+
+  it.effect.each(BinaryConsumer.Runtime.literals)(
     "recovers declaration and bundle-only inputs in direct dev on %s",
     (runtime) =>
       Effect.gen(function* () {
@@ -224,9 +295,14 @@ layer(NodeServices.layer, {
         );
         yield* expectReport("RequestRejectedError");
         expect(requested).toHaveBeenCalledTimes(1);
+        const generatedTable = yield* exists(
+          "confect/_generated/tables/tasks.ts",
+        );
+        expect(generatedTable).toBe(true);
         for (const name of [
           "convex",
-          "confect/_generated",
+          "confect/_generated/registeredFunctions",
+          "confect/_generated/convexSchema.ts",
           "deployment.json",
         ]) {
           const created = yield* exists(name);

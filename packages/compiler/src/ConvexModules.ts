@@ -600,7 +600,10 @@ const install = Effect.fn("ConvexModules.install")(function* (
 
 type OutputSelection = Data.TaggedEnum<{
   Complete: { readonly renderedConvexModules: ConvexModules };
-  Editor: { readonly bootstrap: Generation.EditorBootstrap };
+  Helpers: {
+    readonly outputDirectories: ConvexModule.OutputDirectories;
+    readonly helperModules: ConfectApp.ConfectApp["helperModules"];
+  };
 }>;
 const OutputSelection = Data.taggedEnum<OutputSelection>();
 
@@ -611,22 +614,24 @@ const selectedOutputs = Match.typeTags<OutputSelection>()({
       ...renderedConvexModules.helperModules,
       ...renderedConvexModules.modules,
     ],
-    tablesOnlyCleanup: false,
+    helpersOnly: false,
   }),
-  Editor: ({ bootstrap }) => ({
-    outputDirectories: bootstrap.project,
-    outputModules: bootstrap.helperModules,
-    tablesOnlyCleanup: true,
+  Helpers: ({ outputDirectories, helperModules }) => ({
+    outputDirectories,
+    outputModules: helperModules,
+    helpersOnly: true,
   }),
 });
 
 const existingOutputs = Effect.fn("ConvexModules.existingOutputs")(function* ({
   outputDirectories,
   outputModules,
+  helpersOnly,
 }: ReturnType<typeof selectedOutputs>) {
   const outputInventory = yield* OutputInventory.read(
     outputDirectories,
     outputModules,
+    helpersOnly,
     Array.flatMap(outputModules, (outputModule) => {
       const runtimeApplicationImports = Match.value(outputModule).pipe(
         Match.when({ imports: Match.any }, ({ imports }) =>
@@ -749,7 +754,7 @@ export const readUnmanagedModules = Effect.fn(
 const preflight = Effect.fn("ConvexModules.preflight")(function* (
   outputs: ReturnType<typeof selectedOutputs>,
 ): Effect.fn.Return<WritePlan, WriteError, FileSystem.FileSystem | Path.Path> {
-  const { outputDirectories, outputModules, tablesOnlyCleanup } = outputs;
+  const { outputModules } = outputs;
   const {
     outputInventory,
     outputManifest,
@@ -774,18 +779,9 @@ const preflight = Effect.fn("ConvexModules.preflight")(function* (
         ] as const,
     ),
   ]);
-  const path = yield* Path.Path;
-  const generatedTablesDirectory = path.join(
-    outputDirectories.confectDirectory,
-    "_generated",
-    "tables",
-  );
   const staleOwnedModules = Array.filter(
     ownedModules,
     (existingModule) =>
-      (!tablesOnlyCleanup ||
-        path.dirname(existingModule.origin.absoluteFilePath) ===
-          generatedTablesDirectory) &&
       !Record.has(
         outputModulesByLogicalPath,
         existingModule.origin.logicalModulePath,
@@ -968,9 +964,20 @@ const reconcile: (
           }),
       ).pipe(Effect.flatMap(publishManifest)),
     );
-    const acknowledgeOutput = (yield* WatchBatch.current)?.inputs
-      .acknowledgeOutput;
-    if (acknowledgeOutput !== undefined) {
+    const writeResult = Object.assign(new WriteResultProto(), {
+      writtenFilePaths: Array.map(
+        writePlan.writes,
+        ({ installation }) => installation.outputFile.absoluteFilePath,
+      ),
+      removedFilePaths: Array.map(
+        writePlan.staleOwnedModules,
+        ({ origin }) => origin.absoluteFilePath,
+      ),
+      unmanagedModules: writePlan.unmanagedModules,
+    });
+    const batch = yield* WatchBatch.current;
+    if (batch !== undefined) {
+      const { acknowledgeOutput } = batch.inputs;
       if (manifestText !== undefined) {
         yield* acknowledgeOutput(writePlan.manifestFilePath, manifestText);
       }
@@ -985,19 +992,37 @@ const reconcile: (
       for (const { origin } of writePlan.staleOwnedModules) {
         yield* acknowledgeOutput(origin.absoluteFilePath, undefined);
       }
+      if (outputs.helpersOnly && batch.target === "Bundle") {
+        yield* batch.inputs.acknowledgeHelperEntries(
+          path,
+          outputDirectories.confectDirectory,
+          [
+            ...writeResult.writtenFilePaths,
+            ...(manifestText === undefined ? [] : [writePlan.manifestFilePath]),
+          ],
+          writeResult.removedFilePaths,
+        );
+      }
     }
-    return Object.assign(new WriteResultProto(), {
-      writtenFilePaths: Array.map(
-        writePlan.writes,
-        ({ installation }) => installation.outputFile.absoluteFilePath,
-      ),
-      removedFilePaths: Array.map(
-        writePlan.staleOwnedModules,
-        ({ origin }) => origin.absoluteFilePath,
-      ),
-      unmanagedModules: writePlan.unmanagedModules,
-    });
+    return writeResult;
   });
+
+/**
+ * @internal
+ */
+export const writeHelpers = ({
+  outputDirectories,
+  helperModules,
+}: ConvexApp.ConvexApp) =>
+  reconcile(OutputSelection.Helpers({ outputDirectories, helperModules })).pipe(
+    Effect.tapError((error) =>
+      Effect.flatMap(WatchBatch.current, (batch) =>
+        batch === undefined
+          ? Effect.void
+          : Generation.recordOutputFailure(batch.inputs, error),
+      ),
+    ),
+  );
 
 /**
  * A discovery, validation, planning or output failure reported by `watch`.
@@ -1068,5 +1093,8 @@ export const watch = (
   Generation.watch(
     workingDirectory,
     (convexApp) => write(fromConvexApp(convexApp)),
-    (bootstrap) => reconcile(OutputSelection.Editor({ bootstrap })),
+    ({ project, helperModules }) =>
+      reconcile(
+        OutputSelection.Helpers({ outputDirectories: project, helperModules }),
+      ),
   );

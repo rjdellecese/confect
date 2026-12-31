@@ -2,6 +2,7 @@ import * as Array from "effect/Array";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as HashSet from "effect/HashSet";
 import * as Match from "effect/Match";
 import * as Order from "effect/Order";
 import * as Path from "effect/Path";
@@ -279,6 +280,7 @@ const checkApplicationImports = Effect.fn(
 export const read = Effect.fn("OutputInventory.read")(function* (
   outputDirectories: ConvexModule.OutputDirectories,
   outputModules: ReadonlyArray<ConvexModule.FileOrigin>,
+  helpersOnly: boolean,
   applicationImports: ReadonlyArray<ApplicationImport>,
 ): Effect.fn.Return<
   OutputInventory,
@@ -289,11 +291,13 @@ export const read = Effect.fn("OutputInventory.read")(function* (
     outputDirectories;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  yield* checkRoot(
-    packageRoot,
-    functionsDirectory,
-    outputDirectories.physicalFunctionsDirectory,
-  );
+  if (!helpersOnly) {
+    yield* checkRoot(
+      packageRoot,
+      functionsDirectory,
+      outputDirectories.physicalFunctionsDirectory,
+    );
+  }
   yield* checkRoot(
     packageRoot,
     confectDirectory,
@@ -320,7 +324,9 @@ export const read = Effect.fn("OutputInventory.read")(function* (
     return yield* unsafeOutputPathError(helperDirectory);
   }
   const entries = [
-    ...(yield* scanDirectory(outputDirectories, functionsDirectory)),
+    ...(helpersOnly
+      ? []
+      : yield* scanDirectory(outputDirectories, functionsDirectory)),
     ...(helperEntries.length === 0
       ? []
       : yield* scanDirectory(outputDirectories, helperDirectory)),
@@ -339,12 +345,11 @@ export const read = Effect.fn("OutputInventory.read")(function* (
   );
   const checkedPathPrefixes = (outputFilePath: string) =>
     Result.gen(function* () {
-      const root = String.startsWith(
-        outputFilePath,
-        `${functionsDirectory}${path.sep}`,
-      )
-        ? functionsDirectory
-        : helperDirectory;
+      const root =
+        !helpersOnly &&
+        String.startsWith(outputFilePath, `${functionsDirectory}${path.sep}`)
+          ? functionsDirectory
+          : helperDirectory;
       if (
         !String.startsWith(outputFilePath, `${root}${path.sep}`) ||
         path.resolve(outputFilePath) !== outputFilePath
@@ -430,19 +435,30 @@ export const read = Effect.fn("OutputInventory.read")(function* (
   const boundaryPrefixes = Array.flatMap(entries, (entry) =>
     entry._tag === "Boundary" ? [`${entry.logicalModulePath}/`] : [],
   );
+  const selectedPaths = HashSet.fromIterable(
+    Array.map(outputModules, ({ logicalModulePath }) => logicalModulePath),
+  );
+  const coversModulePath = (logicalModulePath: string) =>
+    (helpersOnly
+      ? HashSet.has(selectedPaths, logicalModulePath) ||
+        path.dirname(logicalModulePath) === `${helpersPrefix}tables`
+      : String.startsWith(logicalModulePath, functionsPrefix) ||
+        String.startsWith(logicalModulePath, helpersPrefix)) &&
+    !Array.some(boundaryPrefixes, (prefix) =>
+      String.startsWith(logicalModulePath, prefix),
+    );
   return {
     manifestFilePath,
     hasManifest: Record.has(
       entriesByPortablePath,
       String.toLowerCase(manifestFilePath),
     ),
-    coversModulePath: (logicalModulePath: string) =>
-      (String.startsWith(logicalModulePath, functionsPrefix) ||
-        String.startsWith(logicalModulePath, helpersPrefix)) &&
-      !Array.some(boundaryPrefixes, (prefix) =>
-        String.startsWith(logicalModulePath, prefix),
-      ),
-    modules,
+    coversModulePath,
+    modules: helpersOnly
+      ? Array.filter(modules, ({ logicalModulePath }) =>
+          coversModulePath(logicalModulePath),
+        )
+      : modules,
     functionsPrefix,
   };
 });

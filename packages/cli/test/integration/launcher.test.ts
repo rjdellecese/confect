@@ -45,7 +45,7 @@ const linkApplication = Effect.gen(function* () {
     scripts: {
       generate: "bunx --no-install confect codegen",
       bunx: "pnpm exec confect codegen",
-      watch: "bunx --no-install confect dev",
+      watch: "bunx --no-install confect dev --target convex",
     },
   });
   yield* fileSystem.writeFileString(path.join(cwd, "package.json"), manifest);
@@ -289,12 +289,12 @@ layer(NodeServices.layer)("linked confect executable", (it) => {
       {
         signal: "SIGINT",
         command: "bunx",
-        args: ["--no-install", "confect", "dev"],
+        args: ["--no-install", "confect", "dev", "--target", "convex"],
       },
       {
         signal: "SIGTERM",
         command: "bunx",
-        args: ["--no-install", "confect", "dev"],
+        args: ["--no-install", "confect", "dev", "--target", "convex"],
       },
       { signal: "SIGINT", command: "pnpm", args: ["run", "watch"] },
     ] as const)(

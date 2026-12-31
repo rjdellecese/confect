@@ -4,6 +4,10 @@ title: "Project Structure"
 description: "Understand the structure of a Confect project."
 ---
 
+`confect codegen` and the direct development watcher write Confect helpers.
+The full layout below also shows `convexSchema.ts` and `registeredFunctions/`,
+which only `--target convex` writes to disk.
+
 <Tree>
   <Tree.Folder name="confect" defaultOpen>
     <Tree.Folder name="_generated" defaultOpen>
@@ -162,7 +166,7 @@ Your Convex API is defined as colocated `*.spec.ts`/`*.impl.ts` pairs, one pair 
 
 ## Rules
 
-- Create `confect/` and the functions directory (`convex/` by default) as siblings inside the app package. For example, `"functions": "backend/functions"` in `convex.json` puts Confect sources in `backend/confect/`.
+- Put `confect/` beside the configured functions path (`convex/` by default) inside the app package. For example, `"functions": "backend/functions"` in `convex.json` puts Confect sources in `backend/confect/`. Create the functions directory only if it holds your own files or you need `--target convex`.
 - Follow the [app import rules](/concepts/packages#update-app-imports). Each group impl must import its sibling spec directly as a value.
 - Spec modules are bundled into your client, so nothing a `*.spec.ts` reaches may value-import `@confect/server`, including `tables/` and `_generated/`. Import `Table` from `@confect/core`, and use `import type` when you only need server types. `confect codegen` enforces this.
 - Define [component mounts](/server/components) in `confect/app.ts` to generate `convex.config.ts` in the functions directory, or keep a handwritten `convex.config.ts` instead.
