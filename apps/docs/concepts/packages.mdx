@@ -516,6 +516,11 @@ Pass the verified object to `Deployment.evaluate`, `Deployment.push` or
 build process, pass the result of `Artifact.fromProjectBundle` directly.
 The CLI decodes the file for you when you use `--artifact`.
 
+Keep the object intact. Deployment and Alchemy reuse artifacts issued by the
+same `@confect/bundle` module instance. If your app loads a second copy of
+the package, the receiving copy checks the format, digest and graph again
+before using the artifact. A plain JSON object isn't a checked artifact.
+
 <Warning>
   An artifact contains server code and source maps. Only you and your deployment
   job should be able to read it. Don't log its contents or put secrets in source

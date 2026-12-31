@@ -2,7 +2,7 @@
  * Alchemy owns the resource lifecycle. Confect pushes the app to an existing
  * deployment and never provisions, clears or deletes that deployment.
  */
-import type { Artifact } from "@confect/bundle";
+import { Artifact } from "@confect/bundle";
 import { Deployment } from "@confect/deploy";
 import * as Diff from "alchemy/Diff";
 import * as Output from "alchemy/Output";
@@ -192,18 +192,18 @@ class RegisterRelease extends Context.Service<
   (resourceName: string, release: Release) => Effect.Effect<void>
 >()("@confect/alchemy/Functions/RegisterRelease") {}
 
-type Releases = Readonly<
-  Record<string, Result.Result<Release, ConflictingReleaseError>>
->;
+type ReleaseError = Artifact.DecodeError | ConflictingReleaseError;
+type Releases = Readonly<Record<string, Result.Result<Release, ReleaseError>>>;
 
 const registerRelease = (
   releases: Releases,
   resourceName: string,
-  release: Release,
+  checkedRelease: Result.Result<Release, Artifact.DecodeError>,
 ): Releases => {
-  if (!Record.has(releases, resourceName)) {
-    return Record.set(releases, resourceName, Result.succeed(release));
+  if (Result.isFailure(checkedRelease) || !Record.has(releases, resourceName)) {
+    return Record.set(releases, resourceName, checkedRelease);
   }
+  const release = checkedRelease.success;
   const current = releases[resourceName];
   return Result.isFailure(current) ||
     (current.success.artifact.digest === release.artifact.digest &&
@@ -300,14 +300,24 @@ export const providers = (): Layer.Layer<Provider.Provider<Functions>> =>
     const releasesByStack = Function.memoize(
       (_stack: typeof Stack.Stack.Service) => Ref.makeUnsafe<Releases>({}),
     );
-    const register = Layer.succeed(RegisterRelease, (resourceName, release) =>
-      Effect.flatMap(Stack.CurrentStack, (stack) =>
-        stack === undefined
-          ? Effect.die(MissingReleaseError.make({ resourceName }))
-          : Ref.update(releasesByStack(stack), (current) =>
-              registerRelease(current, resourceName, release),
-            ),
-      ),
+    const register = Layer.succeed(
+      RegisterRelease,
+      Effect.fnUntraced(function* (resourceName, release) {
+        const stack = yield* Stack.CurrentStack;
+        if (stack === undefined) {
+          return yield* Effect.die(MissingReleaseError.make({ resourceName }));
+        }
+        const checkedRelease = yield* Artifact.check(release.artifact).pipe(
+          Effect.map((artifact): Release => ({
+            artifact,
+            target: release.target,
+          })),
+          Effect.result,
+        );
+        yield* Ref.update(releasesByStack(stack), (current) =>
+          registerRelease(current, resourceName, checkedRelease),
+        );
+      }),
     );
     const lookup = Effect.fnUntraced(function* (resourceName: string) {
       const stack = yield* Stack.CurrentStack;
@@ -326,7 +336,7 @@ export const providers = (): Layer.Layer<Provider.Provider<Functions>> =>
 const lifecycle = (
   lookup: (
     resourceName: string,
-  ) => Effect.Effect<Release, MissingReleaseError | ConflictingReleaseError>,
+  ) => Effect.Effect<Release, MissingReleaseError | ReleaseError>,
 ): Layer.Layer<Provider.Provider<Functions>> =>
   Provider.succeed(resource, {
     diff: Effect.fn("Functions.diff")(function* ({ fqn, news, output }) {

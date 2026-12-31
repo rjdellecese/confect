@@ -1,4 +1,4 @@
-import { Artifact } from "@confect/bundle";
+import type { Artifact } from "@confect/bundle";
 import type * as Functions from "@distilled.cloud/convex/unstable/functions";
 import * as Array from "effect/Array";
 import * as HashSet from "effect/HashSet";
@@ -86,15 +86,7 @@ const startRequest = (
 export const fromArtifact = (
   artifact: Artifact.Artifact,
   adminKey: Redacted.Redacted<string>,
-): Result.Result<
-  Functions.StartPushRequest,
-  Artifact.InvalidArtifactError | PushError.UnsupportedMountNameError
-> => {
-  if (!Artifact.isArtifact(artifact)) {
-    return Result.fail(
-      Artifact.InvalidArtifactError.make({ section: "contents" }),
-    );
-  }
+) => {
   const mountName =
     PushError.UnsupportedMountNameError.fields.mountName.literal;
   const usesUnsupportedName = ({ definition }: SubmittedComponent) =>

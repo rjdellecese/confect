@@ -195,6 +195,16 @@ it.effect(
       const text = yield* encodeArtifact();
       const missingSchema = yield* encodeArtifact({ ...contents, modules: [] });
       const artifact = yield* Artifact.decode(text);
+      const copiedMarker = new Proxy(artifact, {
+        get: (original, key) => {
+          if (key === "digest") {
+            return String.repeat("0", 64);
+          }
+          return key === "contents"
+            ? original.contents
+            : original.contents.version;
+        },
+      });
       const fetch = script();
       for (const operation of [Deployment.evaluate, Deployment.push]) {
         const deploySaved = (saved: string) =>
@@ -218,6 +228,11 @@ it.effect(
           Effect.flip,
         );
         expect(Artifact.InvalidArtifactError.is(unchecked)).toBe(true);
+        const inconsistent = yield* operation(copiedMarker).pipe(
+          provide(fetch),
+          Effect.flip,
+        );
+        expect(Artifact.DigestMismatchError.is(inconsistent)).toBe(true);
         for (const url of [
           "",
           "http://example.com",

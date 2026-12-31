@@ -108,20 +108,27 @@ export interface Contents extends Schema.Schema.Type<
 > {}
 
 const ArtifactTypeId = Symbol.for("~@confect/bundle/Artifact");
+const issuer = Symbol();
 
 class ArtifactProto {
   readonly #contents: Contents;
+  readonly #issued: boolean;
   constructor(
     contents: Contents,
     readonly digest: string,
+    source: typeof issuer,
   ) {
     this.#contents = contents;
+    this.#issued = source === issuer;
+  }
+  static isLocal(value: unknown): value is Artifact {
+    return Predicate.isObject(value) && #issued in value && value.#issued;
   }
   get contents(): Contents {
     return this.#contents;
   }
   get [ArtifactTypeId]() {
-    return #contents in this ? this.#contents.version : undefined;
+    return ArtifactProto.isLocal(this) ? this.#contents.version : undefined;
   }
 }
 
@@ -135,13 +142,6 @@ class ArtifactProto {
  * @see {@link encode} to save the complete artifact.
  */
 export interface Artifact extends ArtifactProto {}
-
-/**
- * @internal
- */
-export const isArtifact = (value: unknown): value is Artifact =>
-  Predicate.hasProperty(value, ArtifactTypeId) &&
-  value[ArtifactTypeId] === ArtifactContents.Contents.fields.version.literal;
 
 const Envelope = Schema.fromJsonString(
   Schema.Struct({
@@ -184,8 +184,41 @@ const verify = Effect.fnUntraced(function* ({
   if (section !== undefined) {
     return yield* InvalidArtifactError.make({ section });
   }
-  return new ArtifactProto(contents, digest);
+  return new ArtifactProto(contents, digest, issuer);
 });
+
+const verifyReceived = Effect.fnUntraced(function* (
+  contents: unknown,
+  digest: unknown,
+) {
+  const { version } = yield* Schema.decodeUnknownEffect(Header)(contents).pipe(
+    Effect.mapError(invalidEncoding),
+  );
+  if (version !== ArtifactContents.Contents.fields.version.literal) {
+    return yield* UnsupportedVersionError.make({ version });
+  }
+  const candidate = yield* canonical(contents);
+  if (candidate.digest !== digest) {
+    return yield* DigestMismatchError.make({});
+  }
+  return yield* verify(candidate);
+});
+
+/**
+ * @internal
+ */
+export const check = (value: unknown): Effect.Effect<Artifact, DecodeError> => {
+  if (ArtifactProto.isLocal(value)) {
+    return Effect.succeed(value);
+  }
+  return Predicate.hasProperty(value, ArtifactTypeId) &&
+    value[ArtifactTypeId] ===
+      ArtifactContents.Contents.fields.version.literal &&
+    Predicate.hasProperty(value, "contents") &&
+    Predicate.hasProperty(value, "digest")
+    ? verifyReceived(value.contents, value.digest)
+    : Effect.fail(InvalidArtifactError.make({ section: "contents" }));
+};
 
 /**
  * Creates a versioned artifact from a complete project build, omitting build
@@ -289,17 +322,7 @@ export const decode: (text: string) => Effect.Effect<Artifact, DecodeError> =
     const envelope = yield* Schema.decodeEffect(Envelope, {
       onExcessProperty: "error",
     })(text).pipe(Effect.mapError(invalidEncoding));
-    const { version } = yield* Schema.decodeUnknownEffect(Header)(
-      envelope.contents,
-    ).pipe(Effect.mapError(invalidEncoding));
-    if (version !== ArtifactContents.Contents.fields.version.literal) {
-      return yield* UnsupportedVersionError.make({ version });
-    }
-    const candidate = yield* canonical(envelope.contents);
-    if (candidate.digest !== envelope.digest) {
-      return yield* DigestMismatchError.make({});
-    }
-    const artifact = yield* verify(candidate);
+    const artifact = yield* verifyReceived(envelope.contents, envelope.digest);
     if ((yield* encode(artifact)) !== text) {
       return yield* invalidEncoding();
     }

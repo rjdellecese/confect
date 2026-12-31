@@ -1,7 +1,9 @@
 /**
  * Deploys to an explicit target. Supply `Target` with a deployment URL and
  * redacted key. No operation looks for local credentials, creates a deployment
- * or invokes the Convex CLI.
+ * or invokes the Convex CLI. Artifacts from the same `@confect/bundle` module
+ * instance are used directly. For artifacts from another instance, Confect
+ * verifies the contents, digest and graph again before using them.
  */
 import { Artifact, Bundle } from "@confect/bundle";
 import { Project } from "@confect/compiler";
@@ -121,14 +123,13 @@ export interface Commit {
 }
 
 /**
- * Invalid targets, unchecked artifacts, unsupported mounts and transport or
- * protocol failures shared by remote analysis and deployment.
+ * Target, mount name, transport and protocol failures shared by remote analysis
+ * and deployment.
  *
  * @category Errors
  */
 export type RequestError =
   | Failure.InvalidTargetError
-  | Artifact.InvalidArtifactError
   | Failure.UnsupportedMountNameError
   | Failure.RequestRejectedError
   | Failure.TransportError
@@ -136,11 +137,11 @@ export type RequestError =
   | Failure.InvalidResponseError;
 
 /**
- * Failures uploading a checked artifact for analysis.
+ * Failures checking a foreign artifact or uploading it for analysis.
  *
  * @category Errors
  */
-export type EvaluationError = RequestError;
+export type EvaluationError = Artifact.DecodeError | RequestError;
 
 /**
  * Failures deploying an already verified build, including a lost commit
@@ -155,11 +156,11 @@ export type CommitError =
   | Failure.UnknownCommitOutcomeError;
 
 /**
- * Failures staging or committing a checked artifact.
+ * Failures checking a foreign artifact, staging or committing a build.
  *
  * @category Errors
  */
-export type PushError = CommitError;
+export type PushError = Artifact.DecodeError | CommitError;
 
 /**
  * Failures discovering, building, staging or committing a project.
@@ -169,6 +170,7 @@ export type PushError = CommitError;
 export type BuildAndPushError =
   | Project.DiscoveryError
   | Bundle.ProjectBuildError
+  | Artifact.InvalidArtifactError
   | CommitError;
 
 /**
@@ -190,7 +192,8 @@ export const evaluate: (
   "Deployment.evaluate",
 )(function* (artifact) {
   const deploymentTarget = yield* target;
-  return yield* Push.evaluate(deploymentTarget, artifact);
+  const checkedArtifact = yield* Artifact.check(artifact);
+  return yield* Push.evaluate(deploymentTarget, checkedArtifact);
 });
 
 /**
@@ -246,7 +249,8 @@ export const push: (
 ) => Effect.Effect<Commit, PushError, Target> = Effect.fn("Deployment.push")(
   function* (artifact) {
     const deploymentTarget = yield* target;
-    return yield* Push.commit(deploymentTarget, artifact);
+    const checkedArtifact = yield* Artifact.check(artifact);
+    return yield* Push.commit(deploymentTarget, checkedArtifact);
   },
 );
 

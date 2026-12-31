@@ -43,7 +43,7 @@ const contents: Artifact.Contents = {
 };
 
 const Json = Schema.fromJsonString(Schema.Unknown);
-const encode = Effect.fnUntraced(function* (payload: unknown) {
+const envelope = Effect.fnUntraced(function* (payload: unknown) {
   const crypto = yield* WebCrypto.WebCrypto;
   const text = yield* Schema.encodeEffect(Json)(payload);
   const bytes = new TextEncoder().encode(text);
@@ -51,8 +51,10 @@ const encode = Effect.fnUntraced(function* (payload: unknown) {
     crypto.subtle.digest("SHA-256", bytes),
   );
   const digest = Hex.encode(new Uint8Array(checksum));
-  return yield* Schema.encodeEffect(Json)({ digest, contents: payload });
+  return { digest, contents: payload };
 });
+const encode = (payload: unknown) =>
+  envelope(payload).pipe(Effect.flatMap(Schema.encodeEffect(Json)));
 
 it.effect(
   "checks Node imports and the reachable closure of external pins",
@@ -260,10 +262,6 @@ it.effect(
       );
       const saved = yield* Artifact.encode(artifact);
       expect(saved).toBe(text);
-      expect(Artifact.isArtifact(artifact)).toBe(true);
-      expect(Artifact.isArtifact({ digest: artifact.digest, contents })).toBe(
-        false,
-      );
       for (const version of [0, 2]) {
         const unsupported = yield* encode({ ...contents, version });
         const failure = yield* Effect.flip(Artifact.decode(unsupported));
@@ -272,6 +270,34 @@ it.effect(
           version,
         });
       }
+    }),
+);
+
+it.effect(
+  "reuses local artifacts and rechecks the digest and graph of marked inputs",
+  () =>
+    Effect.gen(function* () {
+      const marker = Symbol.for("~@confect/bundle/Artifact");
+      const plain = yield* envelope(contents);
+      const unchecked = yield* Effect.flip(Artifact.check(plain));
+      expect(Artifact.InvalidArtifactError.is(unchecked)).toBe(true);
+      const marked = { ...plain, [marker]: 1 };
+      const checked = yield* Artifact.check(marked);
+      expect(checked).not.toBe(marked);
+      const local = yield* Artifact.check(checked);
+      expect(local).toBe(checked);
+      const mismatch = yield* Effect.flip(
+        Artifact.check({ ...marked, digest: String.repeat("0", 64) }),
+      );
+      expect(Artifact.DigestMismatchError.is(mismatch)).toBe(true);
+      const missingSchema = yield* envelope({ ...contents, modules: [] });
+      const invalid = yield* Effect.flip(
+        Artifact.check({ ...missingSchema, [marker]: 1 }),
+      );
+      expect(invalid).toMatchObject({
+        _tag: "InvalidArtifactError",
+        section: "modules",
+      });
     }),
 );
 

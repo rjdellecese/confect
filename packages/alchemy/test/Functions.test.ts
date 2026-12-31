@@ -562,8 +562,19 @@ layer(NodeServices.layer)("Alchemy lifecycle", (it) => {
     () =>
       Effect.gen(function* () {
         const release = { target, artifact: yield* artifact(1) };
+        const copiedMarker = new Proxy(release.artifact, {
+          get: (original, key) => {
+            if (key === "digest") {
+              return String.repeat("0", 64);
+            }
+            return key === "contents"
+              ? original.contents
+              : original.contents.version;
+          },
+        });
         for (const [desired, identity] of [
           [null, deployment],
+          [{ target, artifact: copiedMarker }, deployment],
           [
             release,
             { ...deployment, url: "https://sensitive-user@example.invalid" },
