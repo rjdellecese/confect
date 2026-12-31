@@ -476,24 +476,37 @@ export default convexApp;`,
         const { packageRoot, absolutePath, fileSystem, writeFile } =
           yield* ProjectFixture.make;
         yield* fileSystem.remove(absolutePath("convex"));
-        const batch = yield* WatchBatch.make("Bundle");
-        yield* plan(packageRoot, ConfectApp.fromProjectForBundle).pipe(
-          Effect.flatMap(ConvexModules.writeHelpers),
-          Effect.provideService(WatchBatch.current, batch),
-        );
-        const { snapshot } = batch.inputs;
-        const swap = "confect/.jobs.impl.ts.swp";
-        yield* writeFile(swap);
-        const opened = yield* WatchInputs.hasChanged(snapshot);
-        const withSwap = yield* Effect.flatMap(snapshot, WatchInputs.refresh);
-        yield* fileSystem.remove(absolutePath(swap));
-        const closed = yield* Effect.succeed(withSwap).pipe(
-          WatchInputs.hasChanged,
-        );
-        expect({ opened, closed }).toEqual({ opened: false, closed: false });
+        const publish = Effect.gen(function* () {
+          const batch = yield* WatchBatch.make("Bundle");
+          yield* plan(packageRoot, ConfectApp.fromProjectForBundle).pipe(
+            Effect.flatMap(ConvexModules.writeHelpers),
+            Effect.provideService(WatchBatch.current, batch),
+          );
+          return batch.inputs;
+        });
+        const fresh = yield* publish;
+        const swaps = [
+          "confect/.jobs.impl.ts.swp",
+          "confect/_generated/.docs.ts.swp",
+        ];
+        for (const swap of swaps) {
+          yield* writeFile(swap);
+          const opened = yield* WatchInputs.hasChanged(fresh.snapshot);
+          expect(opened).toBe(false);
+        }
+        const existing = yield* publish;
+        for (const swap of swaps) {
+          yield* fileSystem.remove(absolutePath(swap));
+          const closed = yield* WatchInputs.hasChanged(existing.snapshot);
+          expect(closed).toBe(false);
+        }
         yield* writeFile("confect/_generated/docs.js");
-        const conflict = yield* WatchInputs.hasChanged(snapshot);
-        expect(conflict).toBe(true);
+        const freshConflict = yield* WatchInputs.hasChanged(fresh.snapshot);
+        const existingConflict = yield* WatchInputs.hasChanged(
+          existing.snapshot,
+        );
+        expect(freshConflict).toBe(true);
+        expect(existingConflict).toBe(true);
       }),
   );
 

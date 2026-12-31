@@ -123,13 +123,14 @@ const scanDirectory = (
     "packageRoot" | "functionsDirectory"
   >,
   directory: string,
+  include?: (entry: FileSystem.DirectoryEntry) => boolean,
 ): DirectoryScan =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const inputs = yield* WatchBatch.bundleInputs;
     if (inputs !== undefined) {
-      yield* inputs.observeInventoryDirectory(directory);
+      yield* inputs.observeInventoryDirectory(directory, include);
     }
     const entries = yield* fileSystem.readDirectoryEntries(directory);
     const entryOrigin = (
@@ -172,7 +173,7 @@ const scanDirectory = (
                 Entry.Boundary(entryOrigin(absoluteEntryPath)),
               ]);
             }
-            return scanDirectory(outputDirectories, absoluteEntryPath);
+            return scanDirectory(outputDirectories, absoluteEntryPath, include);
           }),
           Match.orElse(() =>
             Effect.fail(unsafeOutputPathError(absoluteEntryPath)),
@@ -277,6 +278,12 @@ const checkApplicationImports = Effect.fn(
 const isHelperDirectory = ({ name }: FileSystem.DirectoryEntry) =>
   String.toLowerCase(name) === "_generated";
 
+const isHelperInventoryEntry = ({ name, type }: FileSystem.DirectoryEntry) =>
+  type !== "File" ||
+  !String.includes(name, ".") ||
+  moduleExtension.test(name) ||
+  String.endsWith(String.toLowerCase(name), ".json");
+
 /**
  * @internal
  */
@@ -332,7 +339,11 @@ export const read = Effect.fn("OutputInventory.read")(function* (
       : yield* scanDirectory(outputDirectories, functionsDirectory)),
     ...(helperEntries.length === 0
       ? []
-      : yield* scanDirectory(outputDirectories, helperDirectory)),
+      : yield* scanDirectory(
+          outputDirectories,
+          helperDirectory,
+          isHelperInventoryEntry,
+        )),
   ];
   const files = Array.filter(entries, Entry.$is("File"));
   const modules = moduleFiles(
@@ -436,7 +447,10 @@ export const read = Effect.fn("OutputInventory.read")(function* (
   if (inputs !== undefined && helpersOnly) {
     yield* inputs.observeFile(manifestFilePath);
     for (const { absoluteFilePath } of outputModules) {
-      yield* inputs.observeInventoryDirectory(path.dirname(absoluteFilePath));
+      yield* inputs.observeInventoryDirectory(
+        path.dirname(absoluteFilePath),
+        isHelperInventoryEntry,
+      );
       yield* inputs.observeFile(absoluteFilePath);
     }
   }
