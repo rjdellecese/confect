@@ -1,5 +1,9 @@
 # @confect/server
 
+## 12.0.1
+
+No changes in this release.
+
 ## 12.0.0
 
 ### Major Changes
