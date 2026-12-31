@@ -23,7 +23,7 @@ getUrl: (storageId: Id<"_storage">) =>
   Effect<URL, BlobNotFoundError, never>;
 ```
 
-Defined in: [packages/server/src/StorageReader.ts:19](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/StorageReader.ts#L19)
+Defined in: [packages/server/src/StorageReader.ts:19](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/StorageReader.ts#L19)
 
 Reads a stored blob's download URL without fetching its contents, failing
 with [BlobNotFoundError](/api/reference/server/BlobNotFoundError#api-blobnotfounderror) if no URL exists. An invalid URL or Convex
@@ -41,7 +41,7 @@ rejection is a defect.
   class
 </Badge>
 
-Defined in: [packages/server/src/StorageReader.ts:45](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/StorageReader.ts#L45)
+Defined in: [packages/server/src/StorageReader.ts:45](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/StorageReader.ts#L45)
 
 Compatibility tag for reading blob download URLs in any function context. Use
 the generated `Storage` tag in new code.
@@ -62,7 +62,7 @@ the generated `Storage` tag in new code.
 new StorageReader(_: never): StorageReader;
 ```
 
-Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Context.d.ts:121
+Defined in: node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/Context.d.ts:121
 
 **Inherited from**
 

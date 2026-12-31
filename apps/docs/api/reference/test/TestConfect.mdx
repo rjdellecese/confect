@@ -23,7 +23,7 @@ withIdentity: (userIdentity: Partial<UserIdentity>) =>
   TestConfectWithoutIdentity<DatabaseSchema_>;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:200](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/test/src/TestConfect.ts#L200)
+Defined in: [packages/test/src/TestConfect.ts:200](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/test/src/TestConfect.ts#L200)
 
 Returns a caller with the given identity without changing the original
 caller or creating another database. The test backend fills in a missing
@@ -46,7 +46,7 @@ method on the original caller.
 jwks: () => Effect.Effect<DeploymentJwks>;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:56](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/test/src/TestConfect.ts#L56)
+Defined in: [packages/test/src/TestConfect.ts:56](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/test/src/TestConfect.ts#L56)
 
 Reads the public keys that verify JWTs signed by this backend's
 `MutationAuth`. A rejected key lookup is a defect.
@@ -84,7 +84,7 @@ function layer<DatabaseSchema_ extends AnyWithProps>(
 ): Layer<TestConfect<DatabaseSchema_>>;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:453](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/test/src/TestConfect.ts#L453)
+Defined in: [packages/test/src/TestConfect.ts:453](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/test/src/TestConfect.ts#L453)
 
 Creates a layer that supplies the schema-specialized [TestConfect](/api/reference/test/TestConfect#api-testconfect-1)
 service with an in-memory Convex backend.
@@ -272,7 +272,7 @@ action: <ActionRef>(
   >;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:91](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/test/src/TestConfect.ts#L91)
+Defined in: [packages/test/src/TestConfect.ts:91](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/test/src/TestConfect.ts#L91)
 
 Runs a public or internal action with the given arguments and returns its
 decoded result. For a reference with no required arguments, pass the
@@ -295,7 +295,7 @@ fetch: (
 ) => Effect.Effect<Response>;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:153](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/test/src/TestConfect.ts#L153)
+Defined in: [packages/test/src/TestConfect.ts:153](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/test/src/TestConfect.ts#L153)
 
 Calls an HTTP endpoint with the given path, optional query and fragment,
 and standard fetch options. Returns the raw `Response` even for a non-2xx
@@ -322,7 +322,7 @@ mutation: <MutationRef>(
   >;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:77](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/test/src/TestConfect.ts#L77)
+Defined in: [packages/test/src/TestConfect.ts:77](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/test/src/TestConfect.ts#L77)
 
 Runs a public or internal mutation against the test database and returns
 its decoded result. Omit the arguments for a reference with no required
@@ -349,7 +349,7 @@ query: <QueryRef>(
   >;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:63](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/test/src/TestConfect.ts#L63)
+Defined in: [packages/test/src/TestConfect.ts:63](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/test/src/TestConfect.ts#L63)
 
 Runs a public or internal query and returns its decoded result. Omit the
 arguments only when the reference has no required arguments.
@@ -384,7 +384,7 @@ run: {
 };
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:121](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/test/src/TestConfect.ts#L121)
+Defined in: [packages/test/src/TestConfect.ts:121](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/test/src/TestConfect.ts#L121)
 
 Runs a setup Effect in a mutation transaction, with the database services
 for this application's schema. Pass a return codec to get a value back.
@@ -430,7 +430,7 @@ finishAllScheduledFunctions: (
 ) => Effect.Effect<void>;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:180](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/test/src/TestConfect.ts#L180)
+Defined in: [packages/test/src/TestConfect.ts:180](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/test/src/TestConfect.ts#L180)
 
 Advances the test clock by calling `advanceTimers`, for example `() =>
 vi.runAllTimers()`, and waits for scheduled functions to finish or fail,
@@ -457,7 +457,7 @@ finishInProgressScheduledFunctions: () =>
   Effect.Effect<void>;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:166](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/test/src/TestConfect.ts#L166)
+Defined in: [packages/test/src/TestConfect.ts:166](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/test/src/TestConfect.ts#L166)
 
 Waits for scheduled functions that have already started to finish or fail.
 It does not advance the clock to start future work. A rejection from the
@@ -489,7 +489,7 @@ type TestConfect<
 } & TestConfectWithoutIdentity<DatabaseSchema_>;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:191](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/test/src/TestConfect.ts#L191)
+Defined in: [packages/test/src/TestConfect.ts:191](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/test/src/TestConfect.ts#L191)
 
 Test caller that can select a user identity and run all the operations in
 [TestConfectWithoutIdentity](/api/reference/test/TestConfect#api-testconfectwithoutidentity) against one in-memory backend.
@@ -562,7 +562,7 @@ type TestConfectWithoutIdentity<
 };
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:47](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/test/src/TestConfect.ts#L47)
+Defined in: [packages/test/src/TestConfect.ts:47](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/test/src/TestConfect.ts#L47)
 
 Operations for testing functions, HTTP routes, and scheduled work against an
 in-memory backend. An identity-scoped caller has these same operations but
@@ -617,7 +617,7 @@ TestConfect: <DatabaseSchema_>() =>
   >;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:191](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/test/src/TestConfect.ts#L191)
+Defined in: [packages/test/src/TestConfect.ts:191](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/test/src/TestConfect.ts#L191)
 
 Creates a service tag for the generated database schema type. Provide
 [layer](/api/reference/test/TestConfect#api-layer) to run Effects that acquire the tag and call the in-memory

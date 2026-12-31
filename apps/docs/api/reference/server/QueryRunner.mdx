@@ -22,7 +22,7 @@ Query invocation and nested transaction controls through the generated
 type Options = MutationTransactionContext.QueryOptions;
 ```
 
-Defined in: [packages/server/src/QueryRunner.ts:22](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/QueryRunner.ts#L22)
+Defined in: [packages/server/src/QueryRunner.ts:22](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/QueryRunner.ts#L22)
 
 Transaction controls for a nested query: `transactionLimits` bounds resource
 use, and `useStaleSnapshot` lets a mutation opt into an older read.
@@ -49,7 +49,7 @@ object rather than passing `{}`.
 type QueryRunner = typeof QueryRunner.Identifier;
 ```
 
-Defined in: [packages/server/src/QueryRunner.ts:159](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/QueryRunner.ts#L159)
+Defined in: [packages/server/src/QueryRunner.ts:159](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/QueryRunner.ts#L159)
 
 Effect environment requirement for an operation that calls a query through
 the generated `QueryRunner` service.
@@ -115,7 +115,7 @@ runQuery: {
 };
 ```
 
-Defined in: [packages/server/src/QueryRunner.ts:149](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/QueryRunner.ts#L149)
+Defined in: [packages/server/src/QueryRunner.ts:149](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/QueryRunner.ts#L149)
 
 Runs a generated query with decoded arguments and returns its decoded
 result. Queries and mutations can bound the nested call with
@@ -267,7 +267,7 @@ const QueryRunner: Service<
 >;
 ```
 
-Defined in: [packages/server/src/QueryRunner.ts:159](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/QueryRunner.ts#L159)
+Defined in: [packages/server/src/QueryRunner.ts:159](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/QueryRunner.ts#L159)
 
 Tag for running queries from queries, mutations, actions, and HTTP handlers.
 Yield the generated `QueryRunner` tag and pass a query ref to `runQuery`.

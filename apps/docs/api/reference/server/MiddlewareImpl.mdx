@@ -48,7 +48,7 @@ readonly make: <MiddlewareSpec_, Requirements>(
 >;
 ```
 
-Defined in: [packages/server/src/MiddlewareImpl.ts:205](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/MiddlewareImpl.ts#L205)
+Defined in: [packages/server/src/MiddlewareImpl.ts:205](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/MiddlewareImpl.ts#L205)
 
 Creates a layer implementing `middlewareSpec` with the same wrapper for
 every function type declared in the spec. Provide the layer to each group
@@ -160,7 +160,7 @@ readonly makeByFunctionType: <
 >;
 ```
 
-Defined in: [packages/server/src/MiddlewareImpl.ts:243](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/MiddlewareImpl.ts#L243)
+Defined in: [packages/server/src/MiddlewareImpl.ts:243](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/MiddlewareImpl.ts#L243)
 
 Creates a layer implementing `middlewareSpec` from a separate wrapper for
 each function type declared in the spec. Each wrapper in `impls` receives
@@ -216,7 +216,7 @@ readonly provides: <
 >;
 ```
 
-Defined in: [packages/server/src/MiddlewareImpl.ts:325](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/MiddlewareImpl.ts#L325)
+Defined in: [packages/server/src/MiddlewareImpl.ts:325](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/MiddlewareImpl.ts#L325)
 
 Creates a layer implementing `middlewareSpec` that runs `effect` at
 invocation time and provides its result under `tag`, the spec's declared
@@ -273,7 +273,7 @@ make: <MiddlewareSpec_, Requirements>(
   >;
 ```
 
-Defined in: [packages/server/src/MiddlewareImpl.ts:447](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/MiddlewareImpl.ts#L447)
+Defined in: [packages/server/src/MiddlewareImpl.ts:447](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/MiddlewareImpl.ts#L447)
 
 Creates a middleware layer with one wrapper shared across the spec's
 function types, without specializing its database services. Import
@@ -375,7 +375,7 @@ makeByFunctionType: <
   >;
 ```
 
-Defined in: [packages/server/src/MiddlewareImpl.ts:456](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/MiddlewareImpl.ts#L456)
+Defined in: [packages/server/src/MiddlewareImpl.ts:456](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/MiddlewareImpl.ts#L456)
 
 Creates a middleware layer with one wrapper per declared function type,
 without specializing its database services. The generated `MiddlewareImpl`
@@ -423,7 +423,7 @@ provides: <MiddlewareSpec_, Shape, Requirements>(
   >;
 ```
 
-Defined in: [packages/server/src/MiddlewareImpl.ts:464](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/MiddlewareImpl.ts#L464)
+Defined in: [packages/server/src/MiddlewareImpl.ts:464](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/MiddlewareImpl.ts#L464)
 
 Creates a middleware layer that supplies a service to the downstream
 handler without specializing database services. The generated
@@ -447,7 +447,7 @@ interface Builders<
 >
 ```
 
-Defined in: [packages/server/src/MiddlewareImpl.ts:187](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/MiddlewareImpl.ts#L187)
+Defined in: [packages/server/src/MiddlewareImpl.ts:187](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/MiddlewareImpl.ts#L187)
 
 Application-typed middleware builders exported as `MiddlewareImpl` by
 `_generated/server`. They type each wrapper's database services against the
@@ -486,7 +486,7 @@ interface MiddlewareImpl<
 >
 ```
 
-Defined in: [packages/server/src/MiddlewareImpl.ts:39](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/MiddlewareImpl.ts#L39)
+Defined in: [packages/server/src/MiddlewareImpl.ts:39](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/MiddlewareImpl.ts#L39)
 
 Service that marks a middleware spec as implemented. A group needs an
 implementation for each middleware attached to the group or to any of its
@@ -502,7 +502,7 @@ functions before `GroupImpl.finalize` accepts the layer.
 readonly middlewareKey: MiddlewareKey;
 ```
 
-Defined in: [packages/server/src/MiddlewareImpl.ts:45](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/MiddlewareImpl.ts#L45)
+Defined in: [packages/server/src/MiddlewareImpl.ts:45](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/MiddlewareImpl.ts#L45)
 
 Key of the middleware spec implemented by this layer.
 

@@ -21,7 +21,7 @@ The composed page-result codec type used by paginated function declarations.
 interface Type<Item>
 ```
 
-Defined in: [packages/core/src/PaginationResult.ts:28](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/PaginationResult.ts#L28)
+Defined in: [packages/core/src/PaginationResult.ts:28](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/core/src/PaginationResult.ts#L28)
 
 A page result whose items are `Item`, as a paginated query's handler returns
 it and its clients decode it: the `Type` side of [PaginationResult](/api/reference/core/PaginationResult#api-paginationresult).
@@ -37,7 +37,7 @@ readonly continueCursor: string &
   Brand<"~@confect/core/Cursor/Cursor">;
 ```
 
-Defined in: [packages/core/src/PaginationResult.ts:31](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/PaginationResult.ts#L31)
+Defined in: [packages/core/src/PaginationResult.ts:31](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/core/src/PaginationResult.ts#L31)
 
 <span id="api-isdone"></span>
 
@@ -47,7 +47,7 @@ Defined in: [packages/core/src/PaginationResult.ts:31](https://github.com/rjdell
 readonly isDone: boolean;
 ```
 
-Defined in: [packages/core/src/PaginationResult.ts:30](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/PaginationResult.ts#L30)
+Defined in: [packages/core/src/PaginationResult.ts:30](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/core/src/PaginationResult.ts#L30)
 
 <span id="api-page"></span>
 
@@ -57,7 +57,7 @@ Defined in: [packages/core/src/PaginationResult.ts:30](https://github.com/rjdell
 readonly page: Item[];
 ```
 
-Defined in: [packages/core/src/PaginationResult.ts:29](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/PaginationResult.ts#L29)
+Defined in: [packages/core/src/PaginationResult.ts:29](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/core/src/PaginationResult.ts#L29)
 
 <span id="api-pagestatus"></span>
 
@@ -70,7 +70,7 @@ readonly pageStatus?:
   | null;
 ```
 
-Defined in: [packages/core/src/PaginationResult.ts:33](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/PaginationResult.ts#L33)
+Defined in: [packages/core/src/PaginationResult.ts:33](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/core/src/PaginationResult.ts#L33)
 
 <span id="api-splitcursor"></span>
 
@@ -82,7 +82,7 @@ readonly splitCursor?:
   | null;
 ```
 
-Defined in: [packages/core/src/PaginationResult.ts:32](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/PaginationResult.ts#L32)
+Defined in: [packages/core/src/PaginationResult.ts:32](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/core/src/PaginationResult.ts#L32)
 
 ---
 
@@ -102,7 +102,7 @@ type PaginationResult<
 > = ReturnType<typeof PaginationResult>;
 ```
 
-Defined in: [packages/core/src/PaginationResult.ts:18](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/PaginationResult.ts#L18)
+Defined in: [packages/core/src/PaginationResult.ts:18](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/core/src/PaginationResult.ts#L18)
 
 The result codec type that paginated function declarations derive from their
 `item` codec. Its `page` is a mutable array of decoded items; encoding the

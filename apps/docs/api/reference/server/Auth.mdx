@@ -34,7 +34,7 @@ static of(
 };
 ```
 
-Defined in: [packages/server/src/Auth.ts:108](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Auth.ts#L108)
+Defined in: [packages/server/src/Auth.ts:108](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/Auth.ts#L108)
 
 Creates an `Auth` service that reads the caller's identity with the given
 Effect.
@@ -96,7 +96,7 @@ const SignedIn = Layer.succeed(
   class
 </Badge>
 
-Defined in: [packages/server/src/Auth.ts:150](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Auth.ts#L150)
+Defined in: [packages/server/src/Auth.ts:150](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/Auth.ts#L150)
 
 Tagged failure of `userIdentity` when the caller is unauthenticated. Match
 `NoUserIdentityFoundError` to handle a missing identity; the error carries no
@@ -123,7 +123,7 @@ new NoUserIdentityFoundError(
 ): NoUserIdentityFoundError;
 ```
 
-Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Schema.d.ts:11765
+Defined in: node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/Schema.d.ts:11771
 
 **Inherited from**
 
@@ -141,7 +141,7 @@ Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Schema.d.ts
 get message(): string;
 ```
 
-Defined in: [packages/server/src/Auth.ts:181](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Auth.ts#L181)
+Defined in: [packages/server/src/Auth.ts:181](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/Auth.ts#L181)
 
 Returns a message describing the missing identity without exposing
 authentication data.
@@ -165,7 +165,7 @@ readonly "~@confect/server/Auth/NoUserIdentityFoundError": "~@confect/server/Aut
   NoUserIdentityFoundErrorTypeId;
 ```
 
-Defined in: [packages/server/src/Auth.ts:159](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Auth.ts#L159)
+Defined in: [packages/server/src/Auth.ts:159](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/Auth.ts#L159)
 
 Marks this value as a missing user identity error for runtime guards.
 
@@ -185,7 +185,7 @@ Marks this value as a missing user identity error for runtime guards.
 static is(u: unknown): u is NoUserIdentityFoundError;
 ```
 
-Defined in: [packages/server/src/Auth.ts:171](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Auth.ts#L171)
+Defined in: [packages/server/src/Auth.ts:171](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/Auth.ts#L171)
 
 Returns `true` when the value is a `NoUserIdentityFoundError`.
 
@@ -206,7 +206,7 @@ another realm, where `instanceof` does not recognize it.
   class
 </Badge>
 
-Defined in: [packages/server/src/Auth.ts:57](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Auth.ts#L57)
+Defined in: [packages/server/src/Auth.ts:57](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/Auth.ts#L57)
 
 Tag for the current invocation's authentication service. Yield the
 application's generated `Auth` tag in a query, mutation, action, or HTTP
@@ -227,7 +227,7 @@ handler to access `userIdentity`.
 new Auth(_: never): Auth;
 ```
 
-Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Context.d.ts:121
+Defined in: node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/Context.d.ts:121
 
 **Inherited from**
 

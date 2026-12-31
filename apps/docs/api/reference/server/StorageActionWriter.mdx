@@ -23,7 +23,7 @@ get: (storageId: Id<"_storage">) =>
   Effect<Blob, BlobNotFoundError, never>;
 ```
 
-Defined in: [packages/server/src/StorageActionWriter.ts:18](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/StorageActionWriter.ts#L18)
+Defined in: [packages/server/src/StorageActionWriter.ts:18](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/StorageActionWriter.ts#L18)
 
 Reads a stored blob's contents in a mutation, action, or HTTP handler,
 failing with [BlobNotFoundError](/api/reference/server/BlobNotFoundError#api-blobnotfounderror) if none exists. A Convex rejection is
@@ -41,7 +41,7 @@ a defect.
   class
 </Badge>
 
-Defined in: [packages/server/src/StorageActionWriter.ts:49](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/StorageActionWriter.ts#L49)
+Defined in: [packages/server/src/StorageActionWriter.ts:49](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/StorageActionWriter.ts#L49)
 
 Compatibility tag for reading and storing blob contents. Despite the name,
 Confect supplies the service in mutations as well as actions and HTTP
@@ -66,7 +66,7 @@ handlers. Use the generated `Storage` tag in new code.
 new StorageActionWriter(_: never): StorageActionWriter;
 ```
 
-Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Context.d.ts:121
+Defined in: node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/Context.d.ts:121
 
 **Inherited from**
 
@@ -103,7 +103,7 @@ store: (
 ) => Effect<Id<"_storage">, never, never>;
 ```
 
-Defined in: [packages/server/src/StorageActionWriter.ts:38](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/StorageActionWriter.ts#L38)
+Defined in: [packages/server/src/StorageActionWriter.ts:38](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/StorageActionWriter.ts#L38)
 
 Stores a blob's contents and media type in a mutation, action, or HTTP
 handler and returns its storage ID. Pass an optional `sha256` checksum for

@@ -17,7 +17,7 @@ Stream queries backed by reactive Confect queries.
   type
 </Badge>
 
-Defined in: [packages/ui/src/Query.ts:52](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Query.ts#L52)
+Defined in: [packages/ui/src/Query.ts:52](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/Query.ts#L52)
 
 Controls how Effect UI retains results for a [Service](/api/reference/ui/Query#api-service-1). Convex pushes
 updates while the subscription is open.
@@ -36,7 +36,7 @@ updates while the subscription is open.
 readonly idleTimeToLive?: Input;
 ```
 
-Defined in: [packages/ui/src/Query.ts:60](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Query.ts#L60)
+Defined in: [packages/ui/src/Query.ts:60](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/Query.ts#L60)
 
 How long Effect UI's query cache keeps an entry and its Convex subscription
 after the entry was last watched or requested. Defaults to the cache's idle
@@ -64,7 +64,7 @@ Service: <Self>() =>
     FromRef<Self, Name, Query_>;
 ```
 
-Defined in: [packages/ui/src/Query.ts:70](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Query.ts#L70)
+Defined in: [packages/ui/src/Query.ts:70](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/Query.ts#L70)
 
 Defines an Effect UI stream query for a public Confect query ref. The ref
 supplies the argument, result, and error schemas, and the class's `layer`
@@ -161,7 +161,7 @@ type Error<Query_ extends Ref.AnyConfectPublicQuery> =
   | ReturnsDecodingError;
 ```
 
-Defined in: [packages/ui/src/Query.ts:28](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Query.ts#L28)
+Defined in: [packages/ui/src/Query.ts:28](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/Query.ts#L28)
 
 Failures a query service stores for an entry: an error declared by the ref or
 its middleware, a `WebSocketClientError` for any other failure of the
@@ -190,7 +190,7 @@ interface Service<
 >
 ```
 
-Defined in: [packages/ui/src/Query.ts:70](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Query.ts#L70)
+Defined in: [packages/ui/src/Query.ts:70](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/Query.ts#L70)
 
 Effect UI stream query class for a Confect query ref, as returned by the
 [Service](/api/reference/ui/Query#api-service-1) constructor. It has every static member of a
@@ -282,7 +282,7 @@ readonly layer: Layer<
 >;
 ```
 
-Defined in: [packages/ui/src/Query.ts:89](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Query.ts#L89)
+Defined in: [packages/ui/src/Query.ts:89](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/Query.ts#L89)
 
 Layer that subscribes to the ref through the application's
 `WebSocketClient`.
@@ -312,7 +312,7 @@ patch(
 ): Patch<Query<Args, Success, Failure>> & QueryPatch;
 ```
 
-Defined in: [packages/ui/src/Query.ts:96](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Query.ts#L96)
+Defined in: [packages/ui/src/Query.ts:96](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/Query.ts#L96)
 
 Describes an optimistic change to one loaded result. Return the patch from
 a mutation's `optimisticUpdate` to apply it on the shared client.
@@ -337,7 +337,7 @@ patchAll(
 ): Patch<Query<Args, Success, Failure>> & QueryPatch;
 ```
 
-Defined in: [packages/ui/src/Query.ts:106](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Query.ts#L106)
+Defined in: [packages/ui/src/Query.ts:106](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/Query.ts#L106)
 
 Describes an optimistic change to all loaded results for this ref. Return
 the original value for argument sets that should not change.
@@ -372,7 +372,7 @@ type FromRef<
 >;
 ```
 
-Defined in: [packages/ui/src/Query.ts:40](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Query.ts#L40)
+Defined in: [packages/ui/src/Query.ts:40](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/Query.ts#L40)
 
 The class type [Service](/api/reference/ui/Query#api-service-1) returns for a query ref, with its arguments,
 result, and [Error](/api/reference/ui/Query#api-error).

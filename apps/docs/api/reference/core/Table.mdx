@@ -34,7 +34,7 @@ function make<
 >;
 ```
 
-Defined in: [packages/core/src/Table.ts:589](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Table.ts#L589)
+Defined in: [packages/core/src/Table.ts:589](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/core/src/Table.ts#L589)
 
 Creates an unnamed table definition from a lazy codec for its user fields.
 Chain index declarations before default-exporting it from
@@ -102,7 +102,7 @@ index<
 >;
 ```
 
-Defined in: [packages/core/src/Table.ts:238](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Table.ts#L238)
+Defined in: [packages/core/src/Table.ts:238](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/core/src/Table.ts#L238)
 
 Adds an ordered index named `name` over `fields`, returning a new
 definition and leaving the original unchanged. The table reader's `index`,
@@ -149,7 +149,7 @@ searchIndex<
 >;
 ```
 
-Defined in: [packages/core/src/Table.ts:266](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Table.ts#L266)
+Defined in: [packages/core/src/Table.ts:266](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/core/src/Table.ts#L266)
 
 Adds a full-text index for the table reader's `search` method. In
 `indexConfig`, `searchField` selects the text field and `filterFields`
@@ -196,7 +196,7 @@ vectorIndex<
 >;
 ```
 
-Defined in: [packages/core/src/Table.ts:298](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Table.ts#L298)
+Defined in: [packages/core/src/Table.ts:298](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/core/src/Table.ts#L298)
 
 Adds an index for finding similar vectors with the generated `VectorSearch`
 service. In `indexConfig`, `vectorField` selects the embedding,
@@ -229,7 +229,7 @@ interface Table<
 >
 ```
 
-Defined in: [packages/core/src/Table.ts:88](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Table.ts#L88)
+Defined in: [packages/core/src/Table.ts:88](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/core/src/Table.ts#L88)
 
 A named table with document codecs and index metadata. Default-import it from
 `confect/_generated/tables/<name>`. Pass the handle to `reader.table` or
@@ -255,7 +255,7 @@ readonly Doc: ExtendWithSystemFields<
 >;
 ```
 
-Defined in: [packages/core/src/Table.ts:122](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Table.ts#L122)
+Defined in: [packages/core/src/Table.ts:122](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/core/src/Table.ts#L122)
 
 The user-field codec extended with `_id` and `_creationTime`, evaluated on
 first access. Use it for document returns and `typeof table.Doc.Type` for
@@ -269,7 +269,7 @@ the decoded document type.
 readonly Fields: TableSchema_;
 ```
 
-Defined in: [packages/core/src/Table.ts:114](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Table.ts#L114)
+Defined in: [packages/core/src/Table.ts:114](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/core/src/Table.ts#L114)
 
 The user-field codec, evaluated on first access. Use `typeof
 table.Fields.Type` for its decoded TypeScript type; system fields are not
@@ -283,7 +283,7 @@ included.
 readonly tableName: Name_;
 ```
 
-Defined in: [packages/core/src/Table.ts:106](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Table.ts#L106)
+Defined in: [packages/core/src/Table.ts:106](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/core/src/Table.ts#L106)
 
 The table name assigned by the generated wrapper from its filename.
 
@@ -310,7 +310,7 @@ interface UnnamedTable<
 >
 ```
 
-Defined in: [packages/core/src/Table.ts:182](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Table.ts#L182)
+Defined in: [packages/core/src/Table.ts:182](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/core/src/Table.ts#L182)
 
 An immutable table definition returned by [make](/api/reference/core/Table#api-make), before codegen
 assigns its filename-derived name. Default-export it from

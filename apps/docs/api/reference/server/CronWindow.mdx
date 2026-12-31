@@ -24,7 +24,7 @@ function daily(options: {
 }): CronWindow;
 ```
 
-Defined in: [packages/server/src/CronWindow.ts:80](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/CronWindow.ts#L80)
+Defined in: [packages/server/src/CronWindow.ts:80](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/CronWindow.ts#L80)
 
 Creates a window that recurs during the specified UTC hour each day, at a
 minute chosen by Convex. `hourUtc` is an integer from 0 through 23; Convex
@@ -52,7 +52,7 @@ CronWindow.daily({ hourUtc: 17 });
 function hourly(): CronWindow;
 ```
 
-Defined in: [packages/server/src/CronWindow.ts:62](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/CronWindow.ts#L62)
+Defined in: [packages/server/src/CronWindow.ts:62](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/CronWindow.ts#L62)
 
 Creates a window that recurs every hour at a minute chosen by Convex, to pass
 to `CronJob.make`.
@@ -74,7 +74,7 @@ function monthly(options: {
 }): CronWindow;
 ```
 
-Defined in: [packages/server/src/CronWindow.ts:133](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/CronWindow.ts#L133)
+Defined in: [packages/server/src/CronWindow.ts:133](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/CronWindow.ts#L133)
 
 Creates a window that recurs during a UTC hour on the selected day of the
 month, at a minute chosen by Convex. `day` is an integer from 1 through 31
@@ -118,7 +118,7 @@ function weekly(options: {
 }): CronWindow;
 ```
 
-Defined in: [packages/server/src/CronWindow.ts:102](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/CronWindow.ts#L102)
+Defined in: [packages/server/src/CronWindow.ts:102](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/CronWindow.ts#L102)
 
 Creates a window that recurs during a UTC hour on the selected weekday, at a
 minute chosen by Convex. `dayOfWeek` is a lowercase weekday such as
@@ -169,7 +169,7 @@ type CronWindow = {
 );
 ```
 
-Defined in: [packages/server/src/CronWindow.ts:33](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/CronWindow.ts#L33)
+Defined in: [packages/server/src/CronWindow.ts:33](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/CronWindow.ts#L33)
 
 Recurring UTC window that lets Convex choose the execution minute within an
 hour.

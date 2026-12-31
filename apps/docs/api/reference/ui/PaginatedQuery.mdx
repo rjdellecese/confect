@@ -25,7 +25,7 @@ function next<Item_, E>(
 ): Option<Pager>;
 ```
 
-Defined in: [packages/ui/src/PaginatedQuery.ts:136](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L136)
+Defined in: [packages/ui/src/PaginatedQuery.ts:136](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/PaginatedQuery.ts#L136)
 
 Moves a [Pager](/api/reference/ui/PaginatedQuery#api-pager-1) to the page after the current one, once the page query
 has shown the current page. The page it leaves ends where the new page
@@ -58,7 +58,7 @@ the same check to disable a Next button.
 function prev(pager: Pager): Option<Pager>;
 ```
 
-Defined in: [packages/ui/src/PaginatedQuery.ts:155](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L155)
+Defined in: [packages/ui/src/PaginatedQuery.ts:155](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/PaginatedQuery.ts#L155)
 
 Moves a [Pager](/api/reference/ui/PaginatedQuery#api-pager-1) back to the page before the current one, pinned to end
 where the current page starts. Returns `None` on the first page.
@@ -79,7 +79,7 @@ where the current page starts. Returns `None` on the first page.
   type
 </Badge>
 
-Defined in: [packages/ui/src/PaginatedQuery.ts:257](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L257)
+Defined in: [packages/ui/src/PaginatedQuery.ts:257](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/PaginatedQuery.ts#L257)
 
 Page size and read budgets sent to Convex, plus Effect UI's query cache
 options. Each page has its own cache entry and idle timer.
@@ -98,7 +98,7 @@ options. Each page has its own cache entry and idle timer.
 readonly idleTimeToLive?: Input;
 ```
 
-Defined in: [packages/ui/src/Query.ts:60](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Query.ts#L60)
+Defined in: [packages/ui/src/Query.ts:60](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/Query.ts#L60)
 
 How long Effect UI's query cache keeps an entry and its Convex subscription
 after the entry was last watched or requested. Defaults to the cache's idle
@@ -116,7 +116,7 @@ time, which is 5 minutes unless the application changes it.
 readonly maximumBytesRead?: number;
 ```
 
-Defined in: [packages/ui/src/PaginatedQuery.ts:278](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L278)
+Defined in: [packages/ui/src/PaginatedQuery.ts:278](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/PaginatedQuery.ts#L278)
 
 Byte budget sent as `paginationOpts.maximumBytesRead`. Like the row budget,
 it is not a hard cap on reads for pinned ranges.
@@ -129,7 +129,7 @@ it is not a hard cap on reads for pinned ranges.
 readonly maximumRowsRead?: number;
 ```
 
-Defined in: [packages/ui/src/PaginatedQuery.ts:271](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L271)
+Defined in: [packages/ui/src/PaginatedQuery.ts:271](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/PaginatedQuery.ts#L271)
 
 Row budget sent as `paginationOpts.maximumRowsRead`. Convex can exceed it
 to finish a pinned range and recommend splitting the page.
@@ -142,7 +142,7 @@ to finish a pinned range and recommend splitting the page.
 readonly numItems: number;
 ```
 
-Defined in: [packages/ui/src/PaginatedQuery.ts:264](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L264)
+Defined in: [packages/ui/src/PaginatedQuery.ts:264](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/PaginatedQuery.ts#L264)
 
 How many items a page takes when it opens, a positive integer. A page then
 keeps its range, so it can grow or shrink as items change.
@@ -163,7 +163,7 @@ keeps its range, so it can grow or shrink as items change.
 const first: Pager;
 ```
 
-Defined in: [packages/ui/src/PaginatedQuery.ts:105](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L105)
+Defined in: [packages/ui/src/PaginatedQuery.ts:105](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/PaginatedQuery.ts#L105)
 
 A [Pager](/api/reference/ui/PaginatedQuery#api-pager-1) at the first page with no history. Use it as the initial
 value, and to go back to the first page.
@@ -188,7 +188,7 @@ Service: <Self>() =>
     FromRef<Self, Name, Query_>;
 ```
 
-Defined in: [packages/ui/src/PaginatedQuery.ts:288](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L288)
+Defined in: [packages/ui/src/PaginatedQuery.ts:288](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/PaginatedQuery.ts#L288)
 
 Defines an Effect UI page query for a public Confect paginated query ref.
 Each set of args holds one live page, and the class's `layer` subscribes to
@@ -322,7 +322,7 @@ type Error<
   | ReturnsDecodingError;
 ```
 
-Defined in: [packages/ui/src/PaginatedQuery.ts:217](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L217)
+Defined in: [packages/ui/src/PaginatedQuery.ts:217](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/PaginatedQuery.ts#L217)
 
 Failures a page query stores for an entry: an error declared by the ref or
 its middleware, an `InvalidCursor` when Convex rejects the page's cursor, a
@@ -346,7 +346,7 @@ its middleware, an `InvalidCursor` when Convex rejects the page's cursor, a
 function pageNumber(pager: Pager): number;
 ```
 
-Defined in: [packages/ui/src/PaginatedQuery.ts:166](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L166)
+Defined in: [packages/ui/src/PaginatedQuery.ts:166](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/PaginatedQuery.ts#L166)
 
 Returns the one-based number of the current page.
 
@@ -364,7 +364,7 @@ Returns the one-based number of the current page.
 function range(pager: Pager): Range;
 ```
 
-Defined in: [packages/ui/src/PaginatedQuery.ts:113](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L113)
+Defined in: [packages/ui/src/PaginatedQuery.ts:113](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/PaginatedQuery.ts#L113)
 
 Returns the [Range](/api/reference/ui/PaginatedQuery#api-range-1) of a [Pager](/api/reference/ui/PaginatedQuery#api-pager-1)'s current page, for the page
 query's `paginationOpts`.
@@ -385,7 +385,7 @@ query's `paginationOpts`.
 interface Page<Item_>
 ```
 
-Defined in: [packages/ui/src/PaginatedQuery.ts:173](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L173)
+Defined in: [packages/ui/src/PaginatedQuery.ts:173](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/PaginatedQuery.ts#L173)
 
 One page of a paginated query, as a page query holds it.
 
@@ -401,7 +401,7 @@ readonly continueCursor: Option<
 >;
 ```
 
-Defined in: [packages/ui/src/PaginatedQuery.ts:186](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L186)
+Defined in: [packages/ui/src/PaginatedQuery.ts:186](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/PaginatedQuery.ts#L186)
 
 Cursor after the page's last item, where [next](/api/reference/ui/PaginatedQuery#api-next) starts the following
 page, or `None` on the last page and while the current page is splitting.
@@ -414,7 +414,7 @@ page, or `None` on the last page and while the current page is splitting.
 readonly items: readonly Item_[];
 ```
 
-Defined in: [packages/ui/src/PaginatedQuery.ts:179](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L179)
+Defined in: [packages/ui/src/PaginatedQuery.ts:179](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/PaginatedQuery.ts#L179)
 
 The items in the page's range, in the query's order.
 
@@ -428,7 +428,7 @@ The items in the page's range, in the query's order.
   type
 </Badge>
 
-Defined in: [packages/ui/src/PaginatedQuery.ts:70](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L70)
+Defined in: [packages/ui/src/PaginatedQuery.ts:70](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/PaginatedQuery.ts#L70)
 
 The page a component shows and how it got there. Keep it in the Model, pass
 its [range](/api/reference/ui/PaginatedQuery#api-range-2) to the page query as `paginationOpts`, and move it with
@@ -445,7 +445,7 @@ readonly cursors: readonly (string &
   Brand<"~@confect/core/Cursor/Cursor">)[];
 ```
 
-Defined in: [packages/ui/src/PaginatedQuery.ts:78](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L78)
+Defined in: [packages/ui/src/PaginatedQuery.ts:78](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/PaginatedQuery.ts#L78)
 
 Where each page after the first starts, in page order. The current page
 starts at the last one, or at the beginning of the query when there are
@@ -461,7 +461,7 @@ readonly endCursor: Option<
 >;
 ```
 
-Defined in: [packages/ui/src/PaginatedQuery.ts:85](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L85)
+Defined in: [packages/ui/src/PaginatedQuery.ts:85](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/PaginatedQuery.ts#L85)
 
 Where the current page ends once [prev](/api/reference/ui/PaginatedQuery#api-prev) has pinned it to the range it
 covered, or `None` while it takes `numItems` items.
@@ -476,7 +476,7 @@ covered, or `None` while it takes `numItems` items.
   type
 </Badge>
 
-Defined in: [packages/ui/src/PaginatedQuery.ts:36](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L36)
+Defined in: [packages/ui/src/PaginatedQuery.ts:36](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/PaginatedQuery.ts#L36)
 
 The range of a paginated query that one page covers.
 
@@ -492,7 +492,7 @@ readonly cursor: Option<
 >;
 ```
 
-Defined in: [packages/ui/src/PaginatedQuery.ts:43](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L43)
+Defined in: [packages/ui/src/PaginatedQuery.ts:43](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/PaginatedQuery.ts#L43)
 
 Cursor before the page's first item, or `None` for the beginning of the
 query.
@@ -507,7 +507,7 @@ readonly endCursor: Option<
 >;
 ```
 
-Defined in: [packages/ui/src/PaginatedQuery.ts:50](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L50)
+Defined in: [packages/ui/src/PaginatedQuery.ts:50](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/PaginatedQuery.ts#L50)
 
 Cursor after the page's last item for a pinned page, or `None` for a page
 that takes `numItems` items.
@@ -532,7 +532,7 @@ interface Service<
 >
 ```
 
-Defined in: [packages/ui/src/PaginatedQuery.ts:288](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L288)
+Defined in: [packages/ui/src/PaginatedQuery.ts:288](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/PaginatedQuery.ts#L288)
 
 Effect UI stream query class for a Confect paginated query ref, as returned
 by the [Service](/api/reference/ui/PaginatedQuery#api-service-1) constructor. Its args are the ref's [Args](/api/reference/ui/PaginatedQuery#api-args), and
@@ -628,7 +628,7 @@ readonly layer: Layer<
 >;
 ```
 
-Defined in: [packages/ui/src/PaginatedQuery.ts:306](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L306)
+Defined in: [packages/ui/src/PaginatedQuery.ts:306](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/PaginatedQuery.ts#L306)
 
 Layer that subscribes to the page through the shared WebSocket client.
 
@@ -653,7 +653,7 @@ patchItems(
 ): QueryPatch;
 ```
 
-Defined in: [packages/ui/src/PaginatedQuery.ts:243](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L243)
+Defined in: [packages/ui/src/PaginatedQuery.ts:243](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/PaginatedQuery.ts#L243)
 
 Describes an optimistic change to the items in every loaded range of the
 ref, including overlapping pages. The callback receives the ref's decoded
@@ -683,7 +683,7 @@ Pager: Struct<{
 }>;
 ```
 
-Defined in: [packages/ui/src/PaginatedQuery.ts:70](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L70)
+Defined in: [packages/ui/src/PaginatedQuery.ts:70](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/PaginatedQuery.ts#L70)
 
 Schema for a [Pager](/api/reference/ui/PaginatedQuery#api-pager-1), for the Model schema of a component that keeps
 one.
@@ -709,7 +709,7 @@ Range: Struct<{
 }>;
 ```
 
-Defined in: [packages/ui/src/PaginatedQuery.ts:36](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L36)
+Defined in: [packages/ui/src/PaginatedQuery.ts:36](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/PaginatedQuery.ts#L36)
 
 Schema for a [Range](/api/reference/ui/PaginatedQuery#api-range-1). A `None` cursor encodes as `null`.
 
@@ -733,7 +733,7 @@ type Args<
 };
 ```
 
-Defined in: [packages/ui/src/PaginatedQuery.ts:203](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L203)
+Defined in: [packages/ui/src/PaginatedQuery.ts:203](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/PaginatedQuery.ts#L203)
 
 Arguments of a page query: the paginated query's own arguments and the
 [Range](/api/reference/ui/PaginatedQuery#api-range-1) of the page as `paginationOpts`.
@@ -764,7 +764,7 @@ interface FromRef<
 >
 ```
 
-Defined in: [packages/ui/src/PaginatedQuery.ts:230](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L230)
+Defined in: [packages/ui/src/PaginatedQuery.ts:230](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/PaginatedQuery.ts#L230)
 
 The class type [Service](/api/reference/ui/PaginatedQuery#api-service-1) returns for a paginated query ref, with its
 [Args](/api/reference/ui/PaginatedQuery#api-args), [Item](/api/reference/ui/PaginatedQuery#api-item), and [Error](/api/reference/ui/PaginatedQuery#api-error).
@@ -855,7 +855,7 @@ readonly layer: Layer<
 >;
 ```
 
-Defined in: [packages/ui/src/PaginatedQuery.ts:306](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L306)
+Defined in: [packages/ui/src/PaginatedQuery.ts:306](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/PaginatedQuery.ts#L306)
 
 Layer that subscribes to the page through the shared WebSocket client.
 
@@ -883,7 +883,7 @@ type Item<
 > = PaginatedQueryItem<Query_>;
 ```
 
-Defined in: [packages/ui/src/PaginatedQuery.ts:194](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L194)
+Defined in: [packages/ui/src/PaginatedQuery.ts:194](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/PaginatedQuery.ts#L194)
 
 The decoded item type of a paginated query ref.
 

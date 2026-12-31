@@ -23,7 +23,7 @@ get: (storageId: Id<"_storage">) =>
   Effect<Blob, BlobNotFoundError, StorageActionWriter>;
 ```
 
-Defined in: [packages/server/src/Storage.ts:47](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Storage.ts#L47)
+Defined in: [packages/server/src/Storage.ts:47](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/Storage.ts#L47)
 
 Reads the contents of a stored blob in a mutation, action, or HTTP
 handler, failing with `BlobNotFoundError` if none exists. A Convex
@@ -46,7 +46,7 @@ getUrl: (
   reader.getUrl;
 ```
 
-Defined in: [packages/server/src/Storage.ts:20](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Storage.ts#L20)
+Defined in: [packages/server/src/Storage.ts:20](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/Storage.ts#L20)
 
 Reads the download URL for a stored blob in any function context, failing
 with `BlobNotFoundError` if no URL exists. An invalid URL or unexpected
@@ -64,7 +64,7 @@ Convex failure is a defect.
   class
 </Badge>
 
-Defined in: [packages/server/src/Storage.ts:76](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Storage.ts#L76)
+Defined in: [packages/server/src/Storage.ts:76](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/Storage.ts#L76)
 
 Tag for working with Convex file storage. Yield the application's generated
 `Storage` tag in any function context; Confect provides the services required
@@ -98,7 +98,7 @@ mutation, action, or HTTP handler.
 new Storage(_: never): Storage;
 ```
 
-Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Context.d.ts:121
+Defined in: node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/Context.d.ts:121
 
 **Inherited from**
 
@@ -146,7 +146,7 @@ delete: (
 ) => Effect<void, BlobNotFoundError, StorageWriter>;
 ```
 
-Defined in: [packages/server/src/Storage.ts:38](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Storage.ts#L38)
+Defined in: [packages/server/src/Storage.ts:38](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/Storage.ts#L38)
 
 Deletes a stored blob in a mutation, action, or HTTP handler. Any Convex
 rejection becomes `BlobNotFoundError`.
@@ -170,7 +170,7 @@ store: (
 ) => Effect<Id<"_storage">, never, StorageActionWriter>;
 ```
 
-Defined in: [packages/server/src/Storage.ts:56](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Storage.ts#L56)
+Defined in: [packages/server/src/Storage.ts:56](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/Storage.ts#L56)
 
 Stores a blob's contents and media type in a mutation, action, or HTTP
 handler and returns its storage ID. Pass an optional `sha256` checksum

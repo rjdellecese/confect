@@ -23,7 +23,7 @@ getDeployment: (...args: []) =>
   Effect<DeploymentMetadata, never, never>;
 ```
 
-Defined in: [packages/server/src/ExecutionMetadata.ts:32](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/ExecutionMetadata.ts#L32)
+Defined in: [packages/server/src/ExecutionMetadata.ts:32](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/ExecutionMetadata.ts#L32)
 
 Reads the name, region, and class of the deployment running the function as
 native `DeploymentMetadata`. A Convex rejection is a defect.
@@ -43,7 +43,7 @@ getFunction: (...args: []) =>
   Effect<FunctionMetadata, never, never>;
 ```
 
-Defined in: [packages/server/src/ExecutionMetadata.ts:23](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/ExecutionMetadata.ts#L23)
+Defined in: [packages/server/src/ExecutionMetadata.ts:23](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/ExecutionMetadata.ts#L23)
 
 Reads the current function's name, component path, type, and visibility as
 native `FunctionMetadata`. A Convex rejection is a defect.
@@ -200,7 +200,7 @@ Whether the function is public or internal.
   class
 </Badge>
 
-Defined in: [packages/server/src/ExecutionMetadata.ts:44](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/ExecutionMetadata.ts#L44)
+Defined in: [packages/server/src/ExecutionMetadata.ts:44](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/ExecutionMetadata.ts#L44)
 
 Tag for the service that identifies the running function and deployment.
 Yield the generated `ExecutionMetadata` tag in a query, mutation, action, or
@@ -223,7 +223,7 @@ HTTP handler to read the native metadata.
 new ExecutionMetadata(_: never): ExecutionMetadata;
 ```
 
-Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Context.d.ts:121
+Defined in: node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/Context.d.ts:121
 
 **Inherited from**
 

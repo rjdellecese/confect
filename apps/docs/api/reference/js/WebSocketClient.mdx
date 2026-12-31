@@ -29,7 +29,7 @@ setAuth: <R1, R2>(
 ) => Effect<void, never, R1 | R2>;
 ```
 
-Defined in: [packages/js/src/WebSocketClient.ts:325](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/WebSocketClient.ts#L325)
+Defined in: [packages/js/src/WebSocketClient.ts:325](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/js/src/WebSocketClient.ts#L325)
 
 Installs an Effect-based token provider and optional
 authentication-change callback on the shared client.
@@ -69,7 +69,7 @@ interface MutationOptions<
 >
 ```
 
-Defined in: [packages/js/src/WebSocketClient.ts:87](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/WebSocketClient.ts#L87)
+Defined in: [packages/js/src/WebSocketClient.ts:87](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/js/src/WebSocketClient.ts#L87)
 
 Options for a mutation on the shared WebSocket client.
 
@@ -93,7 +93,7 @@ readonly optimisticUpdate?: (
 ) => readonly QueryPatch[];
 ```
 
-Defined in: [packages/js/src/WebSocketClient.ts:100](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/WebSocketClient.ts#L100)
+Defined in: [packages/js/src/WebSocketClient.ts:100](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/js/src/WebSocketClient.ts#L100)
 
 Builds patches from the decoded arguments when Convex starts or replays
 this mutation. Use pure synchronous callbacks. Every reader on the same
@@ -116,7 +116,7 @@ logs a warning. The mutation still runs.
   class
 </Badge>
 
-Defined in: [packages/js/src/WebSocketClient.ts:33](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/WebSocketClient.ts#L33)
+Defined in: [packages/js/src/WebSocketClient.ts:33](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/js/src/WebSocketClient.ts#L33)
 
 A WebSocket request or subscription failure that could not be decoded as one
 of the ref's declared errors. The client preserves the original failure in
@@ -152,7 +152,7 @@ new WebSocketClientError(
 ): WebSocketClientError;
 ```
 
-Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Schema.d.ts:11765
+Defined in: node_modules/.pnpm/effect@4.2.2/node_modules/effect/dist/Schema.d.ts:11771
 
 **Inherited from**
 
@@ -168,7 +168,7 @@ Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Schema.d.ts
 cause: unknown;
 ```
 
-Defined in: [packages/js/src/WebSocketClient.ts:42](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/WebSocketClient.ts#L42)
+Defined in: [packages/js/src/WebSocketClient.ts:42](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/js/src/WebSocketClient.ts#L42)
 
 The original failure, encoded with Effect's defect schema when
 serialized.
@@ -192,7 +192,7 @@ readonly "~@confect/js/WebSocketClient/WebSocketClientError": "~@confect/js/WebS
   WebSocketClientErrorTypeId;
 ```
 
-Defined in: [packages/js/src/WebSocketClient.ts:50](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/WebSocketClient.ts#L50)
+Defined in: [packages/js/src/WebSocketClient.ts:50](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/js/src/WebSocketClient.ts#L50)
 
 Marks this value as a WebSocket client error for runtime guards.
 
@@ -212,7 +212,7 @@ Marks this value as a WebSocket client error for runtime guards.
 static is(u: unknown): u is WebSocketClientError;
 ```
 
-Defined in: [packages/js/src/WebSocketClient.ts:62](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/WebSocketClient.ts#L62)
+Defined in: [packages/js/src/WebSocketClient.ts:62](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/js/src/WebSocketClient.ts#L62)
 
 Returns `true` when the value is a `WebSocketClientError`.
 
@@ -309,7 +309,7 @@ function layer(
 >;
 ```
 
-Defined in: [packages/js/src/WebSocketClient.ts:467](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/WebSocketClient.ts#L467)
+Defined in: [packages/js/src/WebSocketClient.ts:467](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/js/src/WebSocketClient.ts#L467)
 
 Creates a layer that constructs a WebSocket client for the Convex deployment
 at `address`, such as `https://example.convex.cloud`, when built and closes
@@ -360,7 +360,7 @@ action: <Action>(
   >;
 ```
 
-Defined in: [packages/js/src/WebSocketClient.ts:375](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/WebSocketClient.ts#L375)
+Defined in: [packages/js/src/WebSocketClient.ts:375](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/js/src/WebSocketClient.ts#L375)
 
 Runs a public action, encoding its decoded arguments and decoding its
 result. Omit the arguments only for an argument-free ref.
@@ -404,7 +404,7 @@ mutation: <Mutation>(
   >;
 ```
 
-Defined in: [packages/js/src/WebSocketClient.ts:361](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/WebSocketClient.ts#L361)
+Defined in: [packages/js/src/WebSocketClient.ts:361](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/js/src/WebSocketClient.ts#L361)
 
 Runs a public mutation, encoding its decoded arguments and decoding its
 result. Omit the arguments only for an argument-free ref.
@@ -445,7 +445,7 @@ query: <Query>(
   >;
 ```
 
-Defined in: [packages/js/src/WebSocketClient.ts:342](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/WebSocketClient.ts#L342)
+Defined in: [packages/js/src/WebSocketClient.ts:342](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/js/src/WebSocketClient.ts#L342)
 
 Runs a public query once with decoded arguments, omitted only for an
 argument-free ref; use `reactiveQuery` to observe later updates.
@@ -477,7 +477,7 @@ type WebSocketClient =
   typeof WebSocketClient.Identifier;
 ```
 
-Defined in: [packages/js/src/WebSocketClient.ts:425](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/WebSocketClient.ts#L425)
+Defined in: [packages/js/src/WebSocketClient.ts:425](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/js/src/WebSocketClient.ts#L425)
 
 Service requirement for Effects that use [WebSocketClient](/api/reference/js/WebSocketClient#api-websocketclient-1); [layer](/api/reference/js/WebSocketClient#api-layer)
 supplies the client.
@@ -501,7 +501,7 @@ reactiveQuery: <Query>(
 ) => Stream<Returns<Query>, ReactiveQueryError<Query>>;
 ```
 
-Defined in: [packages/js/src/WebSocketClient.ts:392](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/WebSocketClient.ts#L392)
+Defined in: [packages/js/src/WebSocketClient.ts:392](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/js/src/WebSocketClient.ts#L392)
 
 Subscribes to decoded updates of a public query and fails the stream on
 the first query or codec error. Omit the arguments only for an
@@ -536,7 +536,7 @@ reactiveQueryResult: <Query>(
   >;
 ```
 
-Defined in: [packages/js/src/WebSocketClient.ts:414](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/WebSocketClient.ts#L414)
+Defined in: [packages/js/src/WebSocketClient.ts:414](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/js/src/WebSocketClient.ts#L414)
 
 Subscribes to query updates as `Result` values so a later success can
 follow a query or decoding failure. Omit the arguments only for an
@@ -705,7 +705,7 @@ const WebSocketClient: Service<
 >;
 ```
 
-Defined in: [packages/js/src/WebSocketClient.ts:425](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/WebSocketClient.ts#L425)
+Defined in: [packages/js/src/WebSocketClient.ts:425](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/js/src/WebSocketClient.ts#L425)
 
 Service tag for one-shot function calls and reactive queries over a shared
 WebSocket connection. Provide [layer](/api/reference/js/WebSocketClient#api-layer) to use Confect refs with

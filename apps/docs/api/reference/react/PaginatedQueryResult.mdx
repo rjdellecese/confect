@@ -31,7 +31,7 @@ const match: {
 };
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:527](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L527)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:527](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L527)
 
 Returns the value of the handler for the current [PaginatedQueryResult](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresult-1)
 state, called as `match(result, handlers)` or `result.pipe(match(handlers))`.
@@ -66,7 +66,7 @@ function isCanLoadMore<Item, E>(
 ): result is CanLoadMore<Item, E>;
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:433](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L433)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:433](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L433)
 
 Narrows `result` to the only variant exposing an actionable `loadMore`
 callback.
@@ -87,7 +87,7 @@ function isExhausted<Item, E>(
 ): result is Exhausted<Item, E>;
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:442](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L442)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:442](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L442)
 
 Narrows `result` to the state with all current pages loaded.
 
@@ -107,7 +107,7 @@ function isFailure<Item, E>(
 ): result is Failure<Item, E>;
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:452](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L452)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:452](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L452)
 
 Narrows `result` to a declared page failure, exposing `error` and retained
 `results`.
@@ -130,7 +130,7 @@ function isLoading<Item, E>(
   | LoadingMore<Item, E>;
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:463](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L463)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:463](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L463)
 
 Narrows the result to `LoadingFirstPage` or `LoadingMore`. A skipped query
 still counts as loading; check `skipped` on `LoadingFirstPage` to distinguish
@@ -152,7 +152,7 @@ function isLoadingFirstPage<Item, E>(
 ): result is LoadingFirstPage<Item, E>;
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:413](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L413)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:413](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L413)
 
 Narrows `result` to initial loading or skipped state; inspect `skipped` to
 distinguish them.
@@ -173,7 +173,7 @@ function isLoadingMore<Item, E>(
 ): result is LoadingMore<Item, E>;
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:423](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L423)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:423](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L423)
 
 Narrows `result` to loading more pages while retaining already available
 items.
@@ -194,7 +194,7 @@ items.
 interface CanLoadMore<Item, E = never>
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:181](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L181)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:181](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L181)
 
 Loaded items are available and another page can be requested.
 
@@ -212,7 +212,7 @@ Loaded items are available and another page can be requested.
 readonly _tag: "CanLoadMore";
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:190](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L190)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:190](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L190)
 
 Discriminant for the state in which `loadMore` can make progress.
 
@@ -224,7 +224,7 @@ Discriminant for the state in which `loadMore` can make progress.
 readonly isLoading: false;
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:202](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L202)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:202](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L202)
 
 Always `false`; no next page is currently pending.
 
@@ -236,7 +236,7 @@ Always `false`; no next page is currently pending.
 readonly results: readonly Item[];
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:196](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L196)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:196](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L196)
 
 Decoded items from all loaded pages, in query order.
 
@@ -254,7 +254,7 @@ See [CanLoadMore.loadMore](#api-loadmore).
 readonly "~@confect/react/PaginatedQueryResult": "~@confect/react/PaginatedQueryResult";
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:78](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L78)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:78](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L78)
 
 Brand shared by all paginated result variants.
 
@@ -272,7 +272,7 @@ Brand shared by all paginated result variants.
 readonly "~E": E;
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:90](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L90)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:90](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L90)
 
 Type-only witness for the decoded declared error.
 
@@ -288,7 +288,7 @@ Type-only witness for the decoded declared error.
 readonly "~Item": Item;
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:84](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L84)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:84](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L84)
 
 Type-only witness for a decoded page item.
 
@@ -310,7 +310,7 @@ Type-only witness for a decoded page item.
 interface Exhausted<Item, E = never>
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:224](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L224)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:224](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L224)
 
 All currently available pages are loaded; subscriptions can still update
 their items.
@@ -329,7 +329,7 @@ their items.
 readonly _tag: "Exhausted";
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:233](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L233)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:233](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L233)
 
 Discriminant for a fully loaded result.
 
@@ -341,7 +341,7 @@ Discriminant for a fully loaded result.
 readonly isLoading: false;
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:245](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L245)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:245](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L245)
 
 Always `false`; there is no further page to request.
 
@@ -353,7 +353,7 @@ Always `false`; there is no further page to request.
 readonly results: readonly Item[];
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:239](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L239)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:239](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L239)
 
 Decoded items from all loaded pages, in query order.
 
@@ -367,7 +367,7 @@ Decoded items from all loaded pages, in query order.
 readonly "~@confect/react/PaginatedQueryResult": "~@confect/react/PaginatedQueryResult";
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:78](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L78)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:78](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L78)
 
 Brand shared by all paginated result variants.
 
@@ -385,7 +385,7 @@ Brand shared by all paginated result variants.
 readonly "~E": E;
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:90](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L90)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:90](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L90)
 
 Type-only witness for the decoded declared error.
 
@@ -401,7 +401,7 @@ Type-only witness for the decoded declared error.
 readonly "~Item": Item;
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:84](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L84)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:84](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L84)
 
 Type-only witness for a decoded page item.
 
@@ -423,7 +423,7 @@ Type-only witness for a decoded page item.
 interface Failure<Item, E = never>
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:253](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L253)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:253](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L253)
 
 A declared page failure, retaining the items loaded before the error.
 
@@ -441,7 +441,7 @@ A declared page failure, retaining the items loaded before the error.
 readonly _tag: "Failure";
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:262](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L262)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:262](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L262)
 
 Discriminant for a declared error; this state has no `loadMore` callback.
 
@@ -453,7 +453,7 @@ Discriminant for a declared error; this state has no `loadMore` callback.
 readonly error: E;
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:268](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L268)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:268](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L268)
 
 The failure decoded through the ref's error schemas.
 
@@ -465,7 +465,7 @@ The failure decoded through the ref's error schemas.
 readonly results: readonly Item[];
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:274](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L274)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:274](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L274)
 
 The decoded items retained from pages loaded before the failure.
 
@@ -479,7 +479,7 @@ The decoded items retained from pages loaded before the failure.
 readonly "~@confect/react/PaginatedQueryResult": "~@confect/react/PaginatedQueryResult";
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:78](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L78)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:78](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L78)
 
 Brand shared by all paginated result variants.
 
@@ -497,7 +497,7 @@ Brand shared by all paginated result variants.
 readonly "~E": E;
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:90](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L90)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:90](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L90)
 
 Type-only witness for the decoded declared error.
 
@@ -513,7 +513,7 @@ Type-only witness for the decoded declared error.
 readonly "~Item": Item;
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:84](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L84)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:84](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L84)
 
 Type-only witness for a decoded page item.
 
@@ -535,7 +535,7 @@ Type-only witness for a decoded page item.
 interface LoadingFirstPage<Item, E = never>
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:116](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L116)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:116](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L116)
 
 The first page is pending, or the hook was skipped and has no subscription.
 
@@ -553,7 +553,7 @@ The first page is pending, or the hook was skipped and has no subscription.
 readonly _tag: "LoadingFirstPage";
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:125](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L125)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:125](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L125)
 
 Discriminant for the initial loading/skipped state.
 
@@ -565,7 +565,7 @@ Discriminant for the initial loading/skipped state.
 readonly isLoading: true;
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:144](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L144)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:144](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L144)
 
 Always `true`, even when skipped; inspect `skipped` before showing a
 spinner.
@@ -578,7 +578,7 @@ spinner.
 readonly results: readonly Item[];
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:137](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L137)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:137](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L137)
 
 An empty array until the first page is available.
 
@@ -590,7 +590,7 @@ An empty array until the first page is available.
 readonly skipped: boolean;
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:131](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L131)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:131](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L131)
 
 `true` when the hook received `"skip"`.
 
@@ -604,7 +604,7 @@ Defined in: [packages/react/src/PaginatedQueryResult.ts:131](https://github.com/
 readonly "~@confect/react/PaginatedQueryResult": "~@confect/react/PaginatedQueryResult";
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:78](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L78)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:78](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L78)
 
 Brand shared by all paginated result variants.
 
@@ -622,7 +622,7 @@ Brand shared by all paginated result variants.
 readonly "~E": E;
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:90](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L90)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:90](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L90)
 
 Type-only witness for the decoded declared error.
 
@@ -638,7 +638,7 @@ Type-only witness for the decoded declared error.
 readonly "~Item": Item;
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:84](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L84)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:84](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L84)
 
 Type-only witness for a decoded page item.
 
@@ -660,7 +660,7 @@ Type-only witness for a decoded page item.
 interface LoadingMore<Item, E = never>
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:152](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L152)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:152](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L152)
 
 More pages are pending while previously loaded items remain available.
 
@@ -678,7 +678,7 @@ More pages are pending while previously loaded items remain available.
 readonly _tag: "LoadingMore";
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:161](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L161)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:161](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L161)
 
 Discriminant for loading beyond the first page.
 
@@ -690,7 +690,7 @@ Discriminant for loading beyond the first page.
 readonly isLoading: true;
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:173](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L173)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:173](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L173)
 
 Always `true` while more items or replacement pages are pending.
 
@@ -702,7 +702,7 @@ Always `true` while more items or replacement pages are pending.
 readonly results: readonly Item[];
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:167](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L167)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:167](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L167)
 
 Decoded items from the pages currently available, in query order.
 
@@ -716,7 +716,7 @@ Decoded items from the pages currently available, in query order.
 readonly "~@confect/react/PaginatedQueryResult": "~@confect/react/PaginatedQueryResult";
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:78](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L78)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:78](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L78)
 
 Brand shared by all paginated result variants.
 
@@ -734,7 +734,7 @@ Brand shared by all paginated result variants.
 readonly "~E": E;
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:90](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L90)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:90](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L90)
 
 Type-only witness for the decoded declared error.
 
@@ -750,7 +750,7 @@ Type-only witness for the decoded declared error.
 readonly "~Item": Item;
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:84](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L84)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:84](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L84)
 
 Type-only witness for a decoded page item.
 
@@ -783,7 +783,7 @@ type PaginatedQueryResult<Item, E = never> = [
     | Failure<Item, E>;
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:36](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L36)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:36](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L36)
 
 The state of a paginated query, including its decoded `Item` values in query
 order. Every variant carries `results`, so a later page failure can display
@@ -816,7 +816,7 @@ declares an error; otherwise the result type excludes `Failure`.
 interface Proto<out Item, out E>
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:72](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L72)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:72](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L72)
 
 Shared pipeable shape; the phantom fields describe types, not runtime data.
 
@@ -842,7 +842,7 @@ Shared pipeable shape; the phantom fields describe types, not runtime data.
 readonly "~@confect/react/PaginatedQueryResult": "~@confect/react/PaginatedQueryResult";
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:78](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L78)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:78](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L78)
 
 Brand shared by all paginated result variants.
 
@@ -856,7 +856,7 @@ Brand shared by all paginated result variants.
 readonly "~E": E;
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:90](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L90)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:90](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L90)
 
 Type-only witness for the decoded declared error.
 
@@ -868,7 +868,7 @@ Type-only witness for the decoded declared error.
 readonly "~Item": Item;
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:84](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L84)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:84](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L84)
 
 Type-only witness for a decoded page item.
 
@@ -888,7 +888,7 @@ Type-only witness for a decoded page item.
 readonly loadMore: (numItems: number) => void;
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:215](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L215)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:215](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L215)
 
 Requests a next page targeting `numItems` additional items and returns
 immediately. Observe subsequent hook results for the new items or a
@@ -943,7 +943,7 @@ type Failure<R> = R extends {
   : never;
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:108](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L108)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:108](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L108)
 
 Extracts the declared error type from a result type, or `never` otherwise.
 
@@ -965,7 +965,7 @@ type Item<R> = R extends {
   : never;
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:98](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L98)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:98](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L98)
 
 Extracts the decoded item type from a result type, or `never` otherwise.
 
@@ -988,7 +988,7 @@ type Variants<Item, E = never> =
   | Failure<Item, E>;
 ```
 
-Defined in: [packages/react/src/PaginatedQueryResult.ts:53](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/react/src/PaginatedQueryResult.ts#L53)
+Defined in: [packages/react/src/PaginatedQueryResult.ts:53](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/react/src/PaginatedQueryResult.ts#L53)
 
 The union accepted by the guards and [match](/api/reference/react/PaginatedQueryResult#api-match), including the failure
 state even when `E` is `never`.

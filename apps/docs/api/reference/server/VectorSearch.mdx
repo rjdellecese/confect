@@ -24,7 +24,7 @@ interface VectorSearchService<
 >
 ```
 
-Defined in: [packages/server/src/VectorSearch.ts:29](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/VectorSearch.ts#L29)
+Defined in: [packages/server/src/VectorSearch.ts:29](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/VectorSearch.ts#L29)
 
 Callable service for finding similar vectors in an application table. Yield
 the generated `VectorSearch` tag in an action or a schema-typed HTTP router
@@ -72,7 +72,7 @@ VectorSearchService<
 >;
 ```
 
-Defined in: [packages/server/src/VectorSearch.ts:45](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/VectorSearch.ts#L45)
+Defined in: [packages/server/src/VectorSearch.ts:45](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/VectorSearch.ts#L45)
 
 Searches the vector index `indexName` on `tableName` for nearest neighbors
 and returns ranked `{ _id, _score }` matches. The `query` supplies the
@@ -102,7 +102,7 @@ type VectorSearch<
 > = VectorSearchService<DataModel_>;
 ```
 
-Defined in: [packages/server/src/VectorSearch.ts:92](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/VectorSearch.ts#L92)
+Defined in: [packages/server/src/VectorSearch.ts:92](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/VectorSearch.ts#L92)
 
 Callable vector search service specialized to the application's data model.
 Its table names, index names, and filter fields come from that model.

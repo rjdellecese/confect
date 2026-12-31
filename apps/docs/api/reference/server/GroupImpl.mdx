@@ -24,7 +24,7 @@ function finalize(
 ): Layer<GroupImpl<"Finalized", AnyWithProps>>;
 ```
 
-Defined in: [packages/server/src/GroupImpl.ts:270](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/GroupImpl.ts#L270)
+Defined in: [packages/server/src/GroupImpl.ts:270](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/GroupImpl.ts#L270)
 
 Returns the finalized group layer to default-export from the group's
 `.impl.ts` module, given an unfinalized group layer with no remaining
@@ -82,7 +82,7 @@ function make<Group extends AnyWithProps>(
 >;
 ```
 
-Defined in: [packages/server/src/GroupImpl.ts:163](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/GroupImpl.ts#L163)
+Defined in: [packages/server/src/GroupImpl.ts:163](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/GroupImpl.ts#L163)
 
 Creates an unfinalized layer for `group`, the declaration from the sibling
 `.spec.ts` module, that requires the implementations of its declared
@@ -116,7 +116,7 @@ interface GroupImpl<
 >
 ```
 
-Defined in: [packages/server/src/GroupImpl.ts:47](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/GroupImpl.ts#L47)
+Defined in: [packages/server/src/GroupImpl.ts:47](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/GroupImpl.ts#L47)
 
 Service that distinguishes a group still awaiting implementations from one
 ready for code generation. Build the group with [make](/api/reference/server/GroupImpl#api-make), provide its

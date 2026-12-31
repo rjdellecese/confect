@@ -33,7 +33,7 @@ readonly identify: (input: string) => Effect<
 >;
 ```
 
-Defined in: [packages/server/src/DocumentIds.ts:97](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/DocumentIds.ts#L97)
+Defined in: [packages/server/src/DocumentIds.ts:97](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/DocumentIds.ts#L97)
 
 Identifies the first known table for which an untrusted `input` is a
 current-format ID, yielding `Some({ table, id })` for the first match or
@@ -72,7 +72,7 @@ readonly parse: <Name>(
 ) => Effect<Option<Id<Name>>>;
 ```
 
-Defined in: [packages/server/src/DocumentIds.ts:70](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/DocumentIds.ts#L70)
+Defined in: [packages/server/src/DocumentIds.ts:70](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/DocumentIds.ts#L70)
 
 Checks whether `input` is already a current-format ID for the named
 `table`, yielding `Some(id)` if Convex normalizes it for that table to
@@ -109,7 +109,7 @@ type DocumentIds<
 >;
 ```
 
-Defined in: [packages/server/src/DocumentIds.ts:112](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/DocumentIds.ts#L112)
+Defined in: [packages/server/src/DocumentIds.ts:112](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/DocumentIds.ts#L112)
 
 Service requirement for validating IDs against the tables of a particular
 database schema. Import the `DocumentIds` type from
@@ -132,7 +132,7 @@ interface DocumentIdsService<
 >
 ```
 
-Defined in: [packages/server/src/DocumentIds.ts:53](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/DocumentIds.ts#L53)
+Defined in: [packages/server/src/DocumentIds.ts:53](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/DocumentIds.ts#L53)
 
 Service for checking untrusted ID strings against application and system
 table names without reading documents. Yield the generated `DocumentIds` tag

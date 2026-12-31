@@ -24,7 +24,7 @@ function layers(
 ): readonly Layer<never, never, never>[];
 ```
 
-Defined in: [packages/server/src/Dependency.ts:194](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Dependency.ts#L194)
+Defined in: [packages/server/src/Dependency.ts:194](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/Dependency.ts#L194)
 
 Returns the dependency layers registered in a finalized group, as
 default-exported by an `.impl.ts` module, earliest first in the order Confect
@@ -65,7 +65,7 @@ function layer<Services, Requirements = never>(
 >;
 ```
 
-Defined in: [packages/server/src/Dependency.ts:155](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Dependency.ts#L155)
+Defined in: [packages/server/src/Dependency.ts:155](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/Dependency.ts#L155)
 
 Registers `dependencies`, a layer whose services are provided to every
 handler and middleware implementation in a group. Provide the result to the
@@ -166,7 +166,7 @@ export default GroupImpl.make(invitations).pipe(
 interface Dependency<in out Service>
 ```
 
-Defined in: [packages/server/src/Dependency.ts:26](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Dependency.ts#L26)
+Defined in: [packages/server/src/Dependency.ts:26](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/Dependency.ts#L26)
 
 Marks a service that a group's handlers or dependency layers still need.
 
@@ -189,7 +189,7 @@ readonly "~@confect/server/Dependency/Dependency": {
 };
 ```
 
-Defined in: [packages/server/src/Dependency.ts:27](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Dependency.ts#L27)
+Defined in: [packages/server/src/Dependency.ts:27](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/Dependency.ts#L27)
 
 **\_Service**
 
@@ -218,7 +218,7 @@ type EligibleRequirements<
   : never;
 ```
 
-Defined in: [packages/server/src/Dependency.ts:60](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Dependency.ts#L60)
+Defined in: [packages/server/src/Dependency.ts:60](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/Dependency.ts#L60)
 
 Constrains the `Requirements` inferred for a handler or middleware
 implementation to services a dependency layer can supply. When they include
@@ -242,7 +242,7 @@ type FromRequirements<Requirements, AvailableServices> =
   >;
 ```
 
-Defined in: [packages/server/src/Dependency.ts:48](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Dependency.ts#L48)
+Defined in: [packages/server/src/Dependency.ts:48](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/Dependency.ts#L48)
 
 The markers a handler or middleware implementation requires: one for each of
 its `Requirements` that is not among the `AvailableServices` Confect and
@@ -264,7 +264,7 @@ type FromServices<Services> = Services extends unknown
   : never;
 ```
 
-Defined in: [packages/server/src/Dependency.ts:37](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Dependency.ts#L37)
+Defined in: [packages/server/src/Dependency.ts:37](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/Dependency.ts#L37)
 
 The [Dependency](/api/reference/server/Dependency#api-dependency) marker of each service in a union.
 

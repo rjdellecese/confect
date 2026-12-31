@@ -26,7 +26,7 @@ interface DatabaseWriterTableAccessor<
 >
 ```
 
-Defined in: [packages/server/src/DatabaseWriter.ts:42](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/DatabaseWriter.ts#L42)
+Defined in: [packages/server/src/DatabaseWriter.ts:42](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/DatabaseWriter.ts#L42)
 
 Write operations for the application table selected by
 `writer.table(handle)`. They accept decoded user fields and use the table's
@@ -60,7 +60,7 @@ type DatabaseWriter<
 > = DatabaseWriterService<DatabaseSchema_>;
 ```
 
-Defined in: [packages/server/src/DatabaseWriter.ts:280](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/DatabaseWriter.ts#L280)
+Defined in: [packages/server/src/DatabaseWriter.ts:280](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/DatabaseWriter.ts#L280)
 
 Service requirement for effects that write to this database schema. Yield the
 `DatabaseWriter` tag from `confect/_generated/services` and call
@@ -83,7 +83,7 @@ interface DatabaseWriterService<
 >
 ```
 
-Defined in: [packages/server/src/DatabaseWriter.ts:142](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/DatabaseWriter.ts#L142)
+Defined in: [packages/server/src/DatabaseWriter.ts:142](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/DatabaseWriter.ts#L142)
 
 Service for writing decoded documents in a mutation. Yield the generated
 `DatabaseWriter` tag and select a bound application table to use its field
@@ -136,7 +136,7 @@ type PatchValue<Doc> = {
 };
 ```
 
-Defined in: [packages/server/src/DatabaseWriter.ts:29](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/DatabaseWriter.ts#L29)
+Defined in: [packages/server/src/DatabaseWriter.ts:29](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/DatabaseWriter.ts#L29)
 
 Partial update to a document's decoded user fields. Omit a field to leave it
 unchanged, or set an optional field to `undefined` to remove it. `_id` and
@@ -176,7 +176,7 @@ readonly table: <Table_>(
   : never;
 ```
 
-Defined in: [packages/server/src/DatabaseWriter.ts:155](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/DatabaseWriter.ts#L155)
+Defined in: [packages/server/src/DatabaseWriter.ts:155](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/DatabaseWriter.ts#L155)
 
 Selects an application table for writes without reading or changing any
 documents. Pass the table's bound handle from `_generated/tables/<name>`;
@@ -200,7 +200,7 @@ system table handles are read-only.
 readonly delete: (id: Id<TableName>) => Effect<void>;
 ```
 
-Defined in: [packages/server/src/DatabaseWriter.ts:114](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/DatabaseWriter.ts#L114)
+Defined in: [packages/server/src/DatabaseWriter.ts:114](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/DatabaseWriter.ts#L114)
 
 Deletes the document with the supplied ID from the selected table. There is
 no typed failure channel; native database failures are defects.
@@ -221,7 +221,7 @@ readonly insert: (
 ) => Effect<Id<TableName>, DocumentEncodeError>;
 ```
 
-Defined in: [packages/server/src/DatabaseWriter.ts:59](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/DatabaseWriter.ts#L59)
+Defined in: [packages/server/src/DatabaseWriter.ts:59](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/DatabaseWriter.ts#L59)
 
 Encodes the user fields and inserts a document into the selected table,
 yielding the new table-typed ID.
@@ -254,7 +254,7 @@ readonly patch: (
 >;
 ```
 
-Defined in: [packages/server/src/DatabaseWriter.ts:81](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/DatabaseWriter.ts#L81)
+Defined in: [packages/server/src/DatabaseWriter.ts:81](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/DatabaseWriter.ts#L81)
 
 Reads the document, applies the patch to its decoded fields, and writes the
 encoded result in the same mutation.
@@ -291,7 +291,7 @@ readonly replace: (
 ) => Effect<void, DocumentEncodeError>;
 ```
 
-Defined in: [packages/server/src/DatabaseWriter.ts:104](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/DatabaseWriter.ts#L104)
+Defined in: [packages/server/src/DatabaseWriter.ts:104](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/server/src/DatabaseWriter.ts#L104)
 
 Replaces every user field with the encoded replacement, preserving `_id`
 and `_creationTime` without decoding the original document.

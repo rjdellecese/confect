@@ -24,7 +24,7 @@ interface MutationOptions<
 >
 ```
 
-Defined in: [packages/ui/src/Command.ts:120](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L120)
+Defined in: [packages/ui/src/Command.ts:120](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/Command.ts#L120)
 
 Options for a [Mutation](/api/reference/ui/Command#api-mutation), including optimistic changes to queries on the
 same WebSocket client.
@@ -43,7 +43,7 @@ same WebSocket client.
 readonly group?: readonly GroupField_[];
 ```
 
-Defined in: [packages/ui/src/Command.ts:90](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L90)
+Defined in: [packages/ui/src/Command.ts:90](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/Command.ts#L90)
 
 Argument fields whose values split runs into groups, so that `mode` applies
 within a group. Without it, all runs of the Command in one component
@@ -68,7 +68,7 @@ readonly invalidates?: (
 ) => readonly Target[];
 ```
 
-Defined in: [packages/ui/src/Command.ts:98](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L98)
+Defined in: [packages/ui/src/Command.ts:98](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/Command.ts#L98)
 
 Queries to invalidate when the run settles. A query defined with
 `Query.Service` follows the server on its own, so this is for entries that
@@ -86,7 +86,7 @@ hold a failure and for queries from other sources.
 readonly mode?: Mode;
 ```
 
-Defined in: [packages/ui/src/Command.ts:77](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L77)
+Defined in: [packages/ui/src/Command.ts:77](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/Command.ts#L77)
 
 How a new run relates to runs of the same group that are still going.
 Defaults to `"concurrent"`.
@@ -108,7 +108,7 @@ readonly writes?: (
 ) => readonly Write<Any>[];
 ```
 
-Defined in: [packages/ui/src/Command.ts:106](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L106)
+Defined in: [packages/ui/src/Command.ts:106](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/Command.ts#L106)
 
 Values to write into query entries from the run's decoded result.
 
@@ -132,7 +132,7 @@ readonly optimisticUpdate?: (
 ) => readonly QueryPatch[];
 ```
 
-Defined in: [packages/ui/src/Command.ts:137](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L137)
+Defined in: [packages/ui/src/Command.ts:137](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/Command.ts#L137)
 
 Builds patches with a query's `patch` or `patchAll`, or a page query's
 `patchItems`. Convex applies them when the mutation starts, replays them
@@ -161,7 +161,7 @@ interface Options<
 >
 ```
 
-Defined in: [packages/ui/src/Command.ts:67](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L67)
+Defined in: [packages/ui/src/Command.ts:67](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/Command.ts#L67)
 
 Effect UI Command options shared by [Mutation](/api/reference/ui/Command#api-mutation) and [Action](/api/reference/ui/Command#api-action).
 
@@ -179,7 +179,7 @@ Effect UI Command options shared by [Mutation](/api/reference/ui/Command#api-mut
 readonly group?: readonly GroupField_[];
 ```
 
-Defined in: [packages/ui/src/Command.ts:90](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L90)
+Defined in: [packages/ui/src/Command.ts:90](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/Command.ts#L90)
 
 Argument fields whose values split runs into groups, so that `mode` applies
 within a group. Without it, all runs of the Command in one component
@@ -200,7 +200,7 @@ See [Options.invalidates](#api-invalidates-1).
 readonly mode?: Mode;
 ```
 
-Defined in: [packages/ui/src/Command.ts:77](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L77)
+Defined in: [packages/ui/src/Command.ts:77](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/Command.ts#L77)
 
 How a new run relates to runs of the same group that are still going.
 Defaults to `"concurrent"`.
@@ -223,7 +223,7 @@ readonly invalidates?: (
 ) => readonly Target[];
 ```
 
-Defined in: [packages/ui/src/Command.ts:98](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L98)
+Defined in: [packages/ui/src/Command.ts:98](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/Command.ts#L98)
 
 Queries to invalidate when the run settles. A query defined with
 `Query.Service` follows the server on its own, so this is for entries that
@@ -246,7 +246,7 @@ readonly writes?: (
 ) => readonly Write<Any>[];
 ```
 
-Defined in: [packages/ui/src/Command.ts:106](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L106)
+Defined in: [packages/ui/src/Command.ts:106](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/Command.ts#L106)
 
 Values to write into query entries from the run's decoded result.
 
@@ -274,7 +274,7 @@ const Action: <Self>() => <
 ) => FromRef<Self, Key, Action_, GroupField_>;
 ```
 
-Defined in: [packages/ui/src/Command.ts:340](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L340)
+Defined in: [packages/ui/src/Command.ts:340](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/Command.ts#L340)
 
 Defines an Effect UI Command service that runs a public Confect action. The
 ref supplies the argument, result, and error schemas, and the class's `layer`
@@ -323,7 +323,7 @@ const Mutation: <Self>() => <
 ) => FromRef<Self, Key, Mutation_, GroupField_>;
 ```
 
-Defined in: [packages/ui/src/Command.ts:300](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L300)
+Defined in: [packages/ui/src/Command.ts:300](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/Command.ts#L300)
 
 Defines an Effect UI Command service that runs a public Confect mutation. The
 ref supplies the argument, result, and error schemas, and the class's `layer`
@@ -412,7 +412,7 @@ type Error<Ref_ extends Ref.AnyConfect> =
   | ReturnsDecodingError;
 ```
 
-Defined in: [packages/ui/src/Command.ts:27](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L27)
+Defined in: [packages/ui/src/Command.ts:27](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/Command.ts#L27)
 
 Failures a Command service can end with: an error declared by the ref or its
 middleware, a `WebSocketClientError` for any other failure of the request,
@@ -442,7 +442,7 @@ interface Service<
 >
 ```
 
-Defined in: [packages/ui/src/Command.ts:149](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L149)
+Defined in: [packages/ui/src/Command.ts:149](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/Command.ts#L149)
 
 Effect UI Command service class for a Confect mutation or action ref, as
 returned by the [Mutation](/api/reference/ui/Command#api-mutation) and [Action](/api/reference/ui/Command#api-action) constructors. It has every
@@ -534,7 +534,7 @@ readonly layer: Layer<
 >;
 ```
 
-Defined in: [packages/ui/src/Command.ts:170](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L170)
+Defined in: [packages/ui/src/Command.ts:170](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/Command.ts#L170)
 
 Layer that runs the ref through the application's `WebSocketClient`.
 
@@ -566,7 +566,7 @@ type FromRef<
 >;
 ```
 
-Defined in: [packages/ui/src/Command.ts:45](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L45)
+Defined in: [packages/ui/src/Command.ts:45](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/Command.ts#L45)
 
 The class type [Mutation](/api/reference/ui/Command#api-mutation) and [Action](/api/reference/ui/Command#api-action) return for a ref: a
 [Service](/api/reference/ui/Command#api-service) typed by the ref's arguments, result, and [Error](/api/reference/ui/Command#api-error).
@@ -586,7 +586,7 @@ type GroupField<Ref_ extends Ref.AnyConfect> =
   Command.GroupField<ArgsSchema<Ref_>>;
 ```
 
-Defined in: [packages/ui/src/Command.ts:58](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L58)
+Defined in: [packages/ui/src/Command.ts:58](https://github.com/rjdellecese/confect/blob/2ddeb2b7900bb5401a6b7c539b579c09b4bba4ec/packages/ui/src/Command.ts#L58)
 
 Argument fields of a ref that a Command's `group` may name: those whose
 encoded form is JSON.
