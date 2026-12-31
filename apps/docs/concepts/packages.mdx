@@ -510,10 +510,11 @@ const built = await Effect.runPromise(
 );
 ```
 
-On the deployment host, read the saved UTF-8 text and pass it unchanged
-to `Deployment.push`. It verifies the artifact before uploading. Call
-`Artifact.decode` yourself only if you want to inspect the artifact offline
-or need a verified object, as in the [Alchemy example](#deploy-a-saved-artifact-with-alchemy).
+On the deployment host, call `Artifact.decode` once on the saved UTF-8 text.
+Pass the verified object to `Deployment.evaluate`, `Deployment.push` or
+[Alchemy](#deploy-a-saved-artifact-with-alchemy). If you're deploying in the
+build process, pass the result of `Artifact.fromProjectBundle` directly.
+The CLI decodes the file for you when you use `--artifact`.
 
 <Warning>
   An artifact contains server code and source maps. Only you and your deployment
@@ -523,9 +524,15 @@ or need a verified object, as in the [Alchemy example](#deploy-a-saved-artifact-
   destination directory because new files inherit its permissions.
 </Warning>
 
+### Artifact format compatibility
+
+The current writer emits **version 1** and the reader supports **version 1 only**. Compatibility depends on the artifact's `contents.version`, not on matching Confect package versions. `Artifact.decode` and `confect deploy --artifact` reject unsupported versions with `UnsupportedVersionError` before upload. Don't edit the version to bypass the check.
+
+For promotion or code rollback, keep the original file and pin a CLI or `@confect/bundle` reader that supports its format. Check support before upgrading: future readers need not support every past format. Reading the artifact doesn't guarantee that a deployment still accepts the protocol or settings. Redeploying old code doesn't restore data, and rebuilding from source need not produce identical bytes.
+
 Version 1 is canonical UTF-8 JSON. Transfer the bytes unchanged, without reformatting or appending a newline. The digest covers the format version, root and child definitions, mounts, module paths, runtimes, imports, JavaScript, maps and deployment options. Build warnings, watch paths, target URLs and credentials aren't part of the format.
 
-`Artifact.decode` checks the digest and verifies the module and component graphs offline, including the root schema, chunk references and runtime boundaries. It doesn't execute the app or predict whether a backend will accept the deployment. An artifact can be decoded on either build host. Rebuilding byte-for-byte requires the same source files, tool versions and dependency layout.
+`Artifact.decode` checks the digest and verifies the module and component graphs offline, including the root schema, chunk references and runtime boundaries. It doesn't execute the app or contact a deployment. You can decode on either build host.
 
 An artifact includes only chunks reachable from entry points. It renames chunks in traversal order and updates import targets and source map links, so an upstream map's build directory doesn't affect the filenames. Source maps keep package-relative paths and use indexed labels for sources outside the package and upstream URLs.
 
@@ -551,9 +558,10 @@ Convex installs by name and version, not from your lockfile. Ordinary transitive
 
 ## Deploy to an existing target
 
-Install `@confect/deploy` on the machine that will upload your app. Supply [`Deployment.Target`](/api/reference/deploy/Deployment) with the deployment's HTTPS origin and a redacted deploy or admin key. For local development you can also use HTTP on `localhost`, `127.0.0.1` or `[::1]`. Don't include a path, query, fragment or credentials in the URL.
+Install `@confect/deploy` and `@confect/bundle` on the machine that will upload your saved build. Supply [`Deployment.Target`](/api/reference/deploy/Deployment) with the deployment's HTTPS origin and a redacted deploy or admin key. For local development you can also use HTTP on `localhost`, `127.0.0.1` or `[::1]`. Don't include a path, query, fragment or credentials in the URL.
 
 ```ts
+import { Artifact } from "@confect/bundle";
 import { Deployment } from "@confect/deploy";
 import * as Effect from "effect/Effect";
 import type * as Redacted from "effect/Redacted";
@@ -563,15 +571,16 @@ declare const adminKey: Redacted.Redacted<string>;
 declare const artifactText: string;
 
 const onTarget = Effect.provideService(Deployment.Target, { url, adminKey });
+const artifact = await Effect.runPromise(Artifact.decode(artifactText));
 const evaluation = await Effect.runPromise(
-  Deployment.evaluate(artifactText).pipe(onTarget),
+  Deployment.evaluate(artifact).pipe(onTarget),
 );
 console.log(evaluation.digest, evaluation.indexChanges);
 ```
 
-`Deployment.evaluate` verifies the saved text, then **uploads code and source maps** for remote analysis. It reports index additions and removals when available. It doesn't commit, validate existing documents or produce a complete diff. Use `Artifact.decode` instead for offline verification.
+`Deployment.evaluate` **uploads code and source maps** for remote analysis. It reports index additions and removals when available. It doesn't commit, validate existing documents or produce a complete diff. For offline verification, stop after `Artifact.decode`.
 
-To replace the deployed app, run `Deployment.push(artifactText).pipe(onTarget)` as a separate effect. You don't need the project checkout or the Convex CLI. To build and push from source instead, use `Deployment.buildAndPush(".").pipe(onTarget)` with the filesystem and path services you used to build the project. Only deploy trusted builds and run one writer per deployment.
+To replace the deployed app, run `Deployment.push(artifact).pipe(onTarget)` as a separate effect. You don't need the project checkout or the Convex CLI. To build and push from source instead, use `Deployment.buildAndPush(".").pipe(onTarget)` with the filesystem and path services you used to build the project. Only deploy trusted builds and run one writer per deployment.
 
 The deployment client can't preserve the exact component mount name `__proto__` in requests and responses. `evaluate`, `push` and `buildAndPush` fail with `UnsupportedMountNameError` before uploading if any mount uses that name, including a nested mount. Rename it and rebuild the artifact. This restriction doesn't apply to compiling or decoding artifacts.
 

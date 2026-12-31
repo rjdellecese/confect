@@ -107,6 +107,8 @@ export interface Contents extends Schema.Schema.Type<
   typeof ArtifactContents.Contents
 > {}
 
+const ArtifactTypeId = Symbol.for("~@confect/bundle/Artifact");
+
 class ArtifactProto {
   readonly #contents: Contents;
   constructor(
@@ -117,6 +119,9 @@ class ArtifactProto {
   }
   get contents(): Contents {
     return this.#contents;
+  }
+  get [ArtifactTypeId]() {
+    return #contents in this ? this.#contents.version : undefined;
   }
 }
 
@@ -130,6 +135,13 @@ class ArtifactProto {
  * @see {@link encode} to save the complete artifact.
  */
 export interface Artifact extends ArtifactProto {}
+
+/**
+ * @internal
+ */
+export const isArtifact = (value: unknown): value is Artifact =>
+  Predicate.hasProperty(value, ArtifactTypeId) &&
+  value[ArtifactTypeId] === ArtifactContents.Contents.fields.version.literal;
 
 const Envelope = Schema.fromJsonString(
   Schema.Struct({
@@ -185,11 +197,9 @@ const verify = Effect.fnUntraced(function* ({
  * Application code can contain secrets. Don't hard-code credentials or log the
  * contents.
  *
- * The returned artifact is already verified. Encode it only for storage or
- * transfer. A deployment job can pass the saved text to `Deployment.push` from
- * `@confect/deploy`, which verifies it before uploading. Use {@link decode} if
- * you need to inspect a received artifact offline or pass the verified object
- * to another consumer, such as `@confect/alchemy`.
+ * Pass the verified object directly to `Deployment.evaluate`, `Deployment.push`
+ * or `@confect/alchemy`. Encode it only for storage or transfer. Use
+ * {@link decode} once when reading a saved artifact.
  *
  * **Example** (Save a release for a separate deployment job)
  *
@@ -257,6 +267,13 @@ export const encode = ({
 /**
  * Verifies the format, digest, files and dependency graph without loading the
  * project, running bundled code or contacting a deployment.
+ *
+ * **Details**
+ *
+ * This reader accepts only version 1 of the canonical UTF-8 JSON format.
+ * Compatibility depends on the format version, not the Confect package version.
+ * Other integer versions fail with {@link UnsupportedVersionError}. Retain a
+ * compatible reader if you plan to deploy the artifact later.
  *
  * **Gotchas**
  *

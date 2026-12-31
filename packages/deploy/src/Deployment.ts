@@ -35,6 +35,7 @@ export {
  * **Example** (Uploading a saved artifact for analysis)
  *
  * ```ts
+ * import { Artifact } from "@confect/bundle";
  * import { Deployment } from "@confect/deploy";
  * import * as Effect from "effect/Effect";
  * import type * as Redacted from "effect/Redacted";
@@ -44,7 +45,8 @@ export {
  * declare const artifactText: string;
  *
  * const evaluation = await Effect.runPromise(
- *   Deployment.evaluate(artifactText).pipe(
+ *   Artifact.decode(artifactText).pipe(
+ *     Effect.flatMap(Deployment.evaluate),
  *     Effect.provideService(Deployment.Target, { url, adminKey }),
  *   ),
  * );
@@ -90,6 +92,11 @@ const target = Effect.gen(function* () {
 });
 
 /**
+ * @internal
+ */
+export const validateTarget = Effect.asVoid(target);
+
+/**
  * Artifact digest and total index additions and removals predicted by the
  * deployment across all mounted components. A missing index report yields
  * `null`, not zero counts.
@@ -114,13 +121,14 @@ export interface Commit {
 }
 
 /**
- * Target, mount name, transport and protocol failures shared by remote analysis
- * and deployment.
+ * Invalid targets, unchecked artifacts, unsupported mounts and transport or
+ * protocol failures shared by remote analysis and deployment.
  *
  * @category Errors
  */
 export type RequestError =
   | Failure.InvalidTargetError
+  | Artifact.InvalidArtifactError
   | Failure.UnsupportedMountNameError
   | Failure.RequestRejectedError
   | Failure.TransportError
@@ -128,11 +136,11 @@ export type RequestError =
   | Failure.InvalidResponseError;
 
 /**
- * Failures verifying or uploading a saved artifact for analysis.
+ * Failures uploading a checked artifact for analysis.
  *
  * @category Errors
  */
-export type EvaluationError = Artifact.DecodeError | RequestError;
+export type EvaluationError = RequestError;
 
 /**
  * Failures deploying an already verified build, including a lost commit
@@ -147,11 +155,11 @@ export type CommitError =
   | Failure.UnknownCommitOutcomeError;
 
 /**
- * Failures verifying, staging or committing a saved artifact.
+ * Failures staging or committing a checked artifact.
  *
  * @category Errors
  */
-export type PushError = Artifact.DecodeError | CommitError;
+export type PushError = CommitError;
 
 /**
  * Failures discovering, building, staging or committing a project.
@@ -161,12 +169,11 @@ export type PushError = Artifact.DecodeError | CommitError;
 export type BuildAndPushError =
   | Project.DiscoveryError
   | Bundle.ProjectBuildError
-  | Artifact.InvalidArtifactError
   | CommitError;
 
 /**
- * Verifies canonical artifact text and uploads code and maps for remote
- * analysis without staging or committing the push.
+ * Uploads a checked artifact's code and maps for remote analysis without
+ * staging or committing the push.
  *
  * **Gotchas**
  *
@@ -178,18 +185,23 @@ export type BuildAndPushError =
  * @see {@link Artifact.decode} for offline verification.
  */
 export const evaluate: (
-  artifactText: string,
+  artifact: Artifact.Artifact,
 ) => Effect.Effect<Evaluation, EvaluationError, Target> = Effect.fn(
   "Deployment.evaluate",
-)(function* (artifactText) {
+)(function* (artifact) {
   const deploymentTarget = yield* target;
-  const artifact = yield* Artifact.decode(artifactText);
   return yield* Push.evaluate(deploymentTarget, artifact);
 });
 
 /**
- * Verifies canonical artifact text, uploads the app and waits for schema
- * validation before committing. No project files or build services are needed.
+ * Uploads a checked artifact and waits for schema validation before committing.
+ * No project files or build services are needed.
+ *
+ * **Details**
+ *
+ * Pass the result of {@link Artifact.fromProjectBundle} directly. For a saved
+ * release, use {@link Artifact.decode} once when reading the file. You can use
+ * the same artifact for both {@link evaluate} and `push`.
  *
  * **Gotchas**
  *
@@ -197,13 +209,10 @@ export const evaluate: (
  * confirmed race restarts staging once. After `UnknownCommitOutcomeError` or
  * interruption during commit, check the deployment before retrying.
  *
- * Pass the saved UTF-8 text unchanged. Don't call `Artifact.decode` first: this
- * operation verifies the text itself. To deploy from source without saving an
- * artifact, use {@link buildAndPush}.
- *
  * **Example** (Commit a trusted release without its source checkout)
  *
  * ```ts
+ * import { Artifact } from "@confect/bundle";
  * import { Deployment } from "@confect/deploy";
  * import * as NodeServices from "@effect/platform-node/NodeServices";
  * import * as Config from "effect/Config";
@@ -216,9 +225,10 @@ export const evaluate: (
  *     const artifactText = yield* fs.readFileString(
  *       "../private/release.json",
  *     );
+ *     const artifact = yield* Artifact.decode(artifactText);
  *     const url = yield* Config.String("CONFECT_DEPLOY_URL");
  *     const adminKey = yield* Config.Redacted("CONFECT_DEPLOY_KEY");
- *     return yield* Deployment.push(artifactText).pipe(
+ *     return yield* Deployment.push(artifact).pipe(
  *       Effect.provideService(Deployment.Target, { url, adminKey }),
  *     );
  *   }).pipe(Effect.provide(NodeServices.layer)),
@@ -232,11 +242,10 @@ export const evaluate: (
  * @see {@link buildAndPush} to build from source.
  */
 export const push: (
-  artifactText: string,
+  artifact: Artifact.Artifact,
 ) => Effect.Effect<Commit, PushError, Target> = Effect.fn("Deployment.push")(
-  function* (artifactText) {
+  function* (artifact) {
     const deploymentTarget = yield* target;
-    const artifact = yield* Artifact.decode(artifactText);
     return yield* Push.commit(deploymentTarget, artifact);
   },
 );

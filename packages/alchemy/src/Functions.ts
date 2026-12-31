@@ -2,7 +2,7 @@
  * Alchemy owns the resource lifecycle. Confect pushes the app to an existing
  * deployment and never provisions, clears or deletes that deployment.
  */
-import { Artifact } from "@confect/bundle";
+import type { Artifact } from "@confect/bundle";
 import { Deployment } from "@confect/deploy";
 import * as Diff from "alchemy/Diff";
 import * as Output from "alchemy/Output";
@@ -351,8 +351,7 @@ const lifecycle = (
     reconcile: Effect.fn("Functions.reconcile")(function* ({ fqn, news }) {
       const release = yield* lookup(fqn);
       const origin = yield* Effect.fromResult(authorize(release, news));
-      const artifactText = yield* Artifact.encode(release.artifact);
-      const commit = yield* Deployment.push(artifactText).pipe(
+      const commit = yield* Deployment.push(release.artifact).pipe(
         Effect.provideService(Deployment.Target, release.target),
       );
       return {

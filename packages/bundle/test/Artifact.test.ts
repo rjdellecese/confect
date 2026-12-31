@@ -249,6 +249,33 @@ it.effect(
 );
 
 it.effect(
+  "reads and writes canonical version 1 bytes and rejects other wire versions",
+  () =>
+    Effect.gen(function* () {
+      const text = yield* encode(contents);
+      const artifact = yield* Artifact.decode(text);
+      expect(artifact.contents.version).toBe(1);
+      expect(artifact.digest).toBe(
+        "0771a9839358de771b8a5e88058eca33bcd92e02e4f7cfb617ce6cd5e3ad7ad4",
+      );
+      const saved = yield* Artifact.encode(artifact);
+      expect(saved).toBe(text);
+      expect(Artifact.isArtifact(artifact)).toBe(true);
+      expect(Artifact.isArtifact({ digest: artifact.digest, contents })).toBe(
+        false,
+      );
+      for (const version of [0, 2]) {
+        const unsupported = yield* encode({ ...contents, version });
+        const failure = yield* Effect.flip(Artifact.decode(unsupported));
+        expect(failure).toMatchObject({
+          _tag: "UnsupportedVersionError",
+          version,
+        });
+      }
+    }),
+);
+
+it.effect(
   "checks version, canonical text and integrity before interpreting modules",
   () =>
     Effect.gen(function* () {

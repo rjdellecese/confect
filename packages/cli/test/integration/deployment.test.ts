@@ -513,6 +513,11 @@ layer(NodeServices.layer, {
           "Cannot read --artifact",
         );
         yield* rejected(args, "InvalidArtifactError");
+        yield* write(
+          "bad.json",
+          `{"digest":"${String.repeat("0", 64)}","contents":{"version":2}}`,
+        );
+        yield* rejected(args, "UnsupportedVersionError");
         yield* rejected([...build, "--watch"], "--watch requires");
         yield* rejected(
           ["build", "--target", "convex", "--out", "bad.json"],
