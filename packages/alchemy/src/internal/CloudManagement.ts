@@ -1,7 +1,6 @@
 import type { ManagementApi, ManagementClient } from "@confect/platform";
 import * as Effect from "effect/Effect";
 import * as String from "effect/String";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as CloudError from "./CloudError";
 import type * as CloudTarget from "./CloudTarget";
 
@@ -13,7 +12,6 @@ export const request = <A, E extends { readonly _tag: string }>(
   effect: Effect.Effect<A, E>,
 ) =>
   effect.pipe(
-    Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
     Effect.withTracerEnabled(false),
     Effect.timeout("30 seconds"),
     Effect.mapError(({ _tag }) =>
@@ -70,12 +68,7 @@ export const attributes = Effect.fnUntraced(function* (
   ) {
     return yield* CloudError.IdentityError.make({ field: "deployment" });
   }
-  const url = String.replace(/\/$/u, "")(deployment.deploymentUrl);
-  const match =
-    /^https:\/\/([a-z0-9-]+)(?:\.[a-z0-9-]+)?\.convex\.cloud$/u.exec(url);
-  if (match === null || match[1] !== deployment.name || match[0] !== url) {
-    return yield* CloudError.IdentityError.make({ field: "origin" });
-  }
+  const url = deployment.deploymentUrl;
   return {
     teamId: properties.teamId,
     projectId: deployment.projectId,

@@ -37,7 +37,6 @@ export class IdentityError extends Schema.TaggedError<IdentityError>()(
       "team",
       "project",
       "deployment",
-      "origin",
       "project name",
       "deployment reference",
     ]),

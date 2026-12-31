@@ -142,7 +142,7 @@ const harness = Effect.gen(function* () {
             if (
               url.origin !== "https://api.convex.dev" ||
               headers.get("authorization") !== `Bearer ${token}` ||
-              init?.redirect !== "error"
+              init?.redirect !== "manual"
             ) {
               issue("unexpected management request");
             }
@@ -407,6 +407,13 @@ layer(NodeServices.layer)("Cloud lifecycle", (it) => {
       }),
   );
   it.effect.each([
+    {
+      kind: "local",
+      creator: 1,
+      port: 3210,
+      deviceName: "local",
+      isActive: true,
+    },
     { id: 2 },
     { projectId: 13 },
     { reference: "other" },
