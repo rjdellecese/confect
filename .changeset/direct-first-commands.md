@@ -12,11 +12,11 @@ Make direct development and offline builds the defaults for `@confect/cli`.
 
 To keep generating helpers and Convex wrappers without pushing, update your scripts before running them:
 
-**Before:**
+**Before** (old scripts, do not run):
 
 ```sh
-confect codegen
-confect dev
+# confect codegen
+# confect dev
 ```
 
 **After:**

@@ -2,6 +2,7 @@ import * as Artifact from "@confect/bundle/Artifact";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, expect, layer } from "@effect/vitest";
+import * as Array from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -202,9 +203,14 @@ layer(NodeServices.layer, {
     60_000,
   );
 
-  it.effect.each(BinaryConsumer.Runtime.literals)(
-    "blocks pushes on unowned helpers and publishes each fixed revision once on %s",
-    (runtime) =>
+  it.effect.each(
+    Array.flatMap(BinaryConsumer.Runtime.literals, (runtime) => [
+      { runtime, linkedParent: false },
+      { runtime, linkedParent: true },
+    ]),
+  )(
+    "blocks pushes on unowned helpers and publishes each fixed revision once on $runtime (linked parent: $linkedParent)",
+    ({ runtime, linkedParent }) =>
       Effect.gen(function* () {
         const {
           requested,
@@ -215,12 +221,21 @@ layer(NodeServices.layer, {
           absolutePath,
           exists,
         } = yield* application;
-        const refs = "confect/_generated/refs.ts";
-        const table = "confect/tables/tasks.ts";
-        const helper = "confect/_generated/tables/tasks.ts";
+        if (linkedParent) {
+          yield* fileSystem.makeDirectory(absolutePath("src"));
+          yield* fileSystem.symlink(
+            absolutePath("src"),
+            absolutePath("backend"),
+          );
+          yield* write("convex.json", `{"functions":"backend/functions"}`);
+        }
+        const parent = linkedParent ? "src/" : "";
+        const refs = `${parent}confect/_generated/refs.ts`;
+        const table = `${parent}confect/tables/tasks.ts`;
+        const helper = `${parent}confect/_generated/tables/tasks.ts`;
         const tableSource = `import { Table } from "@confect/core"; export default Table.make(() => ({}));`;
         yield* write(
-          "confect/jobs.spec.ts",
+          `${parent}confect/jobs.spec.ts`,
           `
           import { FunctionSpec, GroupSpec } from "@confect/core";
           import * as Schema from "effect/Schema";
@@ -229,7 +244,7 @@ layer(NodeServices.layer, {
           }));`,
         );
         yield* write(
-          "confect/jobs.impl.ts",
+          `${parent}confect/jobs.impl.ts`,
           `
           import * as NodeFileSystem from "node:fs";
           import * as Effect from "effect/Effect";
@@ -248,7 +263,7 @@ layer(NodeServices.layer, {
         expect(requested).not.toHaveBeenCalled();
         const manualRefs = yield* read(refs);
         expect(manualRefs).toBe("manual");
-        yield* fileSystem.remove(absolutePath("confect/_generated"), {
+        yield* fileSystem.remove(absolutePath(`${parent}confect/_generated`), {
           recursive: true,
         });
         yield* expectReport("RequestRejectedError");
@@ -262,12 +277,23 @@ layer(NodeServices.layer, {
         yield* expectReport("RequestRejectedError");
         const removedTable = yield* exists(helper);
         expect(removedTable).toBe(false);
-        const evaluations = yield* read("evaluations");
+        const evaluations = yield* read(`${parent}evaluations`);
         expect(evaluations).toBe("run\nrun\nrun\nrun\n");
+        const server = `${parent}confect/_generated/server.ts`;
+        const generatedServer = yield* read(server);
+        yield* write(server, "edited helper");
+        yield* expectReport("ModifiedOutputError");
+        expect(requested).toHaveBeenCalledTimes(3);
+        const preserved = yield* read(server);
+        expect(preserved).toBe("edited helper");
+        yield* write(server, generatedServer);
+        yield* expectReport("RequestRejectedError");
         yield* write(table, `throw new Error("private-source-literal");`);
         yield* expectReport("ImportError");
-        expect(requested).toHaveBeenCalledTimes(3);
-        const functionsDirectoryExists = yield* exists("convex");
+        expect(requested).toHaveBeenCalledTimes(4);
+        const functionsDirectoryExists = yield* exists(
+          linkedParent ? "src/functions" : "convex",
+        );
         expect(functionsDirectoryExists).toBe(false);
       }),
     60_000,

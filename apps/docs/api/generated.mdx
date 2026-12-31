@@ -139,6 +139,8 @@ See [The spec/impl model](/concepts/spec-impl-model) and [HTTP API](/server/http
 
 ## Deployment schema
 
+Run `confect build --target convex` to write this file. Neither `confect codegen` nor direct `confect dev` refreshes it.
+
 ```ts
 import convexSchema from "./_generated/convexSchema";
 ```
@@ -151,7 +153,7 @@ The default export is a Convex `SchemaDefinition` containing every table's deplo
   only the `_generated/tables/<name>` handles those functions use.
 </Warning>
 
-For tests, import `schema` **as a type**, and `tableNames` and `convexSchema` as values. Call [`TestConfect.layer<typeof schema>(tableNames, convexSchema, modules)`](/api/reference/test/TestConfect), where `modules` is the Convex modules glob. See [Testing setup](/guides/testing#setup).
+For tests, import `schema` **as a type**, and `tableNames` and `convexSchema` as values. Call [`TestConfect.layer<typeof schema>(tableNames, convexSchema, modules)`](/api/reference/test/TestConfect), where `modules` is the Convex modules glob. Include current wrappers and the SDK's `_generated/` directory. See [Testing setup](/guides/testing#setup).
 
 ## Components
 
@@ -164,9 +166,11 @@ import type { Components } from "./_generated/components";
 
 Pass entries to component clients or their function references to native Convex APIs. They are Convex references, not Confect codec-bearing refs, and accessing the registry does not invoke a function.
 
-Use this module for component references in implementations. Confect can generate the registry without the Convex SDK, but other runtime imports from `convex/_generated/` need that SDK first. See [Components](/server/components) for installation and usage.
+Use this module for component references in implementations. When the app resolves a different copy of the component than the one mounted, the registry falls back to generic references. Direct commands supply supported SDK values in memory. For conventional generation with SDK runtime imports, [prepare the Convex SDK](/concepts/packages#prepare-the-convex-sdk) first. See [Components](/server/components) for installation and usage.
 
 ## Generated deployment glue
+
+Direct builds use these modules in memory. To update them on disk for tests or the Convex CLI, run `confect build --target convex` after changing tables or functions.
 
 `_generated/registeredFunctions/<path>.ts` binds one function group to its implementation. Generated `convex/<path>.ts` exposes that group's registered functions to Convex. These are deployment artifacts, not the helpers you import to call functions; use `refs` and the appropriate client or runner instead.
 

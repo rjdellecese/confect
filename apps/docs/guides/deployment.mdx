@@ -106,12 +106,17 @@ the same time. A broken edit leaves the last successful deployment in place.
 
 `confect dev` updates `confect/_generated/` before each push. If you aren't
 running that watcher, use `pnpm exec confect codegen` to refresh helpers and
-types for editors, clients and tests without pushing. Neither command needs
+types for editors and clients without pushing. Neither command needs
 a functions directory. `confect build` and `confect deploy` don't write helpers.
 
+For [`@confect/test`](/guides/testing#setup), follow the steps below even if
+your app doesn't import the SDK. Helper-only generation leaves the deployment
+schema, registrations and wrappers missing or stale. The test module glob also
+needs the SDK's `_generated/` directory.
+
 Confect supplies [supported SDK values](/concepts/packages#bundle-a-project-with-components)
-in memory for these commands, not declarations for TypeScript. If you need
-Convex SDK types or want to use the Convex CLI, stop the direct watcher and
+in memory for direct commands, not declarations for TypeScript. For tests,
+Convex SDK types or the Convex CLI, stop the direct watcher and
 create the configured functions directory (`convex/` by default).
 
 1. **Bootstrap only if necessary.** If your code imports runtime values
@@ -125,8 +130,9 @@ create the configured functions directory (`convex/` by default).
    `pnpm exec confect build --target convex` once or `pnpm exec confect dev --target convex` to watch.
    Neither pushes. Keep the [ownership manifest](/concepts/packages#keep-generated-files-together)
    with the generated files.
-3. **Refresh SDK types if needed.** Run `pnpm exec convex codegen` if you
-   use SDK types and the functions, schema or component mounts changed.
+3. **Restore or refresh the SDK.** Restore the matching SDK for offline tests.
+   Run `pnpm exec convex codegen` if you need to generate it or refresh types
+   after changing functions, schema or component mounts.
    Convex reads the wrappers, so running it only before step 2 can leave
    those types stale. `convex dev` and `convex deploy` regenerate by default
    but also push code. You don't need another Confect run just because

@@ -977,31 +977,48 @@ const reconcile: (
     });
     const batch = yield* WatchBatch.current;
     if (batch !== undefined) {
-      const { acknowledgeOutput } = batch.inputs;
-      if (manifestText !== undefined) {
-        yield* acknowledgeOutput(writePlan.manifestFilePath, manifestText);
-      }
-      for (const {
-        installation: { outputFile },
-      } of writePlan.writes) {
-        yield* acknowledgeOutput(
-          outputFile.absoluteFilePath,
-          outputFile.sourceText,
-        );
-      }
-      for (const { origin } of writePlan.staleOwnedModules) {
-        yield* acknowledgeOutput(origin.absoluteFilePath, undefined);
-      }
-      if (outputs.helpersOnly && batch.target === "Bundle") {
-        yield* batch.inputs.acknowledgeHelperEntries(
-          path,
-          outputDirectories.confectDirectory,
-          [
-            ...writeResult.writtenFilePaths,
-            ...(manifestText === undefined ? [] : [writePlan.manifestFilePath]),
-          ],
-          writeResult.removedFilePaths,
-        );
+      const { confectDirectory, physicalConfectDirectory } = outputDirectories;
+      const directHelpers = outputs.helpersOnly && batch.target === "Bundle";
+      const roots =
+        directHelpers && physicalConfectDirectory !== confectDirectory
+          ? [confectDirectory, physicalConfectDirectory]
+          : [confectDirectory];
+      const written = [
+        ...Array.map(
+          writePlan.writes,
+          ({ installation }) => installation.outputFile,
+        ),
+        ...(manifestText === undefined
+          ? []
+          : [
+              {
+                absoluteFilePath: writePlan.manifestFilePath,
+                sourceText: manifestText,
+              },
+            ]),
+      ];
+      for (const root of roots) {
+        const outputPath = (filePath: string) =>
+          root === confectDirectory
+            ? filePath
+            : path.join(root, path.relative(confectDirectory, filePath));
+        const { acknowledgeOutput } = batch.inputs;
+        for (const { absoluteFilePath, sourceText } of written) {
+          yield* acknowledgeOutput(outputPath(absoluteFilePath), sourceText);
+        }
+        for (const filePath of writeResult.removedFilePaths) {
+          yield* acknowledgeOutput(outputPath(filePath), undefined);
+        }
+        if (directHelpers) {
+          yield* batch.inputs.acknowledgeHelperEntries(
+            path,
+            root,
+            Array.map(written, ({ absoluteFilePath }) =>
+              outputPath(absoluteFilePath),
+            ),
+            Array.map(writeResult.removedFilePaths, outputPath),
+          );
+        }
       }
     }
     return writeResult;

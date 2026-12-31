@@ -19,8 +19,9 @@ description: "Understand the packages that make up the Confect ecosystem."
 | [`@confect/test`](https://www.npmjs.com/package/@confect/test)     | Utilities for testing Confect apps without a live Convex backend |
 
 We recommend [deploying directly with Confect](#build-and-deploy-directly-with-the-cli).
-The development watcher also refreshes Confect helpers for editors, clients
-and tests. To migrate
+The development watcher also refreshes Confect helpers for editors and clients.
+For [`@confect/test`](/guides/testing#setup), use `confect build --target convex`
+and the Convex SDK to keep test modules current. To migrate
 an existing app or use the Convex CLI instead, follow [Migrate and deploy a
 Confect app](/guides/deployment).
 

@@ -56,8 +56,9 @@ const pool = new Workpool(components.workpool, {
   The registry lists only direct mounts. Confect looks for `ComponentApi` in the
   package's `_generated/component.js` export or, for a local component, in the
   `_generated/` directory beside its definition. If an alias selects a local
-  component, Confect uses its types, not the package's. Without that API, the
-  component still works at runtime but won't get precise types.
+  component, Confect uses its types, not the package's. If the API is missing or
+  a workspace installer mounts a different package copy than the app resolves,
+  the registry uses generic references instead.
 </Note>
 
 ## Defining functions for components

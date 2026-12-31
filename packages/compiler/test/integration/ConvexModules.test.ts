@@ -526,13 +526,17 @@ import cache from "helper/cache/convex.config";`;
         yield* writeFile("confect/app.ts", publicImport);
         const unusedImport = yield* Effect.flip(write);
         expect(unusedImport._tag).toBe("InaccessibleComponentError");
-        for (const directory of [
-          "helper/node_modules/cache",
-          "node_modules/cache",
-        ]) {
+        for (const [directory, operation] of [
+          ["helper/node_modules/cache", "v2"],
+          ["node_modules/cache", "v1"],
+        ] as const) {
           yield* writeFile(
             `${directory}/package.json`,
-            `{"name":"cache","type":"module","exports":{"./convex.config":"./convex.config.js"}}`,
+            `{"name":"cache","type":"module","exports":{"./convex.config":"./convex.config.js","./_generated/component.js":"./component.d.ts"}}`,
+          );
+          yield* writeFile(
+            `${directory}/component.d.ts`,
+            `export type ComponentApi<Name> = { ${operation}: Name };`,
           );
           yield* writeFile(
             `${directory}/convex.config.js`,
@@ -541,6 +545,20 @@ export default defineComponent("cache");`,
           );
         }
         yield* writeInstaller("cache/convex.config");
+        yield* writeFile("confect/app.ts", appSource);
+        const confectApp = yield* Project.discover(packageRoot).pipe(
+          Effect.flatMap(ConfectApp.fromProjectForBundle),
+        );
+        const registry = Array.findFirst(
+          confectApp.helperModules,
+          (helper) =>
+            helper.absoluteFilePath ===
+            absolutePath("confect/_generated/components.ts"),
+        );
+        expect(Option.getOrThrow(registry).sourceText).toContain(
+          `"cache": ReturnType<typeof componentsGeneric>[string]`,
+        );
+        yield* writeFile("confect/app.ts", publicImport);
         const privateDependency = yield* Effect.flip(write);
         expect(privateDependency).toMatchObject({
           _tag: "InaccessibleComponentError",
