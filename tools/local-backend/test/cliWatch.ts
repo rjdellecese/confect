@@ -128,7 +128,6 @@ const exercise = Effect.gen(function* () {
           : ["--no-env-file", "--no-install"]),
         cli,
         "dev",
-        "--direct",
         "--url",
         proxy.url,
       ],
@@ -176,6 +175,12 @@ const exercise = Effect.gen(function* () {
   });
   const { child, expectReport } = yield* startWatcher();
   const first = yield* proxy.nextConfirmation;
+  for (const helper of ["refs.ts", "components.ts", "server.ts"]) {
+    const exists = yield* fileSystem.exists(
+      destination(`confect/_generated/${helper}`),
+    );
+    NodeAssert.ok(exists);
+  }
   yield* expectRevision(1);
   for (const revision of [2, 3, 4]) {
     yield* writeRevision(revision);
@@ -225,7 +230,8 @@ const exercise = Effect.gen(function* () {
   ]);
   for (const name of [
     "convex",
-    "confect/_generated",
+    "confect/_generated/registeredFunctions",
+    "confect/_generated/convexSchema.ts",
     "confect/child/_generated",
   ]) {
     const exists = yield* fileSystem.exists(destination(name));

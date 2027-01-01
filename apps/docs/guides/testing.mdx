@@ -30,6 +30,23 @@ bun add -D @confect/test convex-test @effect/vitest
 
 ## Setup
 
+`TestConfect.layer` runs against local Convex modules. `confect codegen` and
+direct `confect dev` refresh helpers, but **not** the deployment schema,
+registrations or wrappers that these tests load.
+
+1. Stop other generation and deployment watchers. Create the configured
+   functions directory (`convex/` by default) if it's missing. If your app
+   imports SDK values at runtime, [prepare the Convex SDK](/guides/deployment#prepare-the-convex-sdk)
+   before generating wrappers.
+2. Run `pnpm exec confect build --target convex` before tests, including in CI.
+   Repeat after table or function changes, or use `pnpm exec confect dev --target convex`
+   to keep the files current without pushing.
+3. Include the matching `convex/_generated/` SDK in the module glob even if
+   your app doesn't import it. Restore it for offline tests or run
+   `pnpm exec convex codegen` to generate or refresh it after the wrappers exist.
+   Check the configured development deployment first: the Convex CLI uploads
+   code for analysis. The tests themselves run offline.
+
 Pass your generated table names, Convex deployment schema, and Convex modules to `TestConfect.layer`. In `TestConfect.run`, `DocumentIds.identify` checks those application tables and the system tables, even if your test deployment has extra tables. Import the Confect schema as a type only.
 
 ```ts test/TestConfect.ts

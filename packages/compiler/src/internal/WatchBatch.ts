@@ -7,7 +7,7 @@ import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Ref from "effect/Ref";
-import type * as Result from "effect/Result";
+import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 import type * as ConfectApp from "../ConfectApp";
 import type * as Project from "../Project";
@@ -152,14 +152,23 @@ const nextInputs = Match.typeTags<State>()({
 /**
  * @internal
  */
-export const watchBuilds = <Build, Failure, Requirements>(
+export const watchBuilds = <
+  Build,
+  Failure,
+  Requirements,
+  WriteError = never,
+  WriteRequirements = never,
+>(
   build: Effect.Effect<Build, Failure, Requirements>,
+  publish?: (
+    build: Build,
+  ) => Effect.Effect<unknown, WriteError, WriteRequirements>,
 ) =>
   Stream.unfold<
     State,
-    Result.Result<Build, Failure> | undefined,
+    Result.Result<Build, Failure | WriteError> | undefined,
     never,
-    Requirements | FileSystem.FileSystem
+    Requirements | WriteRequirements | FileSystem.FileSystem
   >(State.Initial(), (state) =>
     Effect.gen(function* () {
       const previousInputs = yield* nextInputs(state);
@@ -175,7 +184,25 @@ export const watchBuilds = <Build, Failure, Requirements>(
           State.Superseded({ inputs: yield* attempt.baseline }),
         ] as const;
       }
-      const result = attempt.build.value;
+      const prepared = attempt.build.value;
+      const result =
+        publish !== undefined && Result.isSuccess(prepared)
+          ? yield* publish(prepared.success).pipe(
+              Effect.provideService(current, batch),
+              Effect.as(prepared.success),
+              Effect.result,
+            )
+          : prepared;
+      if (
+        publish !== undefined &&
+        Result.isSuccess(prepared) &&
+        (yield* WatchInputs.hasChanged(batch.inputs.snapshot))
+      ) {
+        return [
+          undefined,
+          State.Superseded({ inputs: yield* attempt.baseline }),
+        ] as const;
+      }
       const inputs = yield* Match.valueTags(result, {
         Success: () => batch.inputs.snapshot,
         Failure: () => attempt.settledSnapshot,

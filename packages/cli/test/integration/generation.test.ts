@@ -45,11 +45,76 @@ export const actionName = new Settings(Actions.Dispatch).action;`,
 
 layer(NodeServices.layer, { excludeTestServices: true })("generation", (it) => {
   it.effect.each(BinaryConsumer.Runtime.literals)(
+    "keeps wrapper ownership and removes only stale table helpers during codegen on %s",
+    (runtime) =>
+      Effect.gen(function* () {
+        const {
+          run,
+          read,
+          write,
+          exists,
+          fileSystem,
+          absolutePath,
+          packageRoot,
+        } = yield* application;
+        const generate = run(["codegen"], packageRoot, {}, runtime);
+        const table = "confect/tables/tasks.ts";
+        const helper = "confect/_generated/tables/tasks.ts";
+        const wrapper = "convex/tasks/events.ts";
+        const registration =
+          "confect/_generated/registeredFunctions/tasks/events.ts";
+        const manifest = "confect/_generated/.confect-outputs.json";
+        yield* write(
+          table,
+          `import { Table } from "@confect/core"; export default Table.make(() => ({}));`,
+        );
+        const conventional = run(build, packageRoot, {}, runtime);
+        const initial = yield* conventional;
+        assert.strictEqual(initial.status, 0, initial.output);
+        const wrapperText = yield* read(wrapper);
+        const helperText = yield* read(helper);
+        yield* fileSystem.remove(absolutePath(table));
+        yield* write(helper, "edited");
+        const conflict = yield* generate;
+        expect(conflict.status).toBe(1);
+        expect(conflict.output).toContain("ModifiedOutputError");
+        const preservedHelper = yield* read(helper);
+        expect(preservedHelper).toBe("edited");
+        yield* write(helper, helperText);
+        yield* write(wrapper, "edited wrapper");
+        yield* fileSystem.remove(absolutePath(registration));
+        const generated = yield* generate;
+        assert.strictEqual(generated.status, 0, generated.output);
+        const staleHelperExists = yield* exists(helper);
+        expect(staleHelperExists).toBe(false);
+        const preservedWrapper = yield* read(wrapper);
+        expect(preservedWrapper).toBe("edited wrapper");
+        const updatedManifest = yield* read(manifest);
+        expect(updatedManifest).toContain(wrapper);
+        expect(updatedManifest).toContain(registration);
+        const regenerated = yield* exists(registration);
+        expect(regenerated).toBe(false);
+        const modified = yield* conventional;
+        expect(modified.output).toContain("ModifiedOutputError");
+        yield* write(wrapper, wrapperText);
+        const restored = yield* conventional;
+        assert.strictEqual(restored.status, 0, restored.output);
+        yield* fileSystem.remove(absolutePath(manifest));
+        const unowned = yield* generate;
+        expect(unowned.status).toBe(1);
+        expect(unowned.output).toContain("ModuleConflictError");
+        const adopted = yield* exists(manifest);
+        expect(adopted).toBe(false);
+      }),
+    60_000,
+  );
+
+  it.effect.each(BinaryConsumer.Runtime.literals)(
     "uses the app config and rejects path shortcuts on %s",
     (runtime) =>
       Effect.gen(function* () {
         const { run, write, read, exists, packageRoot } = yield* application;
-        const generate = run(["codegen"], packageRoot, {}, runtime);
+        const generate = run(build, packageRoot, {}, runtime);
         const rejected = Effect.fnUntraced(function* (
           tag: string,
           remedy: string,
@@ -112,7 +177,7 @@ layer(NodeServices.layer, { excludeTestServices: true })("generation", (it) => {
           "confect/tasks/events.spec.ts",
           `throw new Error("unexpected evaluation");`,
         );
-        const failure = yield* run(["codegen"]);
+        const failure = yield* run(build);
         assert.strictEqual(failure.status, 1, failure.output);
         expect(failure.output).toContain("ReadError");
         expect(failure.output).toContain(absolutePath("convex"));

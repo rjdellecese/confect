@@ -181,6 +181,17 @@ const generateConvex = (followEdits: boolean) =>
     Effect.mapError(reportFailure),
   );
 
+const generateHelpers = Effect.fn("Command.generateHelpers")(function* () {
+  yield* reportRuntime;
+  const project = yield* Project.discover(".");
+  const confectApp = yield* ConfectApp.fromProjectForBundle(project);
+  const convexApp = yield* Effect.fromResult(
+    ConvexApp.fromConfectApp(confectApp),
+  );
+  yield* ConvexModules.writeHelpers(convexApp);
+  yield* reportReady(convexApp);
+}, Effect.mapError(reportFailure));
+
 const saveArtifact = Effect.fn("Command.saveArtifact")(function* (
   outputPath: string,
 ) {
@@ -223,7 +234,7 @@ const build = ({ target, watch: followEdits, out }: BuildOptions) =>
   Match.value(target).pipe(
     Match.when("convex", () =>
       Option.isSome(out)
-        ? Effect.fail(userError("--out requires --target bundle."))
+        ? Effect.fail(userError("--out requires a bundle build."))
         : generateConvex(followEdits),
     ),
     Match.when("bundle", () =>
@@ -346,11 +357,15 @@ const watchDirect = Effect.fn("Command.watchDirect")(function* (
 const examples = Command.withExamples([
   {
     command: "pnpm exec confect dev",
-    description: "Watch locally with Node.js",
+    description: "Watch and push to your development backend with Node.js",
   },
   {
     command: "bunx --bun --no-install confect dev",
-    description: "Watch locally with Bun",
+    description: "Watch and push to your development backend with Bun",
+  },
+  {
+    command: "pnpm exec confect dev --target convex",
+    description: "Watch and write Convex files without deploying",
   },
 ]);
 
@@ -362,10 +377,15 @@ const confect = Command.make("confect").pipe(
     Command.make(
       "build",
       {
-        target: Flag.Literals("target", BuildTarget.literals),
+        target: Flag.Literals("target", BuildTarget.literals).pipe(
+          Flag.withDefault("bundle"),
+          Flag.withDescription(
+            "Build an offline bundle (default) or write Convex files.",
+          ),
+        ),
         out: Flag.String("out").pipe(
           Flag.withDescription(
-            "New file for --target bundle (default: deployment.json). Avoid shared or public folders. On Windows, choose a private directory first; files inherit its permissions.",
+            "New artifact file (default: deployment.json). Avoid shared or public folders. On Windows, choose a private directory first; files inherit its permissions.",
           ),
           Flag.optional,
         ),
@@ -379,11 +399,13 @@ const confect = Command.make("confect").pipe(
       build,
     ).pipe(
       Command.withDescription(
-        "Generate a Convex project or build a bundle offline. Only you and your deployment job should be able to read the bundle's server code and source maps.",
+        "Build an offline artifact or write helpers and wrappers with --target convex. Only you and your deployment job should be able to read the bundle's server code and source maps.",
       ),
     ),
-    Command.make("codegen", {}, () => generateConvex(false)).pipe(
-      Command.withDescription("Generate once (build --target convex)"),
+    Command.make("codegen", {}, generateHelpers).pipe(
+      Command.withDescription(
+        "Write Confect helpers and types once without Convex wrappers or deployment.",
+      ),
     ),
     Command.make(
       "deploy",
@@ -410,30 +432,32 @@ const confect = Command.make("confect").pipe(
     Command.make(
       "dev",
       {
-        direct: Flag.Boolean("direct").pipe(
-          Flag.withDefault(false),
+        target: Flag.Literals("target", ["direct", "convex"]).pipe(
+          Flag.withDefault("direct"),
           Flag.withDescription(
-            "Upload code and maps on startup and edits. Set CONFECT_DEV_URL and CONFECT_DEV_KEY for a development backend only. Stop convex dev first.",
+            "Push directly (default) or generate files without deploying (--target convex).",
           ),
         ),
         url: Flag.String("url").pipe(
           Flag.withDescription(
-            "Optional check with --direct: must match CONFECT_DEV_URL exactly; never overrides it.",
+            "Optional check for direct development: must match CONFECT_DEV_URL exactly; never overrides it.",
           ),
           Flag.optional,
         ),
       },
-      ({ direct, url }) => {
-        if (direct) {
-          return watchDirect(url);
-        }
-        return Option.isSome(url)
-          ? Effect.fail(userError("--url requires --direct with dev."))
-          : generateConvex(true);
-      },
+      ({ target, url }) =>
+        Match.value(target).pipe(
+          Match.when("direct", () => watchDirect(url)),
+          Match.when("convex", () =>
+            Option.isSome(url)
+              ? Effect.fail(userError("--url requires direct development."))
+              : generateConvex(true),
+          ),
+          Match.exhaustive,
+        ),
     ).pipe(
       Command.withDescription(
-        "Generate and watch without deploying (build --target convex --watch), or push to an existing development backend with --direct.",
+        "Write Confect helpers and upload code and maps on startup and edits. Set CONFECT_DEV_URL and CONFECT_DEV_KEY for a development backend only. Stop convex dev first. Use --target convex to generate only (build --target convex --watch).",
       ),
       examples,
     ),

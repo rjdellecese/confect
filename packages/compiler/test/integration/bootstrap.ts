@@ -10,6 +10,57 @@ import * as Path from "effect/Path";
 import * as String from "effect/String";
 import * as ProjectFixture from "../ProjectFixture";
 
+const conditionalComponent = Effect.gen(function* () {
+  const { packageRoot, writeFile, absolutePath } = yield* ProjectFixture.make;
+  yield* writeFile(
+    "convex/convex.config.ts",
+    `import { defineApp } from "convex/server";
+import queue from "queue/convex.config";
+const convexApp = defineApp();
+convexApp.use(queue);
+export default convexApp;`,
+  );
+  yield* writeFile(
+    "node_modules/queue/package.json",
+    `{"name":"queue","type":"module","exports":{
+      "./convex.config":{"convex":"./isolate.js","default":"./worker.js"},
+      "./_generated/component.js":{"types":"./component.d.ts"}
+    }}`,
+  );
+  for (const target of ["isolate", "worker"]) {
+    yield* writeFile(
+      `node_modules/queue/${target}.js`,
+      `import { defineComponent } from "convex/server";
+export default defineComponent("queue");`,
+    );
+  }
+  yield* writeFile(
+    "node_modules/queue/component.d.ts",
+    "export type ComponentApi<Name> = { queue: Name };",
+  );
+  const project = yield* Project.discover(packageRoot);
+  for (const load of [
+    ConfectApp.fromProjectForBundle,
+    ConfectApp.fromProject,
+  ]) {
+    const confectApp = yield* load(project);
+    const registry = Array.findFirst(
+      confectApp.helperModules,
+      (helper) =>
+        helper.absoluteFilePath ===
+        absolutePath("confect/_generated/components.ts"),
+    );
+    NodeAssert.equal(registry._tag, "Some");
+    NodeAssert.ok(
+      String.includes(
+        registry.value.sourceText,
+        `import("queue/_generated/component.js").ComponentApi<"queue">`,
+      ),
+      registry.value.sourceText,
+    );
+  }
+});
+
 const cleanProject = Effect.gen(function* () {
   const { packageRoot, writeFile, absolutePath, fileSystem } =
     yield* ProjectFixture.make;
@@ -552,7 +603,16 @@ const workpool = Effect.gen(function* () {
 });
 
 await Effect.runPromise(
-  Effect.all([cleanProject, linkedProject, linkedBackend, workpool], {
-    concurrency: 1,
-  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  Effect.all(
+    [
+      conditionalComponent,
+      cleanProject,
+      linkedProject,
+      linkedBackend,
+      workpool,
+    ],
+    {
+      concurrency: 1,
+    },
+  ).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

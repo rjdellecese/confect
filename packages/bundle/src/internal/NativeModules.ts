@@ -271,7 +271,6 @@ export const fromOwner = Effect.fn("NativeModules.fromOwner")(function* (
   const nativeModules: NativeModules = {
     convexApp,
     functionsDirectory,
-    physicalFunctionsDirectory,
     physicalPath,
     entries,
     sdkPlugin: sdkRuntime.plugin,

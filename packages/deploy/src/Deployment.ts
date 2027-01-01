@@ -6,7 +6,7 @@
  * verifies the contents, digest and graph again before using them.
  */
 import { Artifact, Bundle } from "@confect/bundle";
-import { Project } from "@confect/compiler";
+import { ConvexModules, Project } from "@confect/compiler";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
@@ -300,6 +300,16 @@ const watchFailure = (
     ? Effect.fail(failure)
     : Result.fail(failure).pipe(Effect.succeed);
 
+const developmentBuild = Effect.fn("Deployment.developmentBuild")(function* (
+  workingDirectory: string,
+) {
+  const project = yield* Project.discover(workingDirectory);
+  const { projectBundle, convexApp } =
+    yield* Bundle.fromProjectWithConvexApp(project);
+  const artifact = yield* Artifact.fromProjectBundle(projectBundle);
+  return { artifact, convexApp };
+});
+
 /**
  * @internal
  */
@@ -314,11 +324,12 @@ export const watch = (
   target.pipe(
     Effect.tap(({ url }) => reportOrigin(url)),
     Effect.map((deploymentTarget) =>
-      build(workingDirectory).pipe(
-        Project.watchBuilds,
+      Project.watchBuilds(developmentBuild(workingDirectory), ({ convexApp }) =>
+        ConvexModules.writeHelpers(convexApp),
+      ).pipe(
         Stream.mapEffect((attempt) =>
           Effect.fromResult(attempt).pipe(
-            Effect.flatMap((artifact) =>
+            Effect.flatMap(({ artifact }) =>
               Push.commit(deploymentTarget, artifact),
             ),
             Effect.matchEffect({
