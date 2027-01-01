@@ -19,7 +19,12 @@ import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { vi } from "vitest";
-import { artifact, expectPrivate, push } from "./fixtures/Release";
+import {
+  artifact,
+  expectPrivate,
+  push,
+  withCopiedDigest,
+} from "./fixtures/Release";
 
 const url = "http://127.0.0.1:3210";
 const target = { url, adminKey: Redacted.make("synthetic-private-key") };
@@ -483,6 +488,29 @@ layer(NodeServices.layer)("Alchemy lifecycle", (it) => {
         status: "updated",
         attr: { digest: second.artifact.digest },
       });
+    }),
+  );
+
+  it.effect("rejects a copied digest before planning a known-target push", () =>
+    Effect.gen(function* () {
+      const apply = yield* harness;
+      const fetch = push();
+      const build = yield* artifact(1);
+      const other = yield* artifact(2);
+      const result = yield* Effect.exit(
+        apply(
+          { target, artifact: withCopiedDigest(other, build.digest) },
+          deployment,
+          fetch,
+        ),
+      );
+      expect(Exit.isFailure(result)).toBe(true);
+      if (Exit.isFailure(result)) {
+        const diagnostic = Cause.pretty(result.cause);
+        expectPrivate(diagnostic);
+        expect(diagnostic).toContain("Deployment artifact digest mismatch");
+      }
+      expect(fetch).not.toHaveBeenCalled();
     }),
   );
 

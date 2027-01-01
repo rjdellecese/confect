@@ -1,3 +1,4 @@
+import type * as Artifact from "@confect/bundle/Artifact";
 import * as ConfectApp from "@confect/compiler/ConfectApp";
 import * as ConvexApp from "@confect/compiler/ConvexApp";
 import * as ConvexModules from "@confect/compiler/ConvexModules";
@@ -21,7 +22,7 @@ import packageMetadata from "../package.json" with { type: "json" };
 type Failure =
   | ConvexModules.WatchError
   | Deployment.BuildAndPushError
-  | Deployment.PushError;
+  | Artifact.DecodeError;
 
 const diagnosticMessage = (error: Failure) =>
   Match.value(error).pipe(
@@ -256,7 +257,7 @@ const readArtifact = Effect.fn("Command.readArtifact")(function* (
   artifactPath: string,
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
-  return yield* fileSystem
+  const bytes = yield* fileSystem
     .readFile(artifactPath)
     .pipe(
       Effect.mapError(() =>
@@ -265,6 +266,8 @@ const readArtifact = Effect.fn("Command.readArtifact")(function* (
         ),
       ),
     );
+  const { Artifact } = yield* Effect.promise(() => import("@confect/bundle"));
+  return yield* Artifact.decode(bytes).pipe(Effect.mapError(reportFailure));
 });
 
 interface DeployOptions {
@@ -306,9 +309,11 @@ const deploy = Effect.fn("Command.deploy")(function* ({
   const { Deployment } = yield* Effect.promise(() => import("@confect/deploy"));
   const commit = yield* Match.valueTags(artifact, {
     Some: ({ value }) =>
-      readArtifact(value).pipe(
-        Effect.flatMap((artifactBytes) =>
-          Deployment.push(artifactBytes).pipe(Effect.mapError(reportFailure)),
+      Deployment.validateTarget.pipe(
+        Effect.mapError(reportFailure),
+        Effect.andThen(readArtifact(value)),
+        Effect.flatMap((checkedArtifact) =>
+          Deployment.push(checkedArtifact).pipe(Effect.mapError(reportFailure)),
         ),
       ),
     None: () =>

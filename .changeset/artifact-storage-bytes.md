@@ -1,6 +1,6 @@
 ---
 "@confect/bundle": major
-"@confect/deploy": major
+"@confect/deploy": patch
 ---
 
 Use `Uint8Array` instead of strings for saved artifacts so invalid UTF-8 is rejected before upload. Existing canonical v1 JSON files and digests are unchanged.
@@ -8,7 +8,7 @@ Use `Uint8Array` instead of strings for saved artifacts so invalid UTF-8 is reje
 ### Breaking Changes
 
 - `Artifact.encode` returns bytes in its Effect success channel.
-- `Artifact.decode`, `Deployment.evaluate` and `Deployment.push` take bytes.
+- `Artifact.decode` takes bytes.
 
 To migrate, read and write files in binary mode. Don't convert the bytes to text first.
 

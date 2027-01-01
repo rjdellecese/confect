@@ -360,14 +360,18 @@ export const Functions = (
     }
     const register = yield* Effect.serviceOption(RegisterRelease);
     if (Option.isSome(register)) {
+      const artifact = yield* Artifact.check(declaration.release.artifact).pipe(
+        Effect.orDie,
+      );
       yield* register.value(
         functions.FQN,
         isCloud(declaration)
           ? {
-              ...declaration.release,
+              _tag: declaration.release._tag,
+              artifact,
               deploymentFqn: declaration.deployment.FQN,
             }
-          : declaration.release,
+          : { artifact, target: declaration.release.target },
       );
     }
     return functions;
@@ -477,8 +481,7 @@ const lifecycle = (
       const destination = yield* Effect.fromResult(
         resolveDestination(release, news),
       );
-      const artifactBytes = yield* Artifact.encode(release.artifact);
-      const push = Deployment.push(artifactBytes);
+      const push = Deployment.push(release.artifact);
       const commit = yield* Destination.$match(destination, {
         Known: ({ target }) =>
           push.pipe(Effect.provideService(Deployment.Target, target)),

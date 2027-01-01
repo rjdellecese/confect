@@ -662,6 +662,11 @@ layer(NodeServices.layer, {
           Uint8Array.of(0xff),
         );
         yield* rejected(args, "Supply the original UTF-8 file");
+        yield* write(
+          "bad.json",
+          `{"digest":"${String.repeat("0", 64)}","contents":{"version":2}}`,
+        );
+        yield* rejected(args, "UnsupportedVersionError");
         yield* rejected([...build, "--watch"], "--watch requires");
         yield* rejected(
           ["build", "--target", "convex", "--out", "bad.json"],

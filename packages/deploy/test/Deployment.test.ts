@@ -1,4 +1,4 @@
-import type { Artifact } from "@confect/bundle";
+import { Artifact } from "@confect/bundle";
 import { Deployment } from "@confect/deploy";
 import { expect, it } from "@effect/vitest";
 import * as Array from "effect/Array";
@@ -69,18 +69,23 @@ const mountedContents = (name: string): Artifact.Contents => {
   };
 };
 const Json = Schema.fromJsonString(Schema.Unknown);
-const artifact = Effect.fnUntraced(function* (
+const utf8 = (text: string) => new TextEncoder().encode(text);
+const encodeArtifact = Effect.fnUntraced(function* (
   payload: Artifact.Contents = contents,
 ) {
   const crypto = yield* WebCrypto.WebCrypto;
   const encoded = yield* Schema.encodeEffect(Json)(payload);
   const checksum = yield* Effect.promise(() =>
-    crypto.subtle.digest("SHA-256", new TextEncoder().encode(encoded)),
+    crypto.subtle.digest("SHA-256", utf8(encoded)),
   );
   const digest = Hex.encode(new Uint8Array(checksum));
-  const text = yield* Schema.encodeEffect(Json)({ digest, contents: payload });
-  return { digest, text, artifactBytes: new TextEncoder().encode(text) };
+  return yield* Schema.encodeEffect(Json)({ digest, contents: payload });
 });
+const checkedArtifact = (payload: Artifact.Contents = contents) =>
+  encodeArtifact(payload).pipe(
+    Effect.map(utf8),
+    Effect.flatMap(Artifact.decode),
+  );
 
 const indexDiff = {
   added_indexes: [
@@ -191,27 +196,49 @@ it.effect(
   "rejects changed artifacts and unsafe targets before any request",
   () =>
     Effect.gen(function* () {
-      const { text, artifactBytes } = yield* artifact();
+      const text = yield* encodeArtifact();
+      const missingSchema = yield* encodeArtifact({ ...contents, modules: [] });
+      const artifact = yield* Artifact.decode(utf8(text));
+      const copiedMarker = new Proxy(artifact, {
+        get: (original, key) => {
+          if (key === "digest") {
+            return String.repeat("0", 64);
+          }
+          return key === "contents"
+            ? original.contents
+            : original.contents.version;
+        },
+      });
       const fetch = script();
       for (const operation of [Deployment.evaluate, Deployment.push]) {
-        const malformed = yield* operation(Uint8Array.of(0xff)).pipe(
+        const deploySaved = (saved: Uint8Array) =>
+          Artifact.decode(saved).pipe(
+            Effect.flatMap((checked) => operation(checked)),
+            provide(fetch),
+            Effect.flip,
+          );
+        const malformed = yield* deploySaved(Uint8Array.of(0xff));
+        expect(Artifact.InvalidArtifactError.is(malformed)).toBe(true);
+        const mismatch = yield* deploySaved(
+          utf8(String.replace(text, "private-literal", "edited")),
+        );
+        expect(Artifact.DigestMismatchError.is(mismatch)).toBe(true);
+        const invalid = yield* deploySaved(utf8(missingSchema));
+        expect(Artifact.InvalidArtifactError.is(invalid)).toBe(true);
+        const unsupported = yield* deploySaved(
+          utf8(String.replace(text, '"version":1', '"version":2')),
+        );
+        expect(Artifact.UnsupportedVersionError.is(unsupported)).toBe(true);
+        const unchecked = yield* operation(structuredClone(artifact)).pipe(
           provide(fetch),
           Effect.flip,
         );
-        expect(malformed).toMatchObject({
-          _tag: "InvalidArtifactError",
-          section: "encoding",
-        });
-        const mismatch = yield* operation(
-          new TextEncoder().encode(
-            String.replace(text, "private-literal", "edited"),
-          ),
-        ).pipe(provide(fetch), Effect.flip);
-        expect(mismatch._tag).toBe("DigestMismatchError");
-        const invalid = yield* operation(
-          (yield* artifact({ ...contents, modules: [] })).artifactBytes,
-        ).pipe(provide(fetch), Effect.flip);
-        expect(invalid._tag).toBe("InvalidArtifactError");
+        expect(Artifact.InvalidArtifactError.is(unchecked)).toBe(true);
+        const inconsistent = yield* operation(copiedMarker).pipe(
+          provide(fetch),
+          Effect.flip,
+        );
+        expect(Artifact.DigestMismatchError.is(inconsistent)).toBe(true);
         for (const url of [
           "",
           "http://example.com",
@@ -221,13 +248,13 @@ it.effect(
           "https://example.com#private",
           "file:///tmp",
         ]) {
-          const failure = yield* operation(artifactBytes).pipe(
+          const failure = yield* operation(artifact).pipe(
             provide(fetch, { ...target, url }),
             Effect.flip,
           );
           expect(Deployment.InvalidTargetError.is(failure)).toBe(true);
         }
-        const failure = yield* operation(artifactBytes).pipe(
+        const failure = yield* operation(artifact).pipe(
           provide(fetch, { ...target, adminKey: Redacted.make(" ") }),
           Effect.flip,
         );
@@ -241,13 +268,13 @@ it.effect(
   "uploads for evaluation only, without sending unset settings or local metadata",
   () =>
     Effect.gen(function* () {
-      const { artifactBytes, digest } = yield* artifact();
+      const artifact = yield* checkedArtifact();
       const fetch = script(Response.json({ schemaChange }));
-      const prediction = yield* Deployment.evaluate(artifactBytes).pipe(
+      const prediction = yield* Deployment.evaluate(artifact).pipe(
         provide(fetch),
       );
       expect(prediction).toEqual({
-        digest,
+        digest: artifact.digest,
         indexChanges: { added: 1, removed: 0 },
       });
       expect(requests(fetch)).toEqual([evaluate]);
@@ -269,7 +296,7 @@ it.effect(
   "sends Node settings and only exact names and versions for all pins",
   () =>
     Effect.gen(function* () {
-      const { artifactBytes } = yield* artifact({
+      const artifact = yield* checkedArtifact({
         ...contents,
         options: {
           ...contents.options,
@@ -303,7 +330,7 @@ it.effect(
         ],
       });
       const fetch = script(Response.json({ schemaChange }));
-      yield* Deployment.evaluate(artifactBytes).pipe(provide(fetch));
+      yield* Deployment.evaluate(artifact).pipe(provide(fetch));
       const request = body(fetch, 0);
       expect(request).toMatchObject({
         nodeVersion: "24",
@@ -326,7 +353,7 @@ it.effect(
           Response.json(complete),
           Response.json(finished),
         );
-        const failure = yield* Deployment.push(artifactBytes).pipe(
+        const failure = yield* Deployment.push(artifact).pipe(
           provide(missing),
           Effect.flip,
         );
@@ -342,7 +369,7 @@ it.effect(
         Response.json(complete),
         Response.json(finished),
       );
-      yield* Deployment.push(artifactBytes).pipe(provide(valid));
+      yield* Deployment.push(artifact).pipe(provide(valid));
       expect(body(valid, 2)).toHaveProperty("startPush", withPins);
     }),
 );
@@ -351,7 +378,7 @@ it.effect(
   "polls with the original schema change and commits the entire opaque start response",
   () =>
     Effect.gen(function* () {
-      const { artifactBytes, digest } = yield* artifact({
+      const artifact = yield* checkedArtifact({
         ...contents,
         modules: [
           {
@@ -384,14 +411,14 @@ it.effect(
         Response.json(complete),
         Response.json(finished),
       );
-      const fiber = yield* Deployment.push(artifactBytes).pipe(
+      const fiber = yield* Deployment.push(artifact).pipe(
         provide(fetch),
         Effect.forkChild,
       );
       yield* Deferred.await(received);
       yield* TestClock.adjust("1 second");
       const commit = yield* Fiber.join(fiber);
-      expect(commit).toEqual({ digest });
+      expect(commit).toEqual({ digest: artifact.digest });
       expect(requests(fetch)).toEqual([start, wait, wait, finish]);
       expect(body(fetch, 1)).toHaveProperty("schemaChange", schemaChange);
       expect(body(fetch, 2)).toHaveProperty("schemaChange", schemaChange);
@@ -403,7 +430,7 @@ it.effect(
   "stops before polling when staging adds unrequested auth providers or packages",
   () =>
     Effect.gen(function* () {
-      const { artifactBytes } = yield* artifact();
+      const artifact = yield* checkedArtifact();
       for (const staged of [
         { ...started, appAuth: [provider] },
         { ...started, externalDepsId: "unrequested" },
@@ -413,7 +440,7 @@ it.effect(
           Response.json(complete),
           Response.json(finished),
         );
-        const failure = yield* Deployment.push(artifactBytes).pipe(
+        const failure = yield* Deployment.push(artifact).pipe(
           provide(fetch),
           Effect.flip,
         );
@@ -430,7 +457,7 @@ it.effect(
   "rejects a staging variable the SDK would lose before a false race",
   () =>
     Effect.gen(function* () {
-      const { artifactBytes } = yield* artifact();
+      const artifact = yield* checkedArtifact();
       const fetch = script(
         Response.json({
           ...started,
@@ -445,7 +472,7 @@ it.effect(
           { status: 400 },
         ),
       );
-      const failure = yield* Deployment.push(artifactBytes).pipe(
+      const failure = yield* Deployment.push(artifact).pipe(
         provide(fetch),
         Effect.flip,
       );
@@ -463,7 +490,7 @@ it.effect(
   "doesn't finish after a failed, mismatched or unrecognized response",
   () =>
     Effect.gen(function* () {
-      const { artifactBytes } = yield* artifact();
+      const artifact = yield* checkedArtifact();
       for (const [responses, tag] of [
         [
           [{ ...started, analysis: { unexpected: analysis } }],
@@ -494,7 +521,7 @@ it.effect(
         const fetch = script(
           ...Array.map(responses, (response) => Response.json(response)),
         );
-        const failure = yield* Deployment.push(artifactBytes).pipe(
+        const failure = yield* Deployment.push(artifact).pipe(
           provide(fetch),
           Effect.flip,
         );
@@ -510,7 +537,7 @@ it.effect(
           schemaChange: { ...schemaChange, schemaIds: { other: null } },
         }),
       );
-      const failure = yield* Deployment.evaluate(artifactBytes).pipe(
+      const failure = yield* Deployment.evaluate(artifact).pipe(
         provide(fetch),
         Effect.flip,
       );
@@ -542,9 +569,9 @@ it.effect("rejects unsupported mount names before uploading the artifact", () =>
     };
     const fetch = script();
     for (const project of [direct, nested]) {
-      const { artifactBytes } = yield* artifact(project);
+      const artifact = yield* checkedArtifact(project);
       for (const operation of [Deployment.evaluate, Deployment.push]) {
-        const failure = yield* operation(artifactBytes).pipe(
+        const failure = yield* operation(artifact).pipe(
           provide(fetch),
           Effect.flip,
         );
@@ -562,7 +589,7 @@ it.effect(
   "preserves a constructor mount in the schema poll and commit bodies",
   () =>
     Effect.gen(function* () {
-      const { artifactBytes } = yield* artifact(mountedContents("constructor"));
+      const artifact = yield* checkedArtifact(mountedContents("constructor"));
       const child = {
         definitionPath: "local/cache",
         componentPath: "constructor",
@@ -593,7 +620,7 @@ it.effect(
           },
         }),
       );
-      yield* Deployment.push(artifactBytes).pipe(provide(fetch));
+      yield* Deployment.push(artifact).pipe(provide(fetch));
       expect(body(fetch, 1)).toHaveProperty(
         "schemaChange.schemaIds",
         schemaIds,
@@ -608,14 +635,14 @@ it.effect(
   "requires schema IDs exactly where the submitted components have schemas",
   () =>
     Effect.gen(function* () {
-      const { artifactBytes } = yield* artifact();
+      const artifact = yield* checkedArtifact();
       const missing = { ...schemaChange, schemaIds: { "": null } };
       const fetch = script(
         Response.json({ ...started, schemaChange: missing }),
         Response.json(complete),
         Response.json(finished),
       );
-      const missingSchema = yield* Deployment.push(artifactBytes).pipe(
+      const missingSchema = yield* Deployment.push(artifact).pipe(
         provide(fetch),
         Effect.flip,
       );
@@ -624,12 +651,12 @@ it.effect(
         stage: "start",
       });
       expect(requests(fetch)).toEqual([start]);
-      const project = yield* artifact(mountedContents("cache"));
+      const mountedArtifact = yield* checkedArtifact(mountedContents("cache"));
       const schemaIds = { ...schemaChange.schemaIds, cache: null };
       const valid = script(
         Response.json({ schemaChange: { ...schemaChange, schemaIds } }),
       );
-      yield* Deployment.evaluate(project.artifactBytes).pipe(provide(valid));
+      yield* Deployment.evaluate(mountedArtifact).pipe(provide(valid));
       const extra = script(
         Response.json({
           schemaChange: {
@@ -638,7 +665,7 @@ it.effect(
           },
         }),
       );
-      const failure = yield* Deployment.evaluate(project.artifactBytes).pipe(
+      const failure = yield* Deployment.evaluate(mountedArtifact).pipe(
         provide(extra),
         Effect.flip,
       );
@@ -650,7 +677,7 @@ it.effect(
   "rejects receipts that remove submitted modules or add unrelated ones but permits unchanged modules and unmounts",
   () =>
     Effect.gen(function* () {
-      const { artifactBytes, digest } = yield* artifact({
+      const artifact = yield* checkedArtifact({
         ...contents,
         modules: [
           {
@@ -690,23 +717,21 @@ it.effect(
           }),
         );
       const unchanged = confirmation([], ["deleted.js"]);
-      const commit = yield* Deployment.push(artifactBytes).pipe(
-        provide(unchanged),
-      );
-      expect(commit.digest).toBe(digest);
+      const commit = yield* Deployment.push(artifact).pipe(provide(unchanged));
+      expect(commit.digest).toBe(artifact.digest);
       for (const fetch of [
         confirmation([], ["notes.js"]),
         confirmation([], ["schema.js"]),
         confirmation([], ["convex.config.js"]),
         confirmation(["unrelated.js"], []),
       ]) {
-        const failure = yield* Deployment.push(artifactBytes).pipe(
+        const failure = yield* Deployment.push(artifact).pipe(
           provide(fetch),
           Effect.flip,
         );
         expect(failure).toMatchObject({
           _tag: "UnknownCommitOutcomeError",
-          digest,
+          digest: artifact.digest,
         });
         expect(requests(fetch)).toEqual([start, wait, finish]);
       }
@@ -717,7 +742,7 @@ it.effect(
   "rejects contradictory runtime versions and schema presence before polling",
   () =>
     Effect.gen(function* () {
-      const { artifactBytes } = yield* artifact();
+      const artifact = yield* checkedArtifact();
       for (const mismatched of [
         { ...analysis, udfConfig: { serverVersion: "1.48.0" } },
         { ...analysis, schema: null },
@@ -727,7 +752,7 @@ it.effect(
           Response.json(complete),
           Response.json(finished),
         );
-        const failure = yield* Deployment.push(artifactBytes).pipe(
+        const failure = yield* Deployment.push(artifact).pipe(
           provide(fetch),
           Effect.flip,
         );
@@ -744,7 +769,7 @@ it.effect(
   "reports contradictory version and schema changes as unknown without replay",
   () =>
     Effect.gen(function* () {
-      const { artifactBytes, digest } = yield* artifact();
+      const artifact = yield* checkedArtifact();
       const previousVersion = "1.47.0";
       const confirmation = (nextVersion: string, nextSchema: string | null) =>
         script(
@@ -767,21 +792,19 @@ it.effect(
       const version = contents.options.convexVersion;
       const schema = '{"tables":[]}';
       const valid = confirmation(version, schema);
-      const receipt = yield* Deployment.push(artifactBytes).pipe(
-        provide(valid),
-      );
-      expect(receipt.digest).toBe(digest);
+      const receipt = yield* Deployment.push(artifact).pipe(provide(valid));
+      expect(receipt.digest).toBe(artifact.digest);
       for (const fetch of [
         confirmation("1.48.0", schema),
         confirmation(version, null),
       ]) {
-        const failure = yield* Deployment.push(artifactBytes).pipe(
+        const failure = yield* Deployment.push(artifact).pipe(
           provide(fetch),
           Effect.flip,
         );
         expect(failure).toMatchObject({
           _tag: "UnknownCommitOutcomeError",
-          digest,
+          digest: artifact.digest,
         });
         expect(requests(fetch)).toEqual([start, wait, finish]);
       }
@@ -792,7 +815,7 @@ it.effect(
   "only restages a schema 409 for an explicit race and never more than once",
   () =>
     Effect.gen(function* () {
-      const { artifactBytes } = yield* artifact();
+      const artifact = yield* checkedArtifact();
       const fetch = script(
         Response.json(started),
         schemaRace(),
@@ -800,7 +823,7 @@ it.effect(
         Response.json(complete),
         Response.json(finished),
       );
-      yield* Deployment.push(artifactBytes).pipe(provide(fetch));
+      yield* Deployment.push(artifact).pipe(provide(fetch));
       expect(requests(fetch)).toEqual([start, wait, start, wait, finish]);
       const repeated = script(
         Response.json(started),
@@ -808,7 +831,7 @@ it.effect(
         Response.json(started),
         schemaRace(),
       );
-      const exhausted = yield* Deployment.push(artifactBytes).pipe(
+      const exhausted = yield* Deployment.push(artifact).pipe(
         provide(repeated),
         Effect.flip,
       );
@@ -826,7 +849,7 @@ it.effect(
           Response.json(started),
           Response.json({ code, message: "private" }, { status }),
         );
-        const failure = yield* Deployment.push(artifactBytes).pipe(
+        const failure = yield* Deployment.push(artifact).pipe(
           provide(rejected),
           Effect.flip,
         );
@@ -844,7 +867,7 @@ it.effect(
   "rejects missing and foreign schema paths before attributing a failure or polling again",
   () =>
     Effect.gen(function* () {
-      const { artifactBytes } = yield* artifact();
+      const artifact = yield* checkedArtifact();
       for (const status of [
         {
           type: "failed",
@@ -865,7 +888,7 @@ it.effect(
           Response.json(complete),
           Response.json(finished),
         );
-        const failure = yield* Deployment.push(artifactBytes).pipe(
+        const failure = yield* Deployment.push(artifact).pipe(
           provide(fetch),
           Effect.flip,
         );
@@ -882,7 +905,7 @@ it.effect(
   "restarts once with fresh staging only on confirmed invalidation",
   () =>
     Effect.gen(function* () {
-      const { artifactBytes } = yield* artifact();
+      const artifact = yield* checkedArtifact();
       for (const [code, status] of [
         ["RaceDetected", 409],
         ["RaceDetected", 400],
@@ -897,7 +920,7 @@ it.effect(
           Response.json(complete),
           Response.json(finished),
         );
-        yield* Deployment.push(artifactBytes).pipe(provide(fetch));
+        yield* Deployment.push(artifact).pipe(provide(fetch));
         expect(requests(fetch)).toEqual([
           start,
           wait,
@@ -915,7 +938,7 @@ it.effect(
         Response.json(started),
         Response.json(race),
       );
-      const failure = yield* Deployment.push(artifactBytes).pipe(
+      const failure = yield* Deployment.push(artifact).pipe(
         provide(fetch),
         Effect.flip,
       );
@@ -926,7 +949,7 @@ it.effect(
 
 it.effect("doesn't replay ambiguous commits or expose private payloads", () =>
   Effect.gen(function* () {
-    const { artifactBytes, digest } = yield* artifact();
+    const artifact = yield* checkedArtifact();
     for (const response of [
       Response.error(),
       Response.json(
@@ -950,13 +973,13 @@ it.effect("doesn't replay ambiguous commits or expose private payloads", () =>
         Response.json(complete),
         response,
       );
-      const failure = yield* Deployment.push(artifactBytes).pipe(
+      const failure = yield* Deployment.push(artifact).pipe(
         provide(fetch),
         Effect.flip,
       );
       expect(failure).toMatchObject({
         _tag: "UnknownCommitOutcomeError",
-        digest,
+        digest: artifact.digest,
       });
       const serialized = yield* Schema.encodeEffect(Json)(failure);
       expect(serialized).not.toContain("private");
@@ -965,7 +988,7 @@ it.effect("doesn't replay ambiguous commits or expose private payloads", () =>
     const lost = script(Response.json(started), Response.json(complete), () =>
       Promise.reject(new TypeError("private")),
     );
-    const failure = yield* Deployment.push(artifactBytes).pipe(
+    const failure = yield* Deployment.push(artifact).pipe(
       provide(lost),
       Effect.flip,
     );
@@ -976,7 +999,7 @@ it.effect("doesn't replay ambiguous commits or expose private payloads", () =>
       Response.json(complete),
       Response.json({ code: "other", message: "private" }, { status: 409 }),
     );
-    const rejected = yield* Deployment.push(artifactBytes).pipe(
+    const rejected = yield* Deployment.push(artifact).pipe(
       provide(conflict),
       Effect.flip,
     );
@@ -993,7 +1016,7 @@ it.effect(
   "doesn't retry a generic conflict or disclose request and response data",
   () =>
     Effect.gen(function* () {
-      const { artifactBytes } = yield* artifact();
+      const artifact = yield* checkedArtifact();
       for (const status of [401, 409, 413]) {
         const fetch = script(
           Response.json(
@@ -1001,7 +1024,7 @@ it.effect(
             { status },
           ),
         );
-        const failure = yield* Deployment.push(artifactBytes).pipe(
+        const failure = yield* Deployment.push(artifact).pipe(
           provide(fetch),
           Effect.flip,
         );
@@ -1019,12 +1042,12 @@ it.effect(
 
 it.effect("aborts a discarded response with a stalled body after headers", () =>
   Effect.gen(function* () {
-    const { artifactBytes } = yield* artifact();
+    const artifact = yield* checkedArtifact();
     const response = new Response(new ReadableStream<Uint8Array>(), {
       status: 503,
     });
     const fetch = script(response);
-    const failure = yield* Deployment.evaluate(artifactBytes).pipe(
+    const failure = yield* Deployment.evaluate(artifact).pipe(
       provide(fetch),
       Effect.flip,
     );
@@ -1039,10 +1062,10 @@ it.effect("aborts a discarded response with a stalled body after headers", () =>
 
 it.effect("aborts a cancelled schema poll without committing", () =>
   Effect.gen(function* () {
-    const { artifactBytes } = yield* artifact();
+    const artifact = yield* checkedArtifact();
     const received = yield* Deferred.make<void>();
     const fetch = script(Response.json(started), signalRequest(received));
-    const fiber = yield* Deployment.push(artifactBytes).pipe(
+    const fiber = yield* Deployment.push(artifact).pipe(
       provide(fetch),
       Effect.forkChild,
     );
@@ -1055,7 +1078,7 @@ it.effect("aborts a cancelled schema poll without committing", () =>
 
 it.effect("defers cancellation while a bounded commit is in flight", () =>
   Effect.gen(function* () {
-    const { artifactBytes } = yield* artifact();
+    const artifact = yield* checkedArtifact();
     const received = yield* Deferred.make<void>();
     const reply = Promise.withResolvers<Response>();
     const fetch = script(
@@ -1063,7 +1086,7 @@ it.effect("defers cancellation while a bounded commit is in flight", () =>
       Response.json(complete),
       signalRequest(received, reply.promise),
     );
-    const push = yield* Deployment.push(artifactBytes).pipe(
+    const push = yield* Deployment.push(artifact).pipe(
       provide(fetch),
       Effect.forkChild,
     );
@@ -1085,14 +1108,14 @@ it.effect(
   "bounds stalled requests and treats an expired commit as unknown",
   () =>
     Effect.gen(function* () {
-      const { artifactBytes } = yield* artifact();
+      const artifact = yield* checkedArtifact();
       for (const prefix of [[], [started], [started, complete]]) {
         const received = yield* Deferred.make<void>();
         const fetch = script(
           ...Array.map(prefix, (response) => Response.json(response)),
           signalRequest(received),
         );
-        const fiber = yield* Deployment.push(artifactBytes).pipe(
+        const fiber = yield* Deployment.push(artifact).pipe(
           provide(fetch),
           Effect.flip,
           Effect.forkChild,
