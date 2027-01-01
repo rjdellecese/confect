@@ -114,7 +114,7 @@ import { observe } from "./confect/probe";
 observe(Ref.getConvexFunctionName(refs.public.lookup.run));
 observe(String(Ref.hasErrorSchema(refs.public.lookup.run)));`,
   );
-  const { status, output } = yield* run(["codegen"]);
+  const { status, output } = yield* run(["build", "--target", "convex"]);
   assert.strictEqual(status, 0, output);
   return consumer;
 });

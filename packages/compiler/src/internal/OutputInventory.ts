@@ -2,6 +2,7 @@ import * as Array from "effect/Array";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as HashSet from "effect/HashSet";
 import * as Match from "effect/Match";
 import * as Order from "effect/Order";
 import * as Path from "effect/Path";
@@ -122,13 +123,14 @@ const scanDirectory = (
     "packageRoot" | "functionsDirectory"
   >,
   directory: string,
+  include?: (entry: FileSystem.DirectoryEntry) => boolean,
 ): DirectoryScan =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const inputs = yield* WatchBatch.bundleInputs;
     if (inputs !== undefined) {
-      yield* inputs.observeInventoryDirectory(directory);
+      yield* inputs.observeInventoryDirectory(directory, include);
     }
     const entries = yield* fileSystem.readDirectoryEntries(directory);
     const entryOrigin = (
@@ -171,7 +173,7 @@ const scanDirectory = (
                 Entry.Boundary(entryOrigin(absoluteEntryPath)),
               ]);
             }
-            return scanDirectory(outputDirectories, absoluteEntryPath);
+            return scanDirectory(outputDirectories, absoluteEntryPath, include);
           }),
           Match.orElse(() =>
             Effect.fail(unsafeOutputPathError(absoluteEntryPath)),
@@ -273,12 +275,22 @@ const checkApplicationImports = Effect.fn(
   }
 });
 
+const isHelperDirectory = ({ name }: FileSystem.DirectoryEntry) =>
+  String.toLowerCase(name) === "_generated";
+
+const isHelperInventoryEntry = ({ name, type }: FileSystem.DirectoryEntry) =>
+  type !== "File" ||
+  !String.includes(name, ".") ||
+  moduleExtension.test(name) ||
+  String.endsWith(String.toLowerCase(name), ".json");
+
 /**
  * @internal
  */
 export const read = Effect.fn("OutputInventory.read")(function* (
   outputDirectories: ConvexModule.OutputDirectories,
   outputModules: ReadonlyArray<ConvexModule.FileOrigin>,
+  helpersOnly: boolean,
   applicationImports: ReadonlyArray<ApplicationImport>,
 ): Effect.fn.Return<
   OutputInventory,
@@ -289,11 +301,13 @@ export const read = Effect.fn("OutputInventory.read")(function* (
     outputDirectories;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  yield* checkRoot(
-    packageRoot,
-    functionsDirectory,
-    outputDirectories.physicalFunctionsDirectory,
-  );
+  if (!helpersOnly) {
+    yield* checkRoot(
+      packageRoot,
+      functionsDirectory,
+      outputDirectories.physicalFunctionsDirectory,
+    );
+  }
   yield* checkRoot(
     packageRoot,
     confectDirectory,
@@ -303,14 +317,14 @@ export const read = Effect.fn("OutputInventory.read")(function* (
   yield* checkApplicationImports(applicationImports);
   const inputs = yield* WatchBatch.bundleInputs;
   if (inputs !== undefined) {
-    yield* inputs.observeInventoryDirectory(confectDirectory);
+    yield* inputs.observeInventoryDirectory(
+      confectDirectory,
+      isHelperDirectory,
+    );
   }
   const confectEntries =
     yield* fileSystem.readDirectoryEntries(confectDirectory);
-  const helperEntries = Array.filter(
-    confectEntries,
-    ({ name }) => String.toLowerCase(name) === "_generated",
-  );
+  const helperEntries = Array.filter(confectEntries, isHelperDirectory);
   if (
     Array.some(
       helperEntries,
@@ -320,10 +334,16 @@ export const read = Effect.fn("OutputInventory.read")(function* (
     return yield* unsafeOutputPathError(helperDirectory);
   }
   const entries = [
-    ...(yield* scanDirectory(outputDirectories, functionsDirectory)),
+    ...(helpersOnly
+      ? []
+      : yield* scanDirectory(outputDirectories, functionsDirectory)),
     ...(helperEntries.length === 0
       ? []
-      : yield* scanDirectory(outputDirectories, helperDirectory)),
+      : yield* scanDirectory(
+          outputDirectories,
+          helperDirectory,
+          isHelperInventoryEntry,
+        )),
   ];
   const files = Array.filter(entries, Entry.$is("File"));
   const modules = moduleFiles(
@@ -339,12 +359,11 @@ export const read = Effect.fn("OutputInventory.read")(function* (
   );
   const checkedPathPrefixes = (outputFilePath: string) =>
     Result.gen(function* () {
-      const root = String.startsWith(
-        outputFilePath,
-        `${functionsDirectory}${path.sep}`,
-      )
-        ? functionsDirectory
-        : helperDirectory;
+      const root =
+        !helpersOnly &&
+        String.startsWith(outputFilePath, `${functionsDirectory}${path.sep}`)
+          ? functionsDirectory
+          : helperDirectory;
       if (
         !String.startsWith(outputFilePath, `${root}${path.sep}`) ||
         path.resolve(outputFilePath) !== outputFilePath
@@ -425,24 +444,45 @@ export const read = Effect.fn("OutputInventory.read")(function* (
   }
   const manifestFilePath = OutputManifest.filePath(path, confectDirectory);
   yield* Effect.fromResult(checkedPathPrefixes(manifestFilePath));
+  if (inputs !== undefined && helpersOnly) {
+    yield* inputs.observeFile(manifestFilePath);
+    for (const { absoluteFilePath } of outputModules) {
+      yield* inputs.observeInventoryDirectory(
+        path.dirname(absoluteFilePath),
+        isHelperInventoryEntry,
+      );
+      yield* inputs.observeFile(absoluteFilePath);
+    }
+  }
   const functionsPrefix = `${ModulePath.relative(path, packageRoot, functionsDirectory)}/`;
   const helpersPrefix = `${ModulePath.relative(path, packageRoot, helperDirectory)}/`;
   const boundaryPrefixes = Array.flatMap(entries, (entry) =>
     entry._tag === "Boundary" ? [`${entry.logicalModulePath}/`] : [],
   );
+  const selectedPaths = HashSet.fromIterable(
+    Array.map(outputModules, ({ logicalModulePath }) => logicalModulePath),
+  );
+  const coversModulePath = (logicalModulePath: string) =>
+    (helpersOnly
+      ? HashSet.has(selectedPaths, logicalModulePath) ||
+        path.dirname(logicalModulePath) === `${helpersPrefix}tables`
+      : String.startsWith(logicalModulePath, functionsPrefix) ||
+        String.startsWith(logicalModulePath, helpersPrefix)) &&
+    !Array.some(boundaryPrefixes, (prefix) =>
+      String.startsWith(logicalModulePath, prefix),
+    );
   return {
     manifestFilePath,
     hasManifest: Record.has(
       entriesByPortablePath,
       String.toLowerCase(manifestFilePath),
     ),
-    coversModulePath: (logicalModulePath: string) =>
-      (String.startsWith(logicalModulePath, functionsPrefix) ||
-        String.startsWith(logicalModulePath, helpersPrefix)) &&
-      !Array.some(boundaryPrefixes, (prefix) =>
-        String.startsWith(logicalModulePath, prefix),
-      ),
-    modules,
+    coversModulePath,
+    modules: helpersOnly
+      ? Array.filter(modules, ({ logicalModulePath }) =>
+          coversModulePath(logicalModulePath),
+        )
+      : modules,
     functionsPrefix,
   };
 });

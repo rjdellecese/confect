@@ -47,8 +47,8 @@ export default app;
 
 This example imports runtime values from `convex/_generated/api` and
 `convex/_generated/server`. A [direct deployment](/guides/deployment) supplies
-these values in memory. For local file generation or typechecking, [prepare
-the Convex SDK](/concepts/packages#prepare-the-convex-sdk) first.
+these values in memory, as does `confect codegen`. For `--target convex` or typechecking, [prepare
+the Convex SDK](/guides/deployment#prepare-the-convex-sdk) first.
 
 Write standard Convex functions using the Convex API and place them in your `confect/` directory. By [convention](/concepts/file-naming-conventions), they go adjacent to their corresponding spec and impl files—for example, `workpool.ts` alongside `workpool.spec.ts` and `workpool.impl.ts`. The component reference comes from Confect's generated [components registry](/server/components#referencing-components).
 
@@ -189,8 +189,9 @@ export default GroupImpl.make(workpoolSpec).pipe(
 ```
 
 You can now deploy directly. For local use, run `pnpm exec confect codegen`
-to generate the group wrapper and refs. Refresh the SDK types after the
-wrapper exists with `pnpm exec convex codegen` in a configured project.
+to generate refs. For a group wrapper too, run `pnpm exec confect build --target convex`
+instead. Refresh the SDK types after the wrapper exists with `pnpm exec convex codegen`
+in a configured project.
 
 ### Call plain functions from the client
 

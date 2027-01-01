@@ -1094,11 +1094,9 @@ export const discover: {
     yield* batch.inputs.observeFile(functionsDirectory);
     yield* batch.inputs.observeFile(
       path.join(functionsDirectory, "convex.config.ts"),
-      "Ownership",
     );
     yield* batch.inputs.observeFile(
       OutputManifest.filePath(path, confectDirectory),
-      "Ownership",
     );
   }
   const resolvePhysicalDirectory = (directory: string) =>

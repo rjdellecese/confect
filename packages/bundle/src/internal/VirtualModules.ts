@@ -39,7 +39,6 @@ export const nodeDependencyError = (
 export interface VirtualModules {
   readonly convexApp: ConvexApp.ConvexApp;
   readonly functionsDirectory: string;
-  readonly physicalFunctionsDirectory: string;
   readonly physicalPath: (absoluteFilePath: string) => string;
   readonly plugins: (
     runtime: ConvexModules.RenderedModule["runtime"],
@@ -274,7 +273,6 @@ export const fromConvexApp = (
   return {
     convexApp,
     functionsDirectory: outputDirectories.functionsDirectory,
-    physicalFunctionsDirectory: outputDirectories.physicalFunctionsDirectory,
     physicalPath,
     plugins: (runtime) => [plugin(runtime), serverOnlyPlugin],
   };

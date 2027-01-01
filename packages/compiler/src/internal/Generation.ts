@@ -112,7 +112,10 @@ const notifyConvex = Effect.fn("Generation.notifyConvex")(function* (
   }
 });
 
-const recordOutputFailure = (
+/**
+ * @internal
+ */
+export const recordOutputFailure = (
   inputs: WatchInputs.Recorder,
   error: ConvexModules.WriteError,
 ) =>
