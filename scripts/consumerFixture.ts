@@ -255,7 +255,7 @@ for (const name of ["Helpers", "Evaluation", "internal/Bootstrap", "internal/Eva
 for (const name of ["inspect", "validate", "run", "fromWorkerMessage", "Response", "InvalidRequestError"]) {
   NodeAssert.ok(!(name in ConfectApp));
 }
-const workerError = ConfectApp.WorkerError.make({ cause: "stopped", dependencyPaths: [process.cwd()] });
+const workerError = ConfectApp.WorkerError.make({ cause: "stopped", dependencyPaths: [Compiler.Source.FileSystemPath.make(process.cwd())] });
 NodeAssert.equal(CompilerConsumer.workerFailure(workerError)?.cause, "stopped");
 NodeAssert.equal(CompilerConsumer.importFailure(workerError), undefined);
 const project = await Effect.runPromise(CompilerConsumer.discoverProject.pipe(Effect.provide(NodeServices.layer)));
@@ -264,7 +264,7 @@ const helpers: ReadonlyArray<ConfectApp.HelperModule> = CompilerConsumer.editorS
 NodeAssert.ok(helpers.some(({ logicalModulePath, sourceText }) => logicalModulePath === "confect/_generated/refs.ts" && sourceText.length > 0));
 NodeAssert.deepEqual(CompilerConsumer.groupContracts(confectApp).map(({ groupSpec }) => groupSpec.logicalModulePath), ["confect/notes.spec.ts", "confect/tasks.spec.ts"]);
 NodeAssert.deepEqual(confectApp.tables.map(({ tableSource }) => tableSource.logicalModulePath), ["confect/tables/notes.ts", "confect/tables/vectors.ts"]);
-NodeAssert.ok(confectApp.dependencyPaths.includes(NodePath.join(project.confectDirectory, "probes.ts")));
+NodeAssert.ok(confectApp.dependencyPaths.includes(Compiler.Source.FileSystemPath.make(NodePath.join(project.confectDirectory, "probes.ts"))));
 const convexApp = Result.getOrThrow(CompilerConsumer.planConvexApp(confectApp));
 NodeAssert.ok(convexApp.modules.some((module) => module.role === "functions" && module.groupName === "notes"));
 const renderedConvexModules = CompilerConsumer.renderConvexModules(convexApp);
