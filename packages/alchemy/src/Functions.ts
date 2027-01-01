@@ -23,6 +23,7 @@ import * as Record from "effect/Record";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import type * as Cloud from "./Cloud";
 import * as CloudTarget from "./internal/CloudTarget";
 
@@ -214,12 +215,7 @@ const resolveDestination = (
   return Result.fail(TargetMismatchError.make({}));
 };
 
-const receiptAttributes = [
-  "deploymentId",
-  "origin",
-  "configurationRevision",
-  "digest",
-] as const satisfies ReadonlyArray<keyof Receipt>;
+const receiptAttributes = Struct.keys(ReceiptSchema.fields);
 
 /**
  * Inputs to a code deployment. Only the deployment identity and optional
