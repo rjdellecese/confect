@@ -6,6 +6,7 @@ import { Artifact } from "@confect/bundle";
 import { Deployment } from "@confect/deploy";
 import * as Diff from "alchemy/Diff";
 import * as Output from "alchemy/Output";
+import type * as Plan from "alchemy/Plan";
 import * as Provider from "alchemy/Provider";
 import * as Resource from "alchemy/Resource";
 import * as Stack from "alchemy/Stack";
@@ -67,18 +68,20 @@ interface CloudProperties extends Properties {
   readonly cloud: CloudTarget.Identity;
 }
 
+const ReceiptSchema = Schema.Struct({
+  deploymentId: Schema.Union([Schema.String, Schema.Finite]),
+  origin: Schema.String,
+  configurationRevision: Schema.String,
+  digest: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u)),
+});
+
 /**
  * The last acknowledged deployment, including the digest of the committed
  * artifact. This isn't a live read of the deployment.
  *
  * @category Models
  */
-export interface Receipt {
-  readonly deploymentId: string | number;
-  readonly origin: string;
-  readonly configurationRevision: string;
-  readonly digest: string;
-}
+export interface Receipt extends Schema.Schema.Type<typeof ReceiptSchema> {}
 
 /**
  * Alchemy resource exposing the last successful push as output attributes.
@@ -171,9 +174,10 @@ const deploymentOrigin = (url: string): string | null => {
     : null;
 };
 
-type PrivateRelease =
+type PrivateRelease = { readonly functions: Functions } & (
   | Release
-  | (Cloud.Release & { readonly deploymentFqn: string });
+  | (Cloud.Release & { readonly deploymentFqn: string })
+);
 
 type Destination = Data.TaggedEnum<{
   Known: { readonly origin: string; readonly target: Release["target"] };
@@ -249,6 +253,15 @@ class RegisterRelease extends Context.Service<
   RegisterRelease,
   (resourceName: string, release: PrivateRelease) => Effect.Effect<void>
 >()("@confect/alchemy/Functions/RegisterRelease") {}
+
+class PreviewRelease extends Context.Service<
+  PreviewRelease,
+  (
+    resourceName: string,
+    node: Plan.Apply,
+    previous: Artifact.Artifact | undefined,
+  ) => Effect.Effect<ReleasePreview, MissingReleaseError | Artifact.DecodeError>
+>()("@confect/alchemy/Functions/PreviewRelease") {}
 
 const sameRevision = (first: unknown, second: unknown): boolean => {
   if (first === second) {
@@ -368,10 +381,11 @@ export const Functions = (
         isCloud(declaration)
           ? {
               _tag: declaration.release._tag,
+              functions,
               artifact,
               deploymentFqn: declaration.deployment.FQN,
             }
-          : { artifact, target: declaration.release.target },
+          : { functions, artifact, target: declaration.release.target },
       );
     }
     return functions;
@@ -444,7 +458,19 @@ export const providers = (): Layer.Layer<Provider.Provider<Functions>> =>
       }
       return current[resourceName];
     });
-    return Layer.merge(register, lifecycle(lookup));
+    const compare = Layer.succeed(
+      PreviewRelease,
+      Effect.fnUntraced(function* (resourceName, node, previous) {
+        const release = yield* lookup(resourceName);
+        if (node.resource !== release.functions) {
+          return yield* MissingReleaseError.make({ resourceName });
+        }
+        const retained =
+          previous === undefined ? undefined : yield* Artifact.check(previous);
+        return releasePreview(node, release, retained);
+      }),
+    );
+    return Layer.mergeAll(register, compare, lifecycle(lookup));
   });
 
 const lifecycle = (
@@ -505,3 +531,218 @@ const lifecycle = (
     }),
     delete: () => Effect.void,
   });
+
+const InputChange = Schema.Literals([
+  "Changed",
+  "Unchanged",
+  "Deferred",
+  "Unknown",
+]);
+
+/**
+ * Whether a planned input is `Changed` or `Unchanged` relative to the receipt.
+ * `Deferred` means the plan still has an expression to evaluate. `Unknown`
+ * means there's no comparison for a resolved input.
+ *
+ * @category Models
+ */
+export type InputChange = typeof InputChange.Type;
+
+/**
+ * Evidence for comparing the candidate to this resource's last push. Only
+ * `Compared` includes file changes. `DigestMismatch` describes a different
+ * retained build, not a difference between the candidate and the receipt.
+ *
+ * @category Models
+ */
+export type ReleaseBaseline = Data.TaggedEnum<{
+  NoReceipt: Record<never, never>;
+  InvalidReceipt: Record<never, never>;
+  MissingArtifact: { readonly receiptDigest: string };
+  DigestMismatch: {
+    readonly receiptDigest: string;
+    readonly retainedDigest: string;
+  };
+  Compared: { readonly diff: Artifact.Diff };
+}>;
+const ReleaseBaseline = Data.taggedEnum<ReleaseBaseline>();
+
+/**
+ * Alchemy's planned action and the independent changes to the release inputs.
+ * An invalid or unauthorized known origin is `Invalid`. The digest compares
+ * builds, not live code, even when no previous files are available.
+ *
+ * @category Models
+ */
+export interface ReleasePreview {
+  readonly action: Plan.Apply["action"];
+  readonly candidateDigest: string;
+  readonly digestChange: Exclude<InputChange, "Deferred">;
+  readonly deploymentIdChange: InputChange;
+  readonly originChange: InputChange | "Invalid";
+  readonly configurationRevisionChange: InputChange;
+  readonly baseline: ReleaseBaseline;
+  readonly liveCode: "Unknown";
+}
+
+const lastReceipt = (
+  state: Plan.Apply["state"],
+  resourceName: string,
+): Receipt | undefined => {
+  if (
+    state === undefined ||
+    state.resourceType !== "Confect.Functions" ||
+    state.fqn !== resourceName ||
+    state.status === "creating" ||
+    state.status === "replacing"
+  ) {
+    return undefined;
+  }
+  const committed = state.status === "updating" ? state.old : state;
+  if (!Predicate.isObject(committed?.props)) {
+    return undefined;
+  }
+  const { attr, props } = committed;
+  return Schema.is(ReceiptSchema)(attr) &&
+    deploymentOrigin(attr.origin) === attr.origin &&
+    attr.deploymentId === props.deploymentId &&
+    attr.origin === props.origin &&
+    attr.configurationRevision === props.configurationRevision
+    ? attr
+    : undefined;
+};
+
+const compareInput = (
+  previous: string | number | undefined,
+  next: unknown,
+): InputChange => {
+  if (Output.isExpr(next) || Effect.isEffect(next)) {
+    return "Deferred";
+  }
+  if (previous === undefined || next === undefined) {
+    return "Unknown";
+  }
+  return previous === next ? "Unchanged" : "Changed";
+};
+
+const releasePreview = (
+  node: Plan.Apply,
+  release: PrivateRelease,
+  retained: Artifact.Artifact | undefined,
+): ReleasePreview => {
+  const receipt = lastReceipt(node.state, release.functions.FQN);
+  const planned: unknown =
+    node.action === "noop" ? node.state.props : node.props;
+  const properties = Predicate.isObject(planned) ? planned : {};
+  const { origin } = properties;
+  const candidate = release.artifact;
+  const baseline = (): ReleaseBaseline => {
+    if (receipt === undefined) {
+      return node.state === undefined || node.state.status === "creating"
+        ? ReleaseBaseline.NoReceipt()
+        : ReleaseBaseline.InvalidReceipt();
+    }
+    const receiptDigest = receipt.digest;
+    if (retained === undefined) {
+      return ReleaseBaseline.MissingArtifact({ receiptDigest });
+    }
+    if (receiptDigest !== retained.digest) {
+      return ReleaseBaseline.DigestMismatch({
+        receiptDigest,
+        retainedDigest: retained.digest,
+      });
+    }
+    return ReleaseBaseline.Compared({
+      diff: Artifact.diff(retained, candidate),
+    });
+  };
+  return {
+    action: node.action,
+    candidateDigest: candidate.digest,
+    digestChange:
+      receipt === undefined
+        ? "Unknown"
+        : receipt.digest === candidate.digest
+          ? "Unchanged"
+          : "Changed",
+    deploymentIdChange: compareInput(
+      receipt?.deploymentId,
+      properties.deploymentId,
+    ),
+    originChange:
+      origin === null ||
+      (typeof origin === "string" &&
+        "target" in release &&
+        deploymentOrigin(release.target.url) !== origin)
+        ? "Invalid"
+        : compareInput(receipt?.origin, origin),
+    configurationRevisionChange: compareInput(
+      receipt?.configurationRevision,
+      properties.configurationRevision,
+    ),
+    baseline: baseline(),
+    liveCode: "Unknown",
+  };
+};
+
+/**
+ * Explains a planned Functions release without applying it or contacting a
+ * deployment. Supply the resource's fully qualified name and, if available, the
+ * checked artifact retained from its last successful push.
+ *
+ * **Details**
+ *
+ * Run with the same compiled stack's services as `Alchemy.Plan.make`. The
+ * comparison uses that stack's candidate and the receipt in the plan. A
+ * different stack, missing declaration or excluded resource fails with
+ * {@link MissingReleaseError}.
+ *
+ * **Gotchas**
+ *
+ * The comparison follows the resource, not a replacement deployment. A plan can
+ * schedule an update even when the files match. Keep paths and package names
+ * private. Don't return the preview as a stack output.
+ *
+ * **Example** (Inspecting a planned release before apply)
+ *
+ * ```ts
+ * import * as Confect from "@confect/alchemy";
+ * import type { Artifact } from "@confect/bundle";
+ * import * as Alchemy from "alchemy";
+ * import type * as Stack from "alchemy/Stack";
+ * import * as Effect from "effect/Effect";
+ *
+ * declare const stack: Stack.CompiledStack<unknown>;
+ * declare const previous: Artifact.Artifact;
+ *
+ * const review = Effect.gen(function* () {
+ *   const plan = yield* Alchemy.Plan.make(stack);
+ *   const preview = yield* Confect.preview(plan, "Code", previous);
+ *   if (preview.baseline._tag === "Compared") {
+ *     return preview.baseline.diff.modules;
+ *   }
+ *   return preview.baseline._tag;
+ * }).pipe(Effect.provide(stack.services));
+ * ```
+ *
+ * @category Comparisons
+ */
+export const preview: (
+  plan: Plan.Plan<unknown>,
+  resourceName: string,
+  previous?: Artifact.Artifact,
+) => Effect.Effect<
+  ReleasePreview,
+  MissingReleaseError | Artifact.DecodeError,
+  Stack.Stack
+> = Effect.fn("Functions.preview")(function* (plan, resourceName, previous) {
+  const compare = yield* Effect.serviceOption(PreviewRelease);
+  if (Option.isNone(compare) || !Record.has(plan.resources, resourceName)) {
+    return yield* MissingReleaseError.make({ resourceName });
+  }
+  return yield* compare.value(
+    resourceName,
+    plan.resources[resourceName],
+    previous,
+  );
+});

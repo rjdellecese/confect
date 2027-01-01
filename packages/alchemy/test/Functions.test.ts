@@ -1,5 +1,5 @@
 import * as Confect from "@confect/alchemy";
-import type { Artifact } from "@confect/bundle";
+import { Artifact } from "@confect/bundle";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
 import * as Alchemy from "alchemy";
@@ -126,6 +126,167 @@ const harness = Effect.gen(function* () {
 });
 
 layer(NodeServices.layer)("Alchemy lifecycle", (it) => {
+  it.effect(
+    "compares the plan's candidate only to its own acknowledged build",
+    () =>
+      Effect.gen(function* () {
+        const state = Alchemy.inMemoryState();
+        const previous = yield* artifact(1);
+        const candidate = yield* artifact(2);
+        const compile = (
+          build: Artifact.Artifact,
+          identity = deployment,
+          revision = "",
+        ) =>
+          Alchemy.Stack(
+            "Notes",
+            { providers: Confect.providers(), state },
+            Effect.gen(function* () {
+              const code = yield* Confect.Functions("Code", {
+                deployment: identity,
+                release: {
+                  artifact: build,
+                  target: { ...target, url: identity.url.value },
+                },
+                configurationRevision: Output.literal(revision),
+              }).pipe(Namespace.push("Notes"));
+              return { digest: code.digest };
+            }),
+          ).pipe(Effect.provideService(Alchemy.Stage, "test"));
+        const fqn = "Notes/Code";
+        const first = yield* compile(previous);
+        const create = yield* Alchemy.Plan.make(first).pipe(
+          Effect.provide(first.services),
+        );
+        const initial = yield* Confect.preview(create, fqn, previous).pipe(
+          Effect.provide(first.services),
+        );
+        expect(initial).toMatchObject({
+          action: "create",
+          baseline: { _tag: "NoReceipt" },
+          digestChange: "Unknown",
+          deploymentIdChange: "Unknown",
+          originChange: "Unknown",
+          configurationRevisionChange: "Unknown",
+          liveCode: "Unknown",
+        });
+        const fetch = push();
+        yield* Alchemy.apply(create).pipe(
+          Effect.provide(first.services),
+          Effect.provideService(FetchHttpClient.Fetch, fetch),
+        );
+        const next = yield* compile(candidate);
+        const plan = yield* Alchemy.Plan.make(next).pipe(
+          Effect.provide(next.services),
+        );
+        const preview = (retained?: Artifact.Artifact) =>
+          Confect.preview(plan, fqn, retained).pipe(
+            Effect.provide(next.services),
+          );
+        const changes = yield* preview(previous);
+        expect(changes).toEqual({
+          action: "update",
+          candidateDigest: candidate.digest,
+          digestChange: "Changed",
+          deploymentIdChange: "Unchanged",
+          originChange: "Unchanged",
+          configurationRevisionChange: "Unchanged",
+          baseline: {
+            _tag: "Compared",
+            diff: Artifact.diff(previous, candidate),
+          },
+          liveCode: "Unknown",
+        });
+        const previewText = yield* Schema.encodeEffect(Json)(changes);
+        expectPrivate(previewText);
+        expect((yield* preview()).baseline).toEqual({
+          _tag: "MissingArtifact",
+          receiptDigest: previous.digest,
+        });
+        expect((yield* preview(candidate)).baseline).toEqual({
+          _tag: "DigestMismatch",
+          receiptDigest: previous.digest,
+          retainedDigest: candidate.digest,
+        });
+        const forged = yield* preview(
+          withCopiedDigest(candidate, previous.digest),
+        ).pipe(Effect.flip);
+        expect(forged._tag).toBe("DigestMismatchError");
+        for (const mismatch of [
+          Confect.preview(plan, fqn, previous).pipe(
+            Effect.provide(first.services),
+          ),
+          Confect.preview(plan, "Code", previous).pipe(
+            Effect.provide(next.services),
+          ),
+        ]) {
+          const error = yield* Effect.flip(mismatch);
+          expect(Confect.MissingReleaseError.is(error)).toBe(true);
+        }
+        const revised = yield* compile(previous, deployment, "b");
+        const configurationOnly = yield* Alchemy.Plan.make(revised).pipe(
+          Effect.flatMap((revisionPlan) =>
+            Confect.preview(revisionPlan, fqn, previous),
+          ),
+          Effect.provide(revised.services),
+        );
+        expect(configurationOnly).toMatchObject({
+          action: "update",
+          deploymentIdChange: "Unchanged",
+          originChange: "Unchanged",
+          configurationRevisionChange: "Changed",
+          digestChange: "Unchanged",
+        });
+        const replacement = yield* compile(
+          previous,
+          {
+            deploymentId: Output.literal(43),
+            url: Output.literal("http://127.0.0.1:3220/"),
+          },
+          "b",
+        );
+        const replaced = yield* Alchemy.Plan.make(replacement).pipe(
+          Effect.flatMap((replacementPlan) =>
+            Confect.preview(replacementPlan, fqn, previous),
+          ),
+          Effect.provide(replacement.services),
+        );
+        expect(replaced).toMatchObject({
+          action: "update",
+          deploymentIdChange: "Changed",
+          originChange: "Changed",
+          configurationRevisionChange: "Changed",
+          digestChange: "Unchanged",
+          baseline: {
+            _tag: "Compared",
+            diff: { definitions: [], modules: [] },
+          },
+        });
+        expect(fetch).toHaveBeenCalledTimes(3);
+        const saved = plan.resources[fqn].state;
+        if (saved?.status !== "created") {
+          return expect.fail("Expected a committed Functions receipt");
+        }
+        const inconsistent = yield* Effect.gen(function* () {
+          const store = yield* yield* State.State;
+          yield* store.set({
+            stack: next.name,
+            stage: next.stage,
+            fqn,
+            value: { ...saved, attr: { ...saved.attr, deploymentId: 43 } },
+          });
+          const replanned = yield* Alchemy.Plan.make(next);
+          return yield* Confect.preview(replanned, fqn, previous);
+        }).pipe(Effect.provide(next.services));
+        expect(inconsistent).toMatchObject({
+          baseline: { _tag: "InvalidReceipt" },
+          digestChange: "Unknown",
+          deploymentIdChange: "Unknown",
+        });
+        expect((yield* preview(previous)).baseline._tag).toBe("Compared");
+      }),
+  );
+
   it.effect(
     "supports extending the known-target declaration and reading its target",
     () =>

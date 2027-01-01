@@ -1,5 +1,6 @@
 import * as Confect from "@confect/alchemy";
 import * as Cloud from "@confect/alchemy/Cloud";
+import type { Artifact } from "@confect/bundle";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
 import * as Alchemy from "alchemy";
@@ -66,6 +67,7 @@ interface Run {
   readonly failProjectReconcile?: boolean;
   readonly revision?: string;
   readonly build?: number;
+  readonly previous?: Artifact.Artifact;
   readonly remove?: boolean;
   readonly missing?: boolean;
   readonly expireBetweenReads?: boolean;
@@ -376,6 +378,12 @@ const harness = Effect.gen(function* () {
         const planned = yield* Effect.exit(
           Alchemy.Plan.make(stack, { force: options.force ?? false }),
         );
+        const preview =
+          Exit.isSuccess(planned) && options.remove !== true
+            ? yield* Confect.preview(planned.value, "Code", options.previous)
+            : undefined;
+        const previewText = yield* Schema.encodeEffect(Json)(preview ?? null);
+        expectPrivate(previewText);
         expect(acquire).not.toHaveBeenCalled();
         expect(upload).not.toHaveBeenCalled();
         expect(
@@ -407,7 +415,7 @@ const harness = Effect.gen(function* () {
           stage: "test",
           fqn: options.project ?? "Notes",
         });
-        return { description, outcome, row, projectRow };
+        return { description, outcome, row, projectRow, preview };
       }).pipe(Effect.provide(stack.services));
     }).pipe(
       Effect.provideService(Alchemy.Stage, "test"),
@@ -454,6 +462,64 @@ const harness = Effect.gen(function* () {
 });
 
 layer(NodeServices.layer)("Cloud lifecycle", (it) => {
+  it.effect(
+    "separates deferred Cloud outputs from changes to checked artifacts",
+    () =>
+      Effect.gen(function* () {
+        const run = yield* harness;
+        const previous = yield* artifact(1);
+        const first = yield* run();
+        yield* first.outcome;
+        expect(first.preview).toMatchObject({
+          action: "create",
+          deploymentIdChange: "Deferred",
+          originChange: "Deferred",
+          configurationRevisionChange: "Deferred",
+          baseline: { _tag: "NoReceipt" },
+        });
+        const same = yield* run({ previous });
+        yield* same.outcome;
+        expect(same.preview).toMatchObject({
+          action: "noop",
+          deploymentIdChange: "Unchanged",
+          originChange: "Unchanged",
+          configurationRevisionChange: "Unchanged",
+          digestChange: "Unchanged",
+          baseline: {
+            _tag: "Compared",
+            diff: { modules: [], definitions: [] },
+          },
+        });
+        const changed = yield* run({ previous, revision: "b", build: 2 });
+        yield* changed.outcome;
+        expect(changed.preview).toMatchObject({
+          action: "update",
+          deploymentIdChange: "Unchanged",
+          originChange: "Unchanged",
+          configurationRevisionChange: "Deferred",
+          digestChange: "Changed",
+          liveCode: "Unknown",
+          baseline: {
+            _tag: "Compared",
+            diff: { definitions: [{ changed: ["source"] }] },
+          },
+        });
+        const replacement = yield* run({
+          type: "preview",
+          previous: yield* artifact(2),
+          build: 2,
+        });
+        yield* replacement.outcome;
+        expect(replacement.preview).toMatchObject({
+          action: "update",
+          deploymentIdChange: "Deferred",
+          originChange: "Deferred",
+          digestChange: "Unchanged",
+          baseline: { _tag: "Compared" },
+        });
+      }),
+  );
+
   it.effect(
     "rejects conflicting code releases and revisions before a new stack can provision",
     () =>
@@ -718,6 +784,12 @@ layer(NodeServices.layer)("Cloud lifecycle", (it) => {
         });
         const recovered = yield* run();
         yield* recovered.outcome;
+        expect(recovered.preview).toMatchObject({
+          action: "update",
+          digestChange: "Unchanged",
+          baseline: { _tag: "MissingArtifact", receiptDigest: created.digest },
+          liveCode: "Unknown",
+        });
         expect(recovered.upload).toHaveBeenCalledTimes(3);
         expect(recovered.revoke).toHaveBeenCalledExactlyOnceWith(true);
         expect(recovered.row).toMatchObject({
