@@ -73,6 +73,8 @@ const consumer = Effect.gen(function* () {
         env: {
           HOME: root,
           USERPROFILE: root,
+          CONFECT_DEV_URL: `http://127.0.0.1:${address.port}`,
+          CONFECT_DEV_KEY: "unused-development-key",
           CONVEX_SELF_HOSTED_URL: `http://127.0.0.1:${address.port}`,
           CONVEX_SELF_HOSTED_ADMIN_KEY: "unused-test-key",
         },
@@ -95,7 +97,7 @@ const consumer = Effect.gen(function* () {
     read,
     write,
     start,
-    codegen: run("codegen"),
+    generateConvex: run("build", "--target", "convex"),
     run,
     connection,
   };
@@ -189,13 +191,15 @@ layer(NodeServices.layer, { excludeTestServices: true })(
     );
 
     it.effect(
-      "rejects missing or unsupported targets and direct mode without starting generation",
+      "rejects missing target values, unsupported targets and the obsolete direct flag before starting",
       () =>
         Effect.gen(function* () {
           const { run } = yield* consumer;
           for (const args of [
-            ["build"],
+            ["build", "--target"],
             ["build", "--target", "direct"],
+            ["dev", "--target"],
+            ["dev", "--target", "bundle"],
             ["dev", "--direct"],
           ]) {
             const { output, status } = yield* run(...args);
@@ -211,7 +215,8 @@ layer(NodeServices.layer, { excludeTestServices: true })(
       "requires an explicit migration even for identical output with a missing ownership record",
       () =>
         Effect.gen(function* () {
-          const { fs, local, copy, codegen, read, run } = yield* singleGroup;
+          const { fs, local, copy, generateConvex, read, run } =
+            yield* singleGroup;
           yield* copy(`confect/${group}.impl.ts`);
           const build = yield* run("build", "--target", "convex");
           assert.strictEqual(build.status, 0, build.output);
@@ -219,7 +224,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           const wrapperPath = `convex/${group}.ts`;
           const wrapper = yield* read(wrapperPath);
           yield* fs.rename(manifest, local("backup.json"));
-          const conflict = yield* codegen;
+          const conflict = yield* generateConvex;
           assert.strictEqual(conflict.status, 1, conflict.output);
           expect(conflict.output).toContain("verified legacy Confect output");
           expect(conflict.output).not.toContain(ready);
@@ -228,7 +233,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           const adopted = yield* fs.exists(manifest);
           expect(adopted).toBe(false);
           yield* fs.rename(local("backup.json"), manifest);
-          const restored = yield* codegen;
+          const restored = yield* generateConvex;
           assert.strictEqual(restored.status, 0, restored.output);
         }).pipe(Effect.scoped),
       30_000,
@@ -238,7 +243,8 @@ layer(NodeServices.layer, { excludeTestServices: true })(
       "bootstraps a custom functions root without either generated tree",
       () =>
         Effect.gen(function* () {
-          const { fs, local, copy, write, read, codegen } = yield* singleGroup;
+          const { fs, local, copy, write, read, generateConvex } =
+            yield* singleGroup;
           yield* copy(`confect/${group}.impl.ts`);
           yield* write("convex.json", '{"functions":"./functions/"}');
           yield* fs.rename(local("convex"), local("functions"));
@@ -250,7 +256,7 @@ const convexApp = defineApp();
 convexApp.use(workpool);
 export default convexApp;`,
           );
-          const { status, output } = yield* codegen;
+          const { status, output } = yield* generateConvex;
           assert.strictEqual(status, 0, output);
           expect(output).toContain(ready);
           const wrapper = yield* read(`functions/${group}.ts`);
@@ -273,7 +279,7 @@ export default convexApp;`,
       "rejects a transitive server import from a client spec before replacing the schema",
       () =>
         Effect.gen(function* () {
-          const { copy, write, read, codegen } = yield* singleGroup;
+          const { copy, write, read, generateConvex } = yield* singleGroup;
           yield* copy(`confect/${group}.impl.ts`);
           const spec = yield* read(`confect/${group}.spec.ts`);
           yield* write(
@@ -283,7 +289,7 @@ export default convexApp;`,
           yield* write("confect/shared.ts", 'import "@confect/server";');
           const original = "export default {};";
           yield* write("convex/schema.ts", original);
-          const { status, output } = yield* codegen;
+          const { status, output } = yield* generateConvex;
           assert.strictEqual(status, 1, output);
           expect(output).not.toContain(ready);
           expect(output).toContain("random.spec.ts");
@@ -299,7 +305,7 @@ export default convexApp;`,
       "generates a typed example and reconciles only its own files",
       () =>
         Effect.gen(function* () {
-          const { fs, local, copy, read, write, codegen } =
+          const { fs, local, copy, read, write, generateConvex } =
             yield* exampleConsumer;
           yield* fs.rename(
             local("confect/app.ts"),
@@ -320,7 +326,7 @@ export default convexApp;`,
           ];
           const snapshot = Effect.forEach(unmanaged, read, { concurrency: 1 });
           const originals = yield* snapshot;
-          const first = yield* codegen;
+          const first = yield* generateConvex;
           assert.strictEqual(first.status, 0, first.output);
           expect(first.output).toContain(ready);
           const email = yield* read("convex/email.ts");
@@ -352,7 +358,7 @@ export default convexApp;`,
           for (const file of ["email.spec.ts", "email.impl.ts"]) {
             yield* fs.remove(local(`confect/${file}`));
           }
-          const second = yield* codegen;
+          const second = yield* generateConvex;
           assert.strictEqual(second.status, 0, second.output);
           expect(
             Option.getOrThrow((yield* fs.stat(schema)).mtime).getTime(),
@@ -376,11 +382,47 @@ export default convexApp;`,
     );
 
     it.effect(
+      "generates Workpool helpers without a functions directory or SDK",
+      () =>
+        Effect.gen(function* () {
+          const { fs, local, run, read } = yield* exampleConsumer;
+          yield* fs.remove(local("convex"));
+          const { status, output } = yield* run("codegen");
+          assert.strictEqual(status, 0, output);
+          expect(output).toContain(ready);
+          const components = yield* read("confect/_generated/components.ts");
+          expect(components).toContain("@convex-dev/workpool");
+          const spec = yield* read("confect/_generated/spec.ts");
+          expect(spec).toContain("workpool");
+          for (const file of [
+            "refs.ts",
+            "id.ts",
+            "server.ts",
+            "tables/notes.ts",
+          ]) {
+            const created = yield* fs.exists(
+              local(`confect/_generated/${file}`),
+            );
+            expect(created).toBe(true);
+          }
+          for (const file of [
+            "convex",
+            "confect/_generated/convexSchema.ts",
+            "confect/_generated/registeredFunctions",
+          ]) {
+            const created = yield* fs.exists(local(file));
+            expect(created).toBe(false);
+          }
+        }).pipe(Effect.scoped),
+      30_000,
+    );
+
+    it.effect(
       "reports Workpool's missing SDK imports instead of inventing bindings",
       () =>
         Effect.gen(function* () {
-          const { fs, local, copy, codegen } = yield* exampleConsumer;
-          const { status, output } = yield* codegen;
+          const { fs, local, copy, generateConvex } = yield* exampleConsumer;
+          const { status, output } = yield* generateConvex;
           assert.strictEqual(status, 1, output);
           expect(output).not.toContain(ready);
           expect(output).toContain("workpool.ts:");
@@ -397,13 +439,13 @@ export default convexApp;`,
           expect(sdk).toBe(false);
           yield* fs.makeDirectory(local("convex/_generated"));
           yield* copy("convex/_generated/api.js");
-          const missingServer = yield* codegen;
+          const missingServer = yield* generateConvex;
           assert.strictEqual(missingServer.status, 1, missingServer.output);
           expect(missingServer.output).toContain("workpool.ts:");
           expect(missingServer.output).toContain("../convex/_generated/server");
           expect(missingServer.output).not.toContain(ready);
           yield* copy("convex/_generated/server.js");
-          const repaired = yield* codegen;
+          const repaired = yield* generateConvex;
           assert.strictEqual(repaired.status, 0, repaired.output);
           expect(repaired.output).toContain(ready);
           const afterSdk = yield* config;
@@ -417,7 +459,7 @@ export default convexApp;`,
     );
 
     it.effect(
-      "keeps bare dev local and recovers from an incomplete group without a restart",
+      "keeps dev --target convex local and recovers from an incomplete group without a restart",
       () =>
         Effect.gen(function* () {
           const { fs, local, copy, read, write, start, connection } =
@@ -426,7 +468,7 @@ export default convexApp;`,
             "confect/app.ts",
             `import { defineApp } from "convex/server"; export default defineApp();`,
           );
-          const child = yield* start("dev");
+          const child = yield* start("dev", "--target", "convex");
           const lines = yield* child.all.pipe(
             Stream.decodeText(),
             Stream.splitLines,

@@ -49,6 +49,7 @@ const packages = [
   "core",
   "deploy",
   "js",
+  "platform",
   "react",
   "server",
   "test",

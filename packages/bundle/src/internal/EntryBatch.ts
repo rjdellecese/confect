@@ -236,7 +236,7 @@ export const options = (
       outputDirectories.packageRoot,
       "out",
     ),
-    outbase: virtualModules.physicalFunctionsDirectory,
+    outbase: virtualModules.functionsDirectory,
     bundle: true,
     write: false,
     ...Match.value(batch).pipe(

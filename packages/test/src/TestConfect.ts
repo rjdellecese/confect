@@ -432,6 +432,11 @@ class TestConfectImpl<
  *
  * **Gotchas**
  *
+ * Run `confect build --target convex` before tests to refresh the deployment
+ * schema, registrations and wrappers. Neither `confect codegen` nor direct
+ * `confect dev` updates those files. Include the Convex SDK's `_generated/`
+ * directory in the glob so `convex-test` can locate the functions.
+ *
  * The layer builds synchronously, and backend construction failures are
  * defects.
  *

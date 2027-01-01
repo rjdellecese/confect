@@ -450,6 +450,20 @@ const isCandidateFile = (
     Effect.orElseSucceed(() => false),
   );
 
+const matchesDefinition = (
+  fileSystem: FileSystem.FileSystem,
+  candidate: string | undefined,
+  componentFilePath: string,
+) =>
+  candidate === undefined
+    ? Effect.succeed(false)
+    : fileSystem.realPath(candidate).pipe(
+        Effect.match({
+          onFailure: () => false,
+          onSuccess: (resolved) => resolved === componentFilePath,
+        }),
+      );
+
 /**
  * @internal
  */
@@ -491,16 +505,12 @@ export const resolvesFromConfig = Effect.fn("ModuleGraph.resolvesFromConfig")(
         deploymentImportConditions(RuntimeImports.platforms.Convex),
       ),
     );
-    if (resolved === undefined) {
-      return false;
-    }
-    const sameTarget = yield* fileSystem.realPath(resolved).pipe(
-      Effect.match({
-        onFailure: () => false,
-        onSuccess: (path) => path === componentImport.absoluteFilePath,
-      }),
-    );
     const { absoluteFilePath } = componentImport;
+    const sameTarget = yield* matchesDefinition(
+      fileSystem,
+      resolved,
+      absoluteFilePath,
+    );
     if (
       !sameTarget ||
       componentImport.appSource ||
@@ -529,6 +539,7 @@ const componentTypeSpecifier = Effect.fn("ModuleGraph.componentTypeSpecifier")(
     project: WatchBatch.Declarations,
     moduleSpecifier: string | undefined,
     componentFilePath: string,
+    resolutionConditions: ReadonlyArray<string> | undefined,
   ) {
     const path = yield* Path.Path;
     const fileSystem = yield* FileSystem.FileSystem;
@@ -550,13 +561,24 @@ const componentTypeSpecifier = Effect.fn("ModuleGraph.componentTypeSpecifier")(
       const importerUrl = NodeUrl.pathToFileURL(
         path.join(generatedDirectory, "components.ts"),
       );
+      const definitionFilePath =
+        resolutionConditions === undefined
+          ? Option.getOrUndefined(bunFilePath(moduleSpecifier, importerUrl))
+          : packageFilePath(moduleSpecifier, importerUrl, resolutionConditions);
       const typeConditions = ["types", "import"];
       const typeFilePath = packageFilePath(
         typeSpecifier,
         importerUrl,
         typeConditions,
       );
-      if (typeFilePath !== undefined) {
+      if (
+        typeFilePath !== undefined &&
+        (yield* matchesDefinition(
+          fileSystem,
+          definitionFilePath,
+          componentFilePath,
+        ))
+      ) {
         if (batch !== undefined) {
           yield* batch.inputs.observeFile(typeFilePath);
         }
@@ -1343,6 +1365,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           project,
           resolution === "package" ? moduleSpecifier : undefined,
           resolvedFilePath,
+          resolutionConditions,
         ).pipe(Effect.mapError(readError));
         const wrapperBasePath = `${resolvedFilePath}.confect-component`;
         const componentWrapper = Match.value(moduleImport).pipe(

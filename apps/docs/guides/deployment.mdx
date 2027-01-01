@@ -6,14 +6,18 @@ description: "Migrate an app to ESM, deploy directly with Confect, and keep clie
 
 We recommend deploying directly with Confect. Start with an existing
 development deployment. If you already deploy with the Convex CLI, you
-can keep doing so. The breaking change is how Confect loads your source.
+can keep doing so. Check your scripts before upgrading: **bare `confect dev`
+now pushes**. Remove `--direct` from push commands. Use
+`confect dev --target convex` for a generation-only watcher
+and `confect build --target convex` wherever you used `confect codegen` for wrappers.
 
 ## 1. Migrate the app package
 
-Stop all watchers, back up ignored files and
-[identify old generated files](/concepts/packages#identify-old-generated-files).
-Don't delete the functions directory. It can contain handwritten modules,
-components and Convex's own SDK.
+Stop all watchers and back up the project, including ignored and untracked
+files. Confect won't adopt existing files without an [ownership manifest](/api/generated#ownership-manifest).
+Compare old helpers and wrappers with unedited output from the previous
+generator for the same inputs. Move only verified output outside the project.
+Keep handwritten modules, components and `convex/_generated/`.
 
 Set `"type": "module"` in the app's `package.json`. Keep ordinary TypeScript,
 including enums and constructor parameter properties.
@@ -30,6 +34,8 @@ If a nested config changes whether imports survive compilation, match the
 app's `verbatimModuleSyntax` setting or use explicit `import type` and
 `export type`.
 
+### Update app imports
+
 | Replace                                                 | With                                                                        |
 | ------------------------------------------------------- | --------------------------------------------------------------------------- |
 | Local `require()` or `module.exports`                   | ESM imports and exports                                                     |
@@ -40,8 +46,7 @@ app's `verbatimModuleSyntax` setting or use explicit `import type` and
 | An alias or relative path into another package's source | A package name with built ESM in its `exports`                              |
 
 Keep server values out of Specs, including transitive imports. Use `import type`
-for types. There's no legacy mode. See [import examples](/concepts/packages#update-app-imports)
-and restart watchers after changing resolution settings or dependencies.
+for types. Restart watchers after changing resolution settings or dependencies.
 
 For components, put the definition in [confect/app.ts](/server/components) or
 keep your handwritten `convex/convex.config.ts`, not both. The example app
@@ -59,10 +64,12 @@ Deploying an incomplete build can remove live functions.
 
 ### Deploy from source
 
-Supply `CONFECT_DEPLOY_URL` and `CONFECT_DEPLOY_KEY` through your secret
-manager. Use `--url` only to assert an exact expected origin; it never selects
-or overrides the target. The Confect CLI doesn't use Convex login state or provision
-a backend. Run this command from your trusted app's package directory:
+Supply `CONFECT_DEPLOY_URL` (the trusted HTTPS origin) and `CONFECT_DEPLOY_KEY`
+(its deploy or admin key) through your secret manager. HTTP is allowed only on
+`localhost`, `127.0.0.1` or `[::1]`. Use `--url` only to assert an exact
+expected origin; it never selects or overrides the target. The Confect CLI
+doesn't use Convex login state or provision a backend. Run this command
+from your trusted app's package directory:
 
 ```sh
 pnpm exec confect deploy
@@ -71,12 +78,14 @@ pnpm exec confect deploy
 ### Build once and deploy later
 
 Instead of deploying from source, you can save a build in a private directory
-outside your repository. Create the directory first.
+outside your repository. Create the directory first. Without `--out`,
+`confect build` creates `deployment.json` in the working directory.
+It won't overwrite an existing file.
 The build needs no credentials. Transfer the file unchanged to the deployment
 host and supply the deployment credentials there:
 
 ```sh
-pnpm exec confect build --target bundle --out "$HOME/private/release.json"
+pnpm exec confect build --out "$HOME/private/release.json"
 pnpm exec confect deploy --artifact "$HOME/private/release.json"
 ```
 
@@ -90,32 +99,46 @@ deployment or create a backend and deploy its code in the same apply.
 
 ### Push development edits
 
-For automatic pushes to a development deployment, use `pnpm exec confect dev --direct`
+For automatic pushes to a development deployment, use `pnpm exec confect dev`
 with **only** `CONFECT_DEV_URL` and `CONFECT_DEV_KEY` as the target pair.
-Check the displayed origin. Never run `convex dev` against that target at
-the same time. A broken edit leaves the last successful deployment in place.
+Check the displayed origin. The watcher uploads code and source maps and
+replaces the deployed app on startup and after edits. Never run `convex dev`
+against that target at the same time. A broken edit leaves the last
+successful deployment in place.
 
 ## 3. Refresh local files when you need them
 
-Direct deployment builds helpers and [supported SDK values](/concepts/packages#bundle-a-project-with-components)
-in memory. It doesn't generate files for your editor, React app or tests.
-If those tools import `confect/_generated/`, create the configured functions
-directory (`convex/` by default). `confect codegen` writes helpers and
-Convex wrappers locally. `convex codegen` writes the Convex SDK.
+`confect dev` updates `confect/_generated/` before each push. If you aren't
+running that watcher, use `pnpm exec confect codegen` to refresh helpers and
+types for editors and clients without pushing. Neither command needs
+a functions directory. `confect build` and `confect deploy` don't write helpers.
+
+For [`@confect/test`](/guides/testing#setup), follow the steps below even if
+your app doesn't import the SDK. Helper-only generation leaves the deployment
+schema, registrations and wrappers missing or stale. The test module glob also
+needs the SDK's `_generated/` directory.
+
+### Prepare the Convex SDK
+
+Direct commands supply static named imports from `convex/_generated/api`
+and `convex/_generated/server` in memory, not declarations for TypeScript. For tests,
+Convex SDK types or the Convex CLI, stop the direct watcher and
+create the configured functions directory (`convex/` by default).
 
 1. **Bootstrap only if necessary.** If your code imports runtime values
-   from `convex/_generated/` and the SDK is missing, [restore or generate
-   it first](/concepts/packages#prepare-the-convex-sdk). Otherwise Confect
-   can't load those imports for local generation. Skip this step if you
-   have a working SDK or don't import those values. If only the SDK is
-   missing and the wrappers and helpers are current, one
-   `pnpm exec convex codegen` can be enough.
+   from `convex/_generated/` and the SDK is missing, restore it from version
+   control or run `pnpm exec convex codegen` against a configured development
+   deployment. Otherwise Confect can't load those imports for `--target convex`.
+   Skip this step if you
+   have a working SDK or don't import those values. Convex must be able to
+   bundle the functions directory, so check for wrappers that import missing helpers.
 2. **Generate the wrappers and helpers when they need updating.** Run
-   `pnpm exec confect codegen` once or `pnpm exec confect dev` to watch.
-   Neither pushes. Keep the [ownership manifest](/concepts/packages#keep-generated-files-together)
+   `pnpm exec confect build --target convex` once or `pnpm exec confect dev --target convex` to watch.
+   Neither pushes. Keep the [ownership manifest](/api/generated#ownership-manifest)
    with the generated files.
-3. **Refresh SDK types if needed.** Run `pnpm exec convex codegen` if you
-   use SDK types and the functions, schema or component mounts changed.
+3. **Restore or refresh the SDK.** Restore the matching SDK for offline tests.
+   Run `pnpm exec convex codegen` if you need to generate it or refresh types
+   after changing functions, schema or component mounts.
    Convex reads the wrappers, so running it only before step 2 can leave
    those types stale. `convex dev` and `convex deploy` regenerate by default
    but also push code. You don't need another Confect run just because
@@ -138,7 +161,7 @@ A saved artifact alone isn't a conventional project.
 
 Generate the local wrappers as described above. Confirm the deployment
 selected by the Convex CLI; Confect's direct credentials don't select it.
-For development, run `pnpm exec confect dev` in one terminal and
+For development, run `pnpm exec confect dev --target convex` in one terminal and
 `pnpm exec convex dev` in another. Only Convex pushes. For a one-time
 release, stop both watchers and run `pnpm exec convex deploy` instead.
 Switching tools doesn't reverse schema changes or restore deleted data.
@@ -165,6 +188,6 @@ unknown outcome, inspect the target and reconcile it before retrying.
   Distilled Convex 1.0.0-rc.24 and optional Alchemy 2.0.0-beta.88.
   The four routes were compared on disposable Linux backends with Node 24,
   not hosted deployments or Windows backends. Direct mode doesn't support
-  Node actions in children, AuthKit provisioning or arbitrary Convex
-  configuration. Check [build restrictions](/concepts/packages#save-and-verify-a-deployment-artifact)
-  before switching.
+  Node actions in children, AuthKit provisioning or `bundler.includeSourcesContent: true`.
+  In `convex.json`, direct builds accept `node.nodeVersion` (`"22"`, `"24"` or
+  `"26"`) and `node.defaultMemoryMb` (`512` or `2048`) if the target supports them.

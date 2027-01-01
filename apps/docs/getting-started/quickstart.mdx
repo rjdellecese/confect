@@ -9,7 +9,7 @@ description: "Install Confect and build a type-safe Convex app with Effect schem
 Use Node.js 24 or later and an existing React + TypeScript app. The client examples
 below use [Vite](https://vite.dev/guide/) and its `VITE_CONVEX_URL` environment
 variable. Run all commands from your app's root directory. If you already have
-Confect-generated files, [migrate them first](/concepts/packages#migrate-an-app-to-the-compiler).
+Confect-generated files, [migrate them first](/guides/deployment).
 
 ## Installation
 
@@ -68,11 +68,9 @@ for how it affects optional properties and schema validation.
 ## Usage
 
 <Steps>
-  <Step title="Create the project directories">
-    Create `convex/` and `confect/tables/` under the app root if they don't
-    already exist. Local generation writes client helpers and Convex entry
-    points together, so it needs `convex/`. Direct deployment alone doesn't
-    require this directory for the app in this tutorial.
+  <Step title="Create the tables directory">
+    Create `confect/tables/` under your app root. You don't need a `convex/`
+    directory for this tutorial.
 
   </Step>
 
@@ -96,7 +94,7 @@ for how it affects optional properties and schema validation.
     );
     ```
 
-    Codegen will assemble every `confect/tables/*.ts` into a `DatabaseSchema` (in `confect/_generated/schema.ts`) and a Convex deploy `SchemaDefinition` (in `confect/_generated/convexSchema.ts`) for you—you never write a `confect/schema.ts`. It also emits a `confect/_generated/id.ts` module exporting a type-safe `Id` constructor (`Id("notes")`) for cross-table references.
+    Codegen assembles every `confect/tables/*.ts` into a `DatabaseSchema` in `confect/_generated/schema.ts`. It also exports a type-safe `Id` constructor (`Id("notes")`) from `confect/_generated/id.ts`. Confect builds the Convex deployment schema in memory when you deploy.
 
   </Step>
 
@@ -105,19 +103,18 @@ for how it affects optional properties and schema validation.
     your specs and implementations will import:
 
     ```bash
-    pnpm exec confect build --target convex
+    pnpm exec confect codegen
     ```
 
-    `confect codegen` is shorthand for the same build. It creates
+    This local command creates
     `confect/_generated/`, including the `tables/notes.ts` handle,
     the `server.ts` builders, the `services.ts` service tags, and `id.ts`.
-    It also writes `convex/schema.ts`. If you commit the output, include the
-    [ownership manifest](/concepts/packages#keep-generated-files-together).
+    If you commit the output, include the
+    [ownership manifest](/api/generated#ownership-manifest).
 
     This tutorial generates table bindings before you write the functions. If
     your table, spec, and implementation files are already complete, one codegen
-    run can generate everything without this separate step. Apps that import
-    values from `convex/_generated/` need the [Convex SDK first](/concepts/packages#prepare-the-convex-sdk).
+    run can generate the helpers without this separate step.
 
   </Step>
 
@@ -191,7 +188,7 @@ for how it affects optional properties and schema validation.
 
     `GroupImpl.finalize` only typechecks once every function declared by the spec has a corresponding `FunctionImpl`, so it acts as a per-group completeness check.
 
-    Generate the function refs and Convex functions now that both the spec and
+    Generate the function refs now that both the spec and
     implementation exist:
 
     ```bash
@@ -209,25 +206,24 @@ for how it affects optional properties and schema validation.
     <CodeGroup>
 
     ```bash Node.js
-    pnpm exec confect dev --direct
+    pnpm exec confect dev
     ```
 
     ```bash Bun
-    bunx --bun --no-install confect dev --direct
+    bunx --bun --no-install confect dev
     ```
 
     </CodeGroup>
 
     Check the build runtime and target origin printed at startup. Wait for
     `Committed artifact`. Your choice of Node.js or Bun doesn't change where
-    Convex runs the functions. Direct deployment doesn't update local files.
-    Run `pnpm exec confect codegen` again after changing the API, or use
-    `pnpm exec confect dev` in another terminal to watch local files.
+    Convex runs the functions. This watcher also updates `confect/_generated/`
+    before each push. Don't run a second generator alongside it.
 
     If you need Convex to set up a local deployment, use the
     [Convex CLI alternative](/guides/deployment#alternative-use-the-convex-cli-or-switch-back-to-it)
     instead. Follow [Convex's local deployment guide](https://docs.convex.dev/cli/local-deployments).
-    Never run `convex dev` and `confect dev --direct` against the same deployment.
+    Never run `convex dev` and `confect dev` against the same deployment.
 
   </Step>
 

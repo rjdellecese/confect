@@ -4,6 +4,8 @@ import {
   ConvexModules,
   Project,
 } from "@confect/compiler";
+import * as WatchBatch from "../../src/internal/WatchBatch";
+import * as WatchInputs from "../../src/internal/WatchInputs";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, expectTypeOf, layer, vi } from "@effect/vitest";
 import * as Array from "effect/Array";
@@ -19,14 +21,16 @@ import * as PlatformError from "effect/PlatformError";
 import * as Record from "effect/Record";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as String from "effect/String";
+import * as TestClock from "effect/testing/TestClock";
 import * as ProjectFixture from "../ProjectFixture";
 
-const load = (packageRoot: string) =>
-  Project.discover(packageRoot).pipe(Effect.flatMap(ConfectApp.fromProject));
+const load = (packageRoot: string, fromProject = ConfectApp.fromProject) =>
+  Project.discover(packageRoot).pipe(Effect.flatMap(fromProject));
 
-const plan = (packageRoot: string) =>
-  load(packageRoot).pipe(
+const plan = (packageRoot: string, fromProject = ConfectApp.fromProject) =>
+  load(packageRoot, fromProject).pipe(
     Effect.flatMap((confectApp) =>
       Effect.fromResult(ConvexApp.fromConfectApp(confectApp)),
     ),
@@ -466,6 +470,78 @@ export default convexApp;`,
   );
 
   it.effect(
+    "ignores editor swap files but observes output conflicts after the first direct write",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, absolutePath, fileSystem, writeFile } =
+          yield* ProjectFixture.make;
+        yield* fileSystem.remove(absolutePath("convex"));
+        const publish = Effect.gen(function* () {
+          const batch = yield* WatchBatch.make("Bundle");
+          yield* plan(packageRoot, ConfectApp.fromProjectForBundle).pipe(
+            Effect.flatMap(ConvexModules.writeHelpers),
+            Effect.provideService(WatchBatch.current, batch),
+          );
+          return batch.inputs;
+        });
+        const fresh = yield* publish;
+        const swaps = [
+          "confect/.jobs.impl.ts.swp",
+          "confect/_generated/.docs.ts.swp",
+        ];
+        for (const swap of swaps) {
+          yield* writeFile(swap);
+          const opened = yield* WatchInputs.hasChanged(fresh.snapshot);
+          expect(opened).toBe(false);
+        }
+        const existing = yield* publish;
+        for (const swap of swaps) {
+          yield* fileSystem.remove(absolutePath(swap));
+          const closed = yield* WatchInputs.hasChanged(existing.snapshot);
+          expect(closed).toBe(false);
+        }
+        yield* writeFile("confect/_generated/docs.js");
+        const freshConflict = yield* WatchInputs.hasChanged(fresh.snapshot);
+        const existingConflict = yield* WatchInputs.hasChanged(
+          existing.snapshot,
+        );
+        expect(freshConflict).toBe(true);
+        expect(existingConflict).toBe(true);
+      }),
+  );
+
+  it.effect(
+    "withholds the first direct build when a helper changes before manifest publication",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, absolutePath, fileSystem } =
+          yield* ProjectFixture.make;
+        yield* fileSystem.remove(absolutePath("convex"));
+        const docs = absolutePath("confect/_generated/docs.ts");
+        const first = yield* Project.watchBuilds(
+          plan(packageRoot, ConfectApp.fromProjectForBundle),
+          ConvexModules.writeHelpers,
+        ).pipe(
+          Stream.runHead,
+          Effect.updateService(FileSystem.FileSystem, (service) => ({
+            ...service,
+            link: (source, destination) =>
+              destination === absolutePath(relativeManifestPath)
+                ? service
+                    .writeFileString(docs, "edited before publication")
+                    .pipe(Effect.andThen(service.link(source, destination)))
+                : service.link(source, destination),
+          })),
+          TestClock.withLive,
+        );
+        expect(Option.getOrThrow(first)).toMatchObject({
+          _tag: "Failure",
+          failure: { _tag: "ModifiedOutputError", absoluteFilePath: docs },
+        });
+      }),
+  );
+
+  it.effect(
     "only relocates a workspace helper's component through a checked public import of the same child",
     () =>
       Effect.gen(function* () {
@@ -526,13 +602,17 @@ import cache from "helper/cache/convex.config";`;
         yield* writeFile("confect/app.ts", publicImport);
         const unusedImport = yield* Effect.flip(write);
         expect(unusedImport._tag).toBe("InaccessibleComponentError");
-        for (const directory of [
-          "helper/node_modules/cache",
-          "node_modules/cache",
-        ]) {
+        for (const [directory, operation] of [
+          ["helper/node_modules/cache", "v2"],
+          ["node_modules/cache", "v1"],
+        ] as const) {
           yield* writeFile(
             `${directory}/package.json`,
-            `{"name":"cache","type":"module","exports":{"./convex.config":"./convex.config.js"}}`,
+            `{"name":"cache","type":"module","exports":{"./convex.config":"./convex.config.js","./_generated/component.js":"./component.d.ts"}}`,
+          );
+          yield* writeFile(
+            `${directory}/component.d.ts`,
+            `export type ComponentApi<Name> = { ${operation}: Name };`,
           );
           yield* writeFile(
             `${directory}/convex.config.js`,
@@ -541,6 +621,21 @@ export default defineComponent("cache");`,
           );
         }
         yield* writeInstaller("cache/convex.config");
+        yield* writeFile("confect/app.ts", appSource);
+        const confectApp = yield* load(
+          packageRoot,
+          ConfectApp.fromProjectForBundle,
+        );
+        const registry = Array.findFirst(
+          confectApp.helperModules,
+          (helper) =>
+            helper.absoluteFilePath ===
+            absolutePath("confect/_generated/components.ts"),
+        );
+        expect(Option.getOrThrow(registry).sourceText).toContain(
+          `"cache": ReturnType<typeof componentsGeneric>[string]`,
+        );
+        yield* writeFile("confect/app.ts", publicImport);
         const privateDependency = yield* Effect.flip(write);
         expect(privateDependency).toMatchObject({
           _tag: "InaccessibleComponentError",
