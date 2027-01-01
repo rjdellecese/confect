@@ -4,6 +4,8 @@
  */
 import { Artifact } from "@confect/bundle";
 import { Deployment } from "@confect/deploy";
+import * as DeploymentName from "@confect/platform/DeploymentName";
+import * as RegionName from "@confect/platform/RegionName";
 import * as Diff from "alchemy/Diff";
 import * as Output from "alchemy/Output";
 import type * as Plan from "alchemy/Plan";
@@ -23,6 +25,7 @@ import * as Record from "effect/Record";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as String from "effect/String";
 import * as Struct from "effect/Struct";
 import type * as Cloud from "./Cloud";
 import * as CloudTarget from "./internal/CloudTarget";
@@ -581,6 +584,24 @@ export interface ReleasePreview {
   readonly liveCode: "Unknown";
 }
 
+const isCloudOriginIdentity = Schema.is(
+  Schema.Struct({
+    deploymentName: DeploymentName.DeploymentName.check(
+      Schema.isPattern(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u),
+    ),
+    region: RegionName.RegionName,
+  }),
+);
+
+const matchesCloudOrigin = (cloud: unknown, origin: string) => {
+  if (!isCloudOriginIdentity(cloud)) {
+    return false;
+  }
+  const suffix =
+    cloud.region === "aws-us-east-1" ? "" : `.${String.slice(4)(cloud.region)}`;
+  return origin === `https://${cloud.deploymentName}${suffix}.convex.cloud`;
+};
+
 const isReceiptStatus = Schema.is(
   Schema.Literals(["created", "updated", "replaced", "updating", "creating"]),
 );
@@ -624,7 +645,9 @@ const lastReceipt = (
   return Predicate.isObject(props) &&
     receipt.deploymentId === props.deploymentId &&
     receipt.origin === props.origin &&
-    receipt.configurationRevision === props.configurationRevision
+    receipt.configurationRevision === props.configurationRevision &&
+    (!Predicate.hasProperty(props, "cloud") ||
+      matchesCloudOrigin(props.cloud, receipt.origin))
     ? receipt
     : undefined;
 };
