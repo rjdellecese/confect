@@ -13,6 +13,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -112,7 +113,7 @@ const harness = Effect.gen(function* () {
         expectPrivate(stateText);
       }
     }
-    return result;
+    return { ...result, stack, dotAlchemy };
   });
   return (...args: Parameters<typeof apply>) =>
     apply(...args).pipe(
@@ -400,6 +401,100 @@ layer(NodeServices.layer)("Alchemy lifecycle", (it) => {
         expect(fetch).not.toHaveBeenCalled();
         const retry = yield* inspect(next);
         expect(retry.baseline._tag).toBe("NoReceipt");
+      }),
+  );
+
+  it.effect(
+    "checks a fixed target even when the deployment URL is deferred",
+    () =>
+      Effect.gen(function* () {
+        const build = yield* artifact(1);
+        const stack = yield* Alchemy.Stack(
+          "Deferred",
+          { providers: Confect.providers(), state: Alchemy.inMemoryState() },
+          Effect.gen(function* () {
+            const upstream = yield* Confect.Functions("Upstream", {
+              deployment,
+              release: { artifact: build, target },
+            });
+            const identity = {
+              deploymentId: upstream.deploymentId,
+              url: upstream.origin,
+            };
+            yield* Confect.Functions("Valid", {
+              deployment: identity,
+              release: { artifact: build, target },
+            });
+            yield* Confect.Functions("Invalid", {
+              deployment: identity,
+              release: {
+                artifact: build,
+                target: { ...target, url: "http://example.com" },
+              },
+            });
+          }),
+        ).pipe(Effect.provideService(Alchemy.Stage, "test"));
+        yield* Effect.gen(function* () {
+          const plan = yield* Alchemy.Plan.make(stack);
+          const valid = yield* Confect.preview(plan, "Valid");
+          const invalid = yield* Confect.preview(plan, "Invalid");
+          expect(valid.originChange).toBe("Deferred");
+          expect(invalid.originChange).toBe("Invalid");
+        }).pipe(Effect.provide(stack.services));
+      }),
+  );
+
+  it.effect(
+    "does not use stale saved props as the desired origin on noop",
+    () =>
+      Effect.gen(function* () {
+        const { store, key, inspect, plan, first, fqn } = yield* previewHarness;
+        const saved = plan.resources[fqn].state;
+        if (saved?.status !== "created") {
+          return expect.fail("Expected a committed Functions receipt");
+        }
+        yield* store.set({
+          ...key,
+          value: { ...saved, props: { ...saved.props, origin: null } },
+        });
+        const preview = yield* inspect(first);
+        expect(preview).toMatchObject({
+          action: "noop",
+          baseline: { _tag: "InvalidReceipt" },
+          originChange: "Unknown",
+        });
+      }),
+  );
+
+  it.effect.each([undefined, "failed"])(
+    "rejects saved status %s as evidence of a push",
+    (status) =>
+      Effect.gen(function* () {
+        const apply = yield* harness;
+        const previous = yield* artifact(1);
+        const { stack, row, dotAlchemy, outcome } = yield* apply(
+          { artifact: previous, target },
+          deployment,
+          push(),
+        );
+        yield* outcome;
+        const fs = yield* FileSystem.FileSystem;
+        const files = yield* fs.readDirectory(dotAlchemy, { recursive: true });
+        const file = Array.findFirst(files, String.endsWith("Code.json"));
+        if (Option.isNone(file)) {
+          return expect.fail("Expected a saved Functions row");
+        }
+        const corrupted = yield* Schema.encodeEffect(Json)({ ...row, status });
+        yield* fs.writeFileString(`${dotAlchemy}/${file.value}`, corrupted);
+        const preview = yield* Alchemy.Plan.make(stack).pipe(
+          Effect.flatMap((plan) => Confect.preview(plan, "Code", previous)),
+          Effect.provide(stack.services),
+        );
+        expect(preview).toMatchObject({
+          action: "noop",
+          baseline: { _tag: "InvalidReceipt" },
+          digestChange: "Unknown",
+        });
       }),
   );
 

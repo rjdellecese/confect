@@ -585,6 +585,10 @@ export interface ReleasePreview {
   readonly liveCode: "Unknown";
 }
 
+const isReceiptStatus = Schema.is(
+  Schema.Literals(["created", "updated", "replaced", "updating", "creating"]),
+);
+
 const lastReceipt = (
   state: Plan.Apply["state"],
   resourceName: string,
@@ -593,7 +597,7 @@ const lastReceipt = (
     state === undefined ||
     state.resourceType !== "Confect.Functions" ||
     state.fqn !== resourceName ||
-    state.status === "replacing"
+    !isReceiptStatus(state.status)
   ) {
     return undefined;
   }
@@ -649,9 +653,13 @@ const releasePreview = (
 ): ReleasePreview => {
   const receipt = lastReceipt(node.state, release.functions.FQN);
   const planned: unknown =
-    node.action === "noop" ? node.state.props : node.props;
+    node.action === "noop" ? node.state.attr : node.props;
   const properties = Predicate.isObject(planned) ? planned : {};
   const { origin } = properties;
+  const authorizedOrigin =
+    "target" in release
+      ? Result.getOrNull(Deployment.targetOrigin(release.target.url))
+      : undefined;
   const candidate = release.artifact;
   const baseline = (): ReleaseBaseline => {
     if (receipt === undefined) {
@@ -689,10 +697,10 @@ const releasePreview = (
     ),
     originChange:
       origin === null ||
+      authorizedOrigin === null ||
       (typeof origin === "string" &&
-        "target" in release &&
-        Result.getOrNull(Deployment.targetOrigin(release.target.url)) !==
-          origin)
+        authorizedOrigin !== undefined &&
+        authorizedOrigin !== origin)
         ? "Invalid"
         : compareInput(receipt?.origin, origin),
     configurationRevisionChange: compareInput(
