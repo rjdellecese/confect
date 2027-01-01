@@ -282,7 +282,9 @@ ${
 const bundlePackage = await import("@confect/bundle");
 const ProjectBundle = await import("@confect/bundle/ProjectBundle");
 NodeAssert.equal(ProjectBundle.fromProject, bundlePackage.ProjectBundle.fromProject);
-NodeAssert.ok(!("fromConvexApp" in ProjectBundle));
+for (const exports of [bundlePackage.ProjectBundle, ProjectBundle]) {
+  NodeAssert.deepEqual(Object.keys(exports).filter((name) => name.startsWith("from")), ["fromProject"]);
+}
 for (const name of ["Bundle", "ModuleBundle", "internal/ModuleBundle"]) {
   NodeAssert.ok(!(name in bundlePackage));
   await NodeAssert.rejects(import("@confect/bundle/" + name));
@@ -428,10 +430,15 @@ export function Count() {
       }
     : {
         "bundleConsumer.ts": `import { ProjectBundle } from "@confect/bundle";
+import type * as ProjectBundleModule from "@confect/bundle/ProjectBundle";
 import type { Project } from "@confect/compiler";
 import type * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import type * as Path from "effect/Path";
+
+type OnlyProjectBuilder<Builder extends "fromProject"> = Builder;
+type BarrelBuilders = OnlyProjectBuilder<Extract<keyof typeof ProjectBundle, \`from\${string}\`>>;
+type SubpathBuilders = OnlyProjectBuilder<Extract<keyof typeof ProjectBundleModule, \`from\${string}\`>>;
 
 export const buildProjectBundle = (project: Project.Project) =>
   ProjectBundle.fromProject(project) satisfies Effect.Effect<ProjectBundle.ProjectBundle, ProjectBundle.BuildError, FileSystem.FileSystem | Path.Path>;

@@ -291,10 +291,9 @@ const developmentBuild = Effect.fn("Deployment.developmentBuild")(function* (
   workingDirectory: string,
 ) {
   const project = yield* Project.discover(workingDirectory);
-  const { projectBundle, convexApp } =
-    yield* ProjectBundle.fromProjectWithConvexApp(project);
+  const projectBundle = yield* ProjectBundle.fromProject(project);
   const artifact = yield* Artifact.fromProjectBundle(projectBundle);
-  return { artifact, convexApp };
+  return { artifact, helperOutputs: projectBundle.helperOutputs };
 });
 
 /**
@@ -311,8 +310,9 @@ export const watch = (
   target.pipe(
     Effect.tap(({ url }) => reportOrigin(url)),
     Effect.map((deploymentTarget) =>
-      Project.watchBuilds(developmentBuild(workingDirectory), ({ convexApp }) =>
-        ConvexModules.writeHelpers(convexApp),
+      Project.watchBuilds(
+        developmentBuild(workingDirectory),
+        ({ helperOutputs }) => ConvexModules.writeHelpers(helperOutputs),
       ).pipe(
         Stream.mapEffect((attempt) =>
           Effect.fromResult(attempt).pipe(

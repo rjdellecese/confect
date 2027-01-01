@@ -91,7 +91,21 @@ export interface Component {
 }
 
 class ProjectBundleProto {
-  declare protected readonly projectBundle: void;
+  readonly #helperOutputs: Pick<
+    ConvexApp.ConvexApp,
+    "outputDirectories" | "helperModules"
+  >;
+
+  constructor({ outputDirectories, helperModules }: ConvexApp.ConvexApp) {
+    this.#helperOutputs = { outputDirectories, helperModules };
+  }
+
+  /**
+   * @internal
+   */
+  get helperOutputs() {
+    return this.#helperOutputs;
+  }
 }
 
 /**
@@ -259,24 +273,6 @@ export const fromProject: (
   ProjectBundle,
   BuildError,
   FileSystem.FileSystem | Path.Path
-> = (project) =>
-  Effect.map(
-    fromProjectWithConvexApp(project),
-    ({ projectBundle }) => projectBundle,
-  );
-
-/**
- * @internal
- */
-export const fromProjectWithConvexApp: (
-  project: Project.Project,
-) => Effect.Effect<
-  {
-    readonly projectBundle: ProjectBundle;
-    readonly convexApp: ConvexApp.ConvexApp;
-  },
-  BuildError,
-  FileSystem.FileSystem | Path.Path
 > = Effect.fn("ProjectBundle.fromProject")(function* (project) {
   const dependencies = yield* Queue.unbounded<string>();
   const observeDependency = (absoluteFilePath: string) => {
@@ -341,7 +337,7 @@ export const fromProjectWithConvexApp: (
   );
   const externalPackages = yield* ExternalPackage.pins(packages);
   const dependencyPaths = yield* Queue.clear(dependencies);
-  const projectBundle = Object.assign(new ProjectBundleProto(), {
+  return Object.assign(new ProjectBundleProto(convexApp), {
     options: { ...settings, externalPackages },
     root: {
       definition: root.component.definition,
@@ -357,5 +353,4 @@ export const fromProjectWithConvexApp: (
       ...Array.flatMap(children, ({ warnings }) => warnings),
     ],
   });
-  return { projectBundle, convexApp };
 });
