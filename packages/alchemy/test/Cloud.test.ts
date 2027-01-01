@@ -23,7 +23,12 @@ import * as String from "effect/String";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as TestClock from "effect/testing/TestClock";
 import { vi } from "vitest";
-import { artifact, expectPrivate, push } from "./fixtures/Release";
+import {
+  artifact,
+  expectPrivate,
+  push,
+  withCopiedDigest,
+} from "./fixtures/Release";
 
 const token = "synthetic-private-team";
 const Json = Schema.fromJsonString(Schema.Unknown);
@@ -507,6 +512,15 @@ layer(NodeServices.layer)("Cloud lifecycle", (it) => {
           ).pipe(Effect.provideService(Alchemy.Stage, "test"));
         yield* compile("external", "external");
         yield* compile("a", "a");
+        const copied = yield* Effect.exit(
+          compile("a", "a", withCopiedDigest(other, build.digest)),
+        );
+        expect(Exit.isFailure(copied)).toBe(true);
+        if (Exit.isFailure(copied)) {
+          const diagnostic = Cause.pretty(copied.cause);
+          expectPrivate(diagnostic);
+          expect(diagnostic).toContain("Deployment artifact digest mismatch");
+        }
         for (const conflict of [
           compile("external", "external", other),
           compile(undefined, "external"),

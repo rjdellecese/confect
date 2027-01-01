@@ -72,8 +72,7 @@ const exercise = Effect.gen(function* () {
   const adminKey = yield* DisposableBackend.start(executable);
   const target = { url: DisposableBackend.url, adminKey };
   const artifact = yield* Artifact.fromProjectBundle(projectBundle);
-  const artifactText = yield* Artifact.encode(artifact);
-  const evaluation = yield* Deployment.evaluate(artifactText).pipe(
+  const evaluation = yield* Deployment.evaluate(artifact).pipe(
     Effect.provideService(Deployment.Target, target),
   );
   NodeAssert.equal(evaluation.digest, artifact.digest);
@@ -82,7 +81,7 @@ const exercise = Effect.gen(function* () {
   );
   const afterEvaluation = yield* Push.getConfigHashes({ adminKey });
   NodeAssert.equal(afterEvaluation.moduleHashes.length, 0);
-  const commit = yield* Deployment.push(artifactText).pipe(
+  const commit = yield* Deployment.push(artifact).pipe(
     Effect.provideService(Deployment.Target, target),
   );
   NodeAssert.equal(commit.digest, artifact.digest);

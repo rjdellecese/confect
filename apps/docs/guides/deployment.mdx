@@ -93,6 +93,55 @@ Keep artifacts private: they include executable code and source maps.
 Transfer them byte for byte. A digest verifies integrity, not authorship.
 Remote evaluation also uploads code; only building and decoding are offline.
 
+#### Artifact format compatibility
+
+Confect writes and reads **version 1 only**: canonical UTF-8 JSON, without a
+trailing newline. Compatibility depends on `contents.version`, not matching
+Confect package versions. `confect deploy --artifact` and `Artifact.decode`
+reject unsupported versions with `UnsupportedVersionError` before upload.
+They also check the digest and verify the module and component graphs.
+
+For promotion or code rollback, keep the original file and pin a CLI or
+`@confect/bundle` reader that supports its format. Check support before
+upgrading. Future readers need not support every past version. A readable
+file doesn't guarantee that the backend still accepts the deployment
+protocol or settings. Redeploying old code doesn't restore data, and
+rebuilding from source need not reproduce the same bytes.
+
+#### Use the deployment API
+
+The CLI decodes the file for you. In a deployment program, decode the
+saved text once and pass the checked object to `Deployment.evaluate` or
+`Deployment.push`. If you just built the artifact, use the result of
+`Artifact.fromProjectBundle` directly. Use `Artifact.encode` only for
+storage or transfer.
+
+```ts
+import { Artifact } from "@confect/bundle";
+import { Deployment } from "@confect/deploy";
+import * as Effect from "effect/Effect";
+import type * as Redacted from "effect/Redacted";
+
+declare const artifactText: string;
+declare const url: string;
+declare const adminKey: Redacted.Redacted<string>;
+
+const artifact = await Effect.runPromise(Artifact.decode(artifactText));
+const onTarget = Effect.provideService(Deployment.Target, { url, adminKey });
+const evaluation = await Effect.runPromise(
+  Deployment.evaluate(artifact).pipe(onTarget),
+);
+console.log(evaluation.digest, evaluation.indexChanges);
+```
+
+Evaluation uploads code and maps without committing. To replace the app,
+run `Deployment.push(artifact).pipe(onTarget)` as a separate effect. Keep
+the object intact: deployment and Alchemy reuse artifacts from the same
+`@confect/bundle` module instance and recheck the format, digest and graph
+for artifacts from a second instance.
+
+#### Use Alchemy
+
 If you use [Alchemy](/guides/alchemy), let `Confect.Functions` push the
 artifact instead of running `confect deploy`. You can target an existing
 deployment or create a backend and deploy its code in the same apply.

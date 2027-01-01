@@ -307,7 +307,7 @@ const DeployModule = await import("@confect/deploy/Deployment");
 NodeAssert.equal(Deployment.push, DeployModule.push);
 await NodeAssert.rejects(import("@confect/deploy/" + "internal/Push"));
 const DeployConsumer = await import("./deployConsumer");
-const invalid = await Effect.runPromise(Effect.flip(DeployConsumer.push("not an artifact")));
+const invalid = await Effect.runPromise(Effect.flip(DeployConsumer.pushSaved("not an artifact")));
 NodeAssert.equal(invalid._tag, "InvalidArtifactError");
 console.log("Installed deployment smoke passed on", host);
 `
@@ -444,17 +444,19 @@ export const buildProjectBundle = (project: Project.Project) =>
   ProjectBundle.fromProject(project) satisfies Effect.Effect<ProjectBundle.ProjectBundle, ProjectBundle.BuildError, FileSystem.FileSystem | Path.Path>;
 export const rootModules = (projectBundle: ProjectBundle.ProjectBundle) => projectBundle.root.modules;
 `,
-        "deployConsumer.ts": `import { Deployment } from "@confect/deploy";
+        "deployConsumer.ts": `import { Artifact } from "@confect/bundle";
+import { Deployment } from "@confect/deploy";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 
-export const push = (text: string) => Deployment.push(text).pipe(
+export const push = (artifact: Artifact.Artifact) => Deployment.push(artifact).pipe(
   Effect.provideService(Deployment.Target, {
     url: "http://127.0.0.1:1",
     adminKey: Redacted.make("synthetic"),
   }),
 );
-export const evaluate = (text: string) => Deployment.evaluate(text);
+export const pushSaved = (text: string) => Artifact.decode(text).pipe(Effect.flatMap(push));
+export const evaluate = (artifact: Artifact.Artifact) => Deployment.evaluate(artifact);
 export const buildAndPush = (directory: string) => Deployment.buildAndPush(directory);
 `,
         "queries.ts": `import { FunctionSpec, Ref } from "@confect/core";

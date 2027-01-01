@@ -107,29 +107,51 @@ export interface Contents extends Schema.Schema.Type<
   typeof ArtifactContents.Contents
 > {}
 
-class ArtifactProto {
+const ArtifactBrand = "~@confect/bundle/Artifact";
+const ArtifactTypeId = Symbol.for(ArtifactBrand);
+const issuer = Symbol();
+
+abstract class ArtifactPayload {
+  abstract get contents(): Contents;
+}
+
+class ArtifactProto extends ArtifactPayload implements Artifact {
+  declare readonly [ArtifactBrand]: void;
   readonly #contents: Contents;
+  readonly #issued: boolean;
   constructor(
     contents: Contents,
     readonly digest: string,
+    source: typeof issuer,
   ) {
+    super();
     this.#contents = contents;
+    this.#issued = source === issuer;
+  }
+  static isLocal(value: unknown): value is Artifact {
+    return Predicate.isObject(value) && #issued in value && value.#issued;
   }
   get contents(): Contents {
     return this.#contents;
+  }
+  get [ArtifactTypeId]() {
+    return ArtifactProto.isLocal(this) ? this.#contents.version : undefined;
   }
 }
 
 /**
  * A verified project build. Use `digest` to identify its contents and
- * `contents` to access sensitive code and maps. Ordinary JSON serialization
- * omits the payload.
+ * `contents` to access sensitive code and maps. Object spread and ordinary JSON
+ * serialization omit the payload.
  *
  * @category Models
  *
  * @see {@link encode} to save the complete artifact.
  */
-export interface Artifact extends ArtifactProto {}
+export interface Artifact extends ArtifactPayload {
+  readonly [ArtifactBrand]: void;
+  readonly digest: string;
+}
 
 const Envelope = Schema.fromJsonString(
   Schema.Struct({
@@ -172,8 +194,41 @@ const verify = Effect.fnUntraced(function* ({
   if (section !== undefined) {
     return yield* InvalidArtifactError.make({ section });
   }
-  return new ArtifactProto(contents, digest);
+  return new ArtifactProto(contents, digest, issuer);
 });
+
+const verifyReceived = Effect.fnUntraced(function* (
+  contents: unknown,
+  digest: unknown,
+) {
+  const { version } = yield* Schema.decodeUnknownEffect(Header)(contents).pipe(
+    Effect.mapError(invalidEncoding),
+  );
+  if (version !== ArtifactContents.Contents.fields.version.literal) {
+    return yield* UnsupportedVersionError.make({ version });
+  }
+  const candidate = yield* canonical(contents);
+  if (candidate.digest !== digest) {
+    return yield* DigestMismatchError.make({});
+  }
+  return yield* verify(candidate);
+});
+
+/**
+ * @internal
+ */
+export const check = (value: unknown): Effect.Effect<Artifact, DecodeError> => {
+  if (ArtifactProto.isLocal(value)) {
+    return Effect.succeed(value);
+  }
+  return Predicate.hasProperty(value, ArtifactTypeId) &&
+    value[ArtifactTypeId] ===
+      ArtifactContents.Contents.fields.version.literal &&
+    Predicate.hasProperty(value, "contents") &&
+    Predicate.hasProperty(value, "digest")
+    ? verifyReceived(value.contents, value.digest)
+    : Effect.fail(InvalidArtifactError.make({ section: "contents" }));
+};
 
 /**
  * Creates a versioned artifact from a complete project build, omitting build
@@ -185,11 +240,9 @@ const verify = Effect.fnUntraced(function* ({
  * Application code can contain secrets. Don't hard-code credentials or log the
  * contents.
  *
- * The returned artifact is already verified. Encode it only for storage or
- * transfer. A deployment job can pass the saved text to `Deployment.push` from
- * `@confect/deploy`, which verifies it before uploading. Use {@link decode} if
- * you need to inspect a received artifact offline or pass the verified object
- * to another consumer, such as `@confect/alchemy`.
+ * Pass the verified object directly to `Deployment.evaluate`, `Deployment.push`
+ * or `@confect/alchemy`. Encode it only for storage or transfer. Use
+ * {@link decode} once when reading a saved artifact.
  *
  * **Example** (Save a release for a separate deployment job)
  *
@@ -240,23 +293,41 @@ export const fromProjectBundle: (
 
 /**
  * Returns the canonical JSON text for private storage or transfer. Store it as
- * UTF-8 without reformatting or appending a newline.
+ * UTF-8 without reformatting or appending a newline. Pass the original
+ * artifact, not a spread or structured clone. Artifacts from another reader are
+ * verified again before encoding.
  *
  * @category Encoding
  *
  * @see {@link decode}
  */
-export const encode = ({
-  digest,
-  contents,
-}: Artifact): Effect.Effect<string, InvalidArtifactError> =>
-  Schema.encodeEffect(Envelope)({ digest, contents }).pipe(
-    Effect.mapError(invalidEncoding),
-  );
+export const encode: (
+  artifact: Artifact,
+) => Effect.Effect<string, InvalidArtifactError> = Effect.fn("Artifact.encode")(
+  function* (artifact) {
+    const { digest, contents } = yield* check(artifact).pipe(
+      Effect.mapError((error) =>
+        InvalidArtifactError.is(error)
+          ? error
+          : InvalidArtifactError.make({ section: "contents" }),
+      ),
+    );
+    return yield* Schema.encodeEffect(Envelope)({ digest, contents }).pipe(
+      Effect.mapError(invalidEncoding),
+    );
+  },
+);
 
 /**
  * Verifies the format, digest, files and dependency graph without loading the
  * project, running bundled code or contacting a deployment.
+ *
+ * **Details**
+ *
+ * This reader accepts only version 1 of the canonical UTF-8 JSON format.
+ * Compatibility depends on the format version, not the Confect package version.
+ * Other integer versions fail with {@link UnsupportedVersionError}. Retain a
+ * compatible reader if you plan to deploy the artifact later.
  *
  * **Gotchas**
  *
@@ -272,17 +343,7 @@ export const decode: (text: string) => Effect.Effect<Artifact, DecodeError> =
     const envelope = yield* Schema.decodeEffect(Envelope, {
       onExcessProperty: "error",
     })(text).pipe(Effect.mapError(invalidEncoding));
-    const { version } = yield* Schema.decodeUnknownEffect(Header)(
-      envelope.contents,
-    ).pipe(Effect.mapError(invalidEncoding));
-    if (version !== ArtifactContents.Contents.fields.version.literal) {
-      return yield* UnsupportedVersionError.make({ version });
-    }
-    const candidate = yield* canonical(envelope.contents);
-    if (candidate.digest !== envelope.digest) {
-      return yield* DigestMismatchError.make({});
-    }
-    const artifact = yield* verify(candidate);
+    const artifact = yield* verifyReceived(envelope.contents, envelope.digest);
     if ((yield* encode(artifact)) !== text) {
       return yield* invalidEncoding();
     }

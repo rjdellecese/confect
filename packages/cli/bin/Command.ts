@@ -1,3 +1,4 @@
+import type * as Artifact from "@confect/bundle/Artifact";
 import * as ConfectApp from "@confect/compiler/ConfectApp";
 import * as ConvexApp from "@confect/compiler/ConvexApp";
 import * as ConvexModules from "@confect/compiler/ConvexModules";
@@ -21,7 +22,7 @@ import packageMetadata from "../package.json" with { type: "json" };
 type Failure =
   | ConvexModules.WatchError
   | Deployment.BuildAndPushError
-  | Deployment.PushError;
+  | Artifact.DecodeError;
 
 const diagnosticMessage = (error: Failure) =>
   Match.value(error).pipe(
@@ -260,12 +261,14 @@ const readArtifact = Effect.fn("Command.readArtifact")(function* (
         ),
       ),
     );
-  return yield* Effect.try({
+  const text = yield* Effect.try({
     try: () =>
       new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes),
     catch: () =>
       userError("Invalid artifact encoding. Supply the original UTF-8 file."),
   });
+  const { Artifact } = yield* Effect.promise(() => import("@confect/bundle"));
+  return yield* Artifact.decode(text).pipe(Effect.mapError(reportFailure));
 });
 
 interface DeployOptions {
@@ -307,9 +310,11 @@ const deploy = Effect.fn("Command.deploy")(function* ({
   const { Deployment } = yield* Effect.promise(() => import("@confect/deploy"));
   const commit = yield* Match.valueTags(artifact, {
     Some: ({ value }) =>
-      readArtifact(value).pipe(
-        Effect.flatMap((text) =>
-          Deployment.push(text).pipe(Effect.mapError(reportFailure)),
+      Deployment.validateTarget.pipe(
+        Effect.mapError(reportFailure),
+        Effect.andThen(readArtifact(value)),
+        Effect.flatMap((checkedArtifact) =>
+          Deployment.push(checkedArtifact).pipe(Effect.mapError(reportFailure)),
         ),
       ),
     None: () =>

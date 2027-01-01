@@ -1,7 +1,7 @@
 import * as NodeUtil from "node:util";
 import * as NodeBuffer from "node:buffer";
 import { Artifact } from "@confect/bundle";
-import { expect, it } from "@effect/vitest";
+import { expect, expectTypeOf, it } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -43,7 +43,7 @@ const contents: Artifact.Contents = {
 };
 
 const Json = Schema.fromJsonString(Schema.Unknown);
-const encode = Effect.fnUntraced(function* (payload: unknown) {
+const envelope = Effect.fnUntraced(function* (payload: unknown) {
   const crypto = yield* WebCrypto.WebCrypto;
   const text = yield* Schema.encodeEffect(Json)(payload);
   const bytes = new TextEncoder().encode(text);
@@ -51,7 +51,21 @@ const encode = Effect.fnUntraced(function* (payload: unknown) {
     crypto.subtle.digest("SHA-256", bytes),
   );
   const digest = Hex.encode(new Uint8Array(checksum));
-  return yield* Schema.encodeEffect(Json)({ digest, contents: payload });
+  return { digest, contents: payload };
+});
+const encode = (payload: unknown) =>
+  envelope(payload).pipe(Effect.flatMap(Schema.encodeEffect(Json)));
+
+it("accepts portable artifact declarations but not a plain envelope", () => {
+  type PortableArtifact = Pick<
+    Artifact.Artifact,
+    Extract<keyof Artifact.Artifact, string>
+  >;
+  expectTypeOf<PortableArtifact>().toExtend<Artifact.Artifact>();
+  expectTypeOf<
+    Pick<Artifact.Artifact, "contents" | "digest">
+  >().not.toExtend<Artifact.Artifact>();
+  expectTypeOf<string>().not.toExtend<Artifact.Artifact>();
 });
 
 it.effect(
@@ -245,6 +259,84 @@ it.effect(
       }
       expect(Artifact.InvalidArtifactError.is(corrupt)).toBe(true);
       expect(Artifact.InvalidArtifactError.is(malformed)).toBe(true);
+    }),
+);
+
+it.effect("refuses to save copies without a verified payload", () =>
+  Effect.gen(function* () {
+    const text = yield* encode(contents);
+    const artifact = yield* Artifact.decode(text);
+    const copy = { ...artifact };
+    expectTypeOf(copy).not.toExtend<Artifact.Artifact>();
+    const mismatched = new Proxy(artifact, {
+      get: (original, key) => {
+        if (key === "digest") {
+          return String.repeat("0", 64);
+        }
+        return key === "contents"
+          ? original.contents
+          : original.contents.version;
+      },
+    });
+    for (const invalid of [
+      structuredClone(artifact),
+      { ...copy, contents: artifact.contents },
+      mismatched,
+    ]) {
+      const failure = yield* Effect.flip(Artifact.encode(invalid));
+      expect(Artifact.InvalidArtifactError.is(failure)).toBe(true);
+    }
+  }),
+);
+
+it.effect(
+  "reads and writes canonical version 1 bytes and rejects other wire versions",
+  () =>
+    Effect.gen(function* () {
+      const text = yield* encode(contents);
+      const artifact = yield* Artifact.decode(text);
+      expect(artifact.contents.version).toBe(1);
+      expect(artifact.digest).toBe(
+        "0771a9839358de771b8a5e88058eca33bcd92e02e4f7cfb617ce6cd5e3ad7ad4",
+      );
+      const saved = yield* Artifact.encode(artifact);
+      expect(saved).toBe(text);
+      for (const version of [0, 2]) {
+        const unsupported = yield* encode({ ...contents, version });
+        const failure = yield* Effect.flip(Artifact.decode(unsupported));
+        expect(failure).toMatchObject({
+          _tag: "UnsupportedVersionError",
+          version,
+        });
+      }
+    }),
+);
+
+it.effect(
+  "reuses local artifacts and rechecks the digest and graph of marked inputs",
+  () =>
+    Effect.gen(function* () {
+      const marker = Symbol.for("~@confect/bundle/Artifact");
+      const plain = yield* envelope(contents);
+      const unchecked = yield* Effect.flip(Artifact.check(plain));
+      expect(Artifact.InvalidArtifactError.is(unchecked)).toBe(true);
+      const marked = { ...plain, [marker]: 1 };
+      const checked = yield* Artifact.check(marked);
+      expect(checked).not.toBe(marked);
+      const local = yield* Artifact.check(checked);
+      expect(local).toBe(checked);
+      const mismatch = yield* Effect.flip(
+        Artifact.check({ ...marked, digest: String.repeat("0", 64) }),
+      );
+      expect(Artifact.DigestMismatchError.is(mismatch)).toBe(true);
+      const missingSchema = yield* envelope({ ...contents, modules: [] });
+      const invalid = yield* Effect.flip(
+        Artifact.check({ ...missingSchema, [marker]: 1 }),
+      );
+      expect(invalid).toMatchObject({
+        _tag: "InvalidArtifactError",
+        section: "modules",
+      });
     }),
 );
 

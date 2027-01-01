@@ -152,7 +152,7 @@ pnpm --filter confect-local-backend test:example-push "$dir/convex-local-backend
 The test uses Node and Bun in sequence, with only loopback networking and
 fresh synthetic credentials. Each host builds a clean copy of the example,
 including Workpool and its nested batch worker. After removing that copy,
-the test evaluates the saved artifact, checks that no modules went live,
+the test evaluates the in-memory artifact, checks that no modules went live,
 then commits it through `@confect/deploy`. A handwritten query checks
 that writing to a renamed local mount doesn't change the other instance.
 The test also calls the example's isolate query and Node action and waits

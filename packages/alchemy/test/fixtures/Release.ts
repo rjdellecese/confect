@@ -49,6 +49,16 @@ export const artifact = Effect.fnUntraced(function* (revision: number) {
   return yield* Artifact.decode(artifactText);
 });
 
+export const withCopiedDigest = (build: Artifact.Artifact, digest: string) =>
+  new Proxy(build, {
+    get: (original, key) => {
+      if (key === "digest") {
+        return digest;
+      }
+      return key === "contents" ? original.contents : original.contents.version;
+    },
+  });
+
 export const push = (confirmation?: Response) =>
   vi
     .fn<typeof globalThis.fetch>()
