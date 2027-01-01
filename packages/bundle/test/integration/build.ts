@@ -687,8 +687,8 @@ export default { settings };`,
   );
   const projectBundle = yield* ProjectBundle.fromProject(project);
   const artifact = yield* Artifact.fromProjectBundle(projectBundle);
-  const text = yield* Artifact.encode(artifact);
-  const decoded = yield* Artifact.decode(text);
+  const artifactBytes = yield* Artifact.encode(artifact);
+  const decoded = yield* Artifact.decode(artifactBytes);
   NodeAssert.equal(
     decoded.contents.options.functionsDirectory,
     `${root}/convex`,

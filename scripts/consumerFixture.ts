@@ -301,13 +301,20 @@ for (const modulePath of ["schema.js", "notes.js"]) {
   NodeAssert.ok(bundledModule.source.length > 0);
   NodeAssert.ok(bundledModule.sourceMap.length > 0);
 }
+const { Artifact } = bundlePackage;
+const artifact = await Effect.runPromise(Artifact.fromProjectBundle(projectBundle));
+const artifactBytes = await Effect.runPromise(Artifact.encode(artifact));
+NodeAssert.ok(artifactBytes instanceof Uint8Array);
+const restored = await Effect.runPromise(Artifact.decode(artifactBytes));
+NodeAssert.equal(restored.digest, artifact.digest);
+NodeAssert.deepEqual(restored.contents, artifact.contents);
 console.log("Installed bundle smoke passed on", host);
 const { Deployment } = await import("@confect/deploy");
 const DeployModule = await import("@confect/deploy/Deployment");
 NodeAssert.equal(Deployment.push, DeployModule.push);
 await NodeAssert.rejects(import("@confect/deploy/" + "internal/Push"));
 const DeployConsumer = await import("./deployConsumer");
-const invalid = await Effect.runPromise(Effect.flip(DeployConsumer.pushSaved("not an artifact")));
+const invalid = await Effect.runPromise(Effect.flip(DeployConsumer.pushSaved(Uint8Array.of(0xff))));
 NodeAssert.equal(invalid._tag, "InvalidArtifactError");
 console.log("Installed deployment smoke passed on", host);
 `
@@ -455,7 +462,7 @@ export const push = (artifact: Artifact.Artifact) => Deployment.push(artifact).p
     adminKey: Redacted.make("synthetic"),
   }),
 );
-export const pushSaved = (text: string) => Artifact.decode(text).pipe(Effect.flatMap(push));
+export const pushSaved = (artifactBytes: Uint8Array) => Artifact.decode(artifactBytes).pipe(Effect.flatMap(push));
 export const evaluate = (artifact: Artifact.Artifact) => Deployment.evaluate(artifact);
 export const buildAndPush = (directory: string) => Deployment.buildAndPush(directory);
 `,

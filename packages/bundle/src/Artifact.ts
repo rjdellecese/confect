@@ -1,7 +1,7 @@
 /**
  * Packages a checked project for use without the original checkout. The
  * artifact contains executable JavaScript and source maps, not credentials or a
- * deployment target. Keep its contents and encoded text private.
+ * deployment target. Keep its contents and encoded bytes private.
  */
 import type * as Array from "effect/Array";
 import type * as Data from "effect/Data";
@@ -261,8 +261,8 @@ export const check = (value: unknown): Effect.Effect<Artifact, DecodeError> => {
  *   const project = yield* Project.discover(".");
  *   const projectBundle = yield* ProjectBundle.fromProject(project);
  *   const artifact = yield* Artifact.fromProjectBundle(projectBundle);
- *   const text = yield* Artifact.encode(artifact);
- *   yield* fs.writeFileString("../private/release.json", text, {
+ *   const artifactBytes = yield* Artifact.encode(artifact);
+ *   yield* fs.writeFile("../private/release.json", artifactBytes, {
  *     flag: "wx",
  *     mode: 0o600,
  *   });
@@ -294,11 +294,16 @@ export const fromProjectBundle: (
   return yield* verify(candidate);
 });
 
+const canonicalJson = ({ digest, contents }: Artifact) =>
+  Schema.encodeEffect(Envelope)({ digest, contents }).pipe(
+    Effect.mapError(invalidEncoding),
+  );
+
 /**
- * Returns the canonical JSON text for private storage or transfer. Store it as
- * UTF-8 without reformatting or appending a newline. Pass the original
- * artifact, not a spread or structured clone. Artifacts from another reader are
- * verified again before encoding.
+ * Returns the canonical UTF-8 JSON bytes for private storage or transfer. Write
+ * them unchanged, without a byte order mark or trailing newline. Pass the
+ * original artifact, not a spread or structured clone. Artifacts from another
+ * reader are verified again before encoding.
  *
  * @category Encoding
  *
@@ -306,20 +311,19 @@ export const fromProjectBundle: (
  */
 export const encode: (
   artifact: Artifact,
-) => Effect.Effect<string, InvalidArtifactError> = Effect.fn("Artifact.encode")(
-  function* (artifact) {
-    const { digest, contents } = yield* check(artifact).pipe(
-      Effect.mapError((error) =>
-        InvalidArtifactError.is(error)
-          ? error
-          : InvalidArtifactError.make({ section: "contents" }),
-      ),
-    );
-    return yield* Schema.encodeEffect(Envelope)({ digest, contents }).pipe(
-      Effect.mapError(invalidEncoding),
-    );
-  },
-);
+) => Effect.Effect<Uint8Array, InvalidArtifactError> = Effect.fn(
+  "Artifact.encode",
+)(function* (artifact) {
+  const checkedArtifact = yield* check(artifact).pipe(
+    Effect.mapError((error) =>
+      InvalidArtifactError.is(error)
+        ? error
+        : InvalidArtifactError.make({ section: "contents" }),
+    ),
+  );
+  const text = yield* canonicalJson(checkedArtifact);
+  return new TextEncoder().encode(text);
+});
 
 /**
  * Verifies the format, digest, files and dependency graph without loading the
@@ -334,6 +338,9 @@ export const encode: (
  *
  * **Gotchas**
  *
+ * Pass the original file bytes. Reading as text can hide invalid UTF-8 or a
+ * leading byte order mark, both of which this operation rejects.
+ *
  * The digest detects changes, not who made them. Only use artifacts from a
  * trusted build.
  *
@@ -341,17 +348,27 @@ export const encode: (
  *
  * @see {@link encode}
  */
-export const decode: (text: string) => Effect.Effect<Artifact, DecodeError> =
-  Effect.fn("Artifact.decode")(function* (text) {
+export const decode: (
+  bytes: Uint8Array,
+) => Effect.Effect<Artifact, DecodeError> = Effect.fn("Artifact.decode")(
+  function* (bytes) {
+    const text = yield* Effect.try({
+      try: () =>
+        new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+          bytes,
+        ),
+      catch: invalidEncoding,
+    });
     const envelope = yield* Schema.decodeEffect(Envelope, {
       onExcessProperty: "error",
     })(text).pipe(Effect.mapError(invalidEncoding));
     const artifact = yield* verifyReceived(envelope.contents, envelope.digest);
-    if ((yield* encode(artifact)) !== text) {
+    if ((yield* canonicalJson(artifact)) !== text) {
       return yield* invalidEncoding();
     }
     return artifact;
-  });
+  },
+);
 
 /**
  * A file addition, removal or edit. `changed` distinguishes JavaScript, source
@@ -481,7 +498,7 @@ export interface Diff {
  *
  * **Gotchas**
  *
- * Use {@link decode} for saved text. This comparison trusts both artifacts; it
+ * Use {@link decode} for saved bytes. This comparison trusts both artifacts; it
  * doesn't verify their origin, detect live drift, or infer changes to exports,
  * schemas, indexes or evaluated mount arguments. Names and paths can still be
  * sensitive.
@@ -492,10 +509,10 @@ export interface Diff {
  * import { Artifact } from "@confect/bundle";
  * import * as Effect from "effect/Effect";
  *
- * const preview = (previousText: string, nextText: string) =>
+ * const preview = (previousBytes: Uint8Array, nextBytes: Uint8Array) =>
  *   Effect.gen(function* () {
- *     const previous = yield* Artifact.decode(previousText);
- *     const next = yield* Artifact.decode(nextText);
+ *     const previous = yield* Artifact.decode(previousBytes);
+ *     const next = yield* Artifact.decode(nextBytes);
  *     const changes = Artifact.diff(previous, next);
  *     return changes.modules.filter(
  *       (module) =>

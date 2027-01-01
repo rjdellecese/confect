@@ -44,10 +44,10 @@ export {
  *
  * declare const url: string;
  * declare const adminKey: Redacted.Redacted<string>;
- * declare const artifactText: string;
+ * declare const artifactBytes: Uint8Array;
  *
  * const evaluation = await Effect.runPromise(
- *   Artifact.decode(artifactText).pipe(
+ *   Artifact.decode(artifactBytes).pipe(
  *     Effect.flatMap(Deployment.evaluate),
  *     Effect.provideService(Deployment.Target, { url, adminKey }),
  *   ),
@@ -225,10 +225,8 @@ export const evaluate: (
  * const commit = await Effect.runPromise(
  *   Effect.gen(function* () {
  *     const fs = yield* FileSystem.FileSystem;
- *     const artifactText = yield* fs.readFileString(
- *       "../private/release.json",
- *     );
- *     const artifact = yield* Artifact.decode(artifactText);
+ *     const artifactBytes = yield* fs.readFile("../private/release.json");
+ *     const artifact = yield* Artifact.decode(artifactBytes);
  *     const url = yield* Config.String("CONFECT_DEPLOY_URL");
  *     const adminKey = yield* Config.Redacted("CONFECT_DEPLOY_KEY");
  *     return yield* Deployment.push(artifact).pipe(

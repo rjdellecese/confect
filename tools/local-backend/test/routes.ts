@@ -148,8 +148,8 @@ const exercise = Effect.fn("Routes.exercise")(function* (
     NodeAssert.equal(result.status, 0, "Saved deployment failed");
   }
   if (route === "alchemy") {
-    const text = yield* fileSystem.readFileString(artifactPath);
-    const artifact = yield* Artifact.decode(text);
+    const artifactBytes = yield* fileSystem.readFile(artifactPath);
+    const artifact = yield* Artifact.decode(artifactBytes);
     yield* applyRelease({
       artifact,
       target: { url: DisposableBackend.url, adminKey },

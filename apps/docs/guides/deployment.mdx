@@ -97,8 +97,8 @@ artifacts are offline.
 #### Artifact format compatibility
 
 Confect writes and reads **version 1 only**: canonical UTF-8 JSON, without a
-trailing newline. Compatibility depends on `contents.version`, not matching
-Confect package versions. `confect deploy --artifact` and `Artifact.decode`
+byte order mark or trailing newline. Compatibility depends on `contents.version`,
+not matching Confect package versions. `confect deploy --artifact` and `Artifact.decode`
 reject unsupported versions with `UnsupportedVersionError` before upload.
 They also check the digest and verify the module and component graphs.
 
@@ -112,10 +112,11 @@ rebuilding from source need not reproduce the same bytes.
 #### Use the deployment API
 
 The CLI decodes the file for you. In a deployment program, decode the
-saved text once and pass the checked object to `Deployment.evaluate` or
+original file bytes once and pass the checked object to `Deployment.evaluate` or
 `Deployment.push`. If you just built the artifact, use the result of
 `Artifact.fromProjectBundle` directly. Use `Artifact.encode` only for
-storage or transfer.
+storage or transfer. Write the returned `Uint8Array` unchanged. Reading the
+file as text before decoding can hide invalid UTF-8.
 
 ```ts
 import { Artifact } from "@confect/bundle";
@@ -123,11 +124,11 @@ import { Deployment } from "@confect/deploy";
 import * as Effect from "effect/Effect";
 import type * as Redacted from "effect/Redacted";
 
-declare const artifactText: string;
+declare const artifactBytes: Uint8Array;
 declare const url: string;
 declare const adminKey: Redacted.Redacted<string>;
 
-const artifact = await Effect.runPromise(Artifact.decode(artifactText));
+const artifact = await Effect.runPromise(Artifact.decode(artifactBytes));
 const onTarget = Effect.provideService(Deployment.Target, { url, adminKey });
 const evaluation = await Effect.runPromise(
   Deployment.evaluate(artifact).pipe(onTarget),
@@ -164,10 +165,10 @@ import * as FileSystem from "effect/FileSystem";
 const changes = await Effect.runPromise(
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const previousText = yield* fs.readFileString("../private/previous.json");
-    const nextText = yield* fs.readFileString("../private/candidate.json");
-    const previous = yield* Artifact.decode(previousText);
-    const next = yield* Artifact.decode(nextText);
+    const previousBytes = yield* fs.readFile("../private/previous.json");
+    const nextBytes = yield* fs.readFile("../private/candidate.json");
+    const previous = yield* Artifact.decode(previousBytes);
+    const next = yield* Artifact.decode(nextBytes);
     return Artifact.diff(previous, next);
   }).pipe(Effect.provide(NodeServices.layer)),
 );

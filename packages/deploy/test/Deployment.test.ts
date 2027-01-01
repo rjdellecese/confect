@@ -69,19 +69,23 @@ const mountedContents = (name: string): Artifact.Contents => {
   };
 };
 const Json = Schema.fromJsonString(Schema.Unknown);
+const utf8 = (text: string) => new TextEncoder().encode(text);
 const encodeArtifact = Effect.fnUntraced(function* (
   payload: Artifact.Contents = contents,
 ) {
   const crypto = yield* WebCrypto.WebCrypto;
   const encoded = yield* Schema.encodeEffect(Json)(payload);
   const checksum = yield* Effect.promise(() =>
-    crypto.subtle.digest("SHA-256", new TextEncoder().encode(encoded)),
+    crypto.subtle.digest("SHA-256", utf8(encoded)),
   );
   const digest = Hex.encode(new Uint8Array(checksum));
   return yield* Schema.encodeEffect(Json)({ digest, contents: payload });
 });
 const checkedArtifact = (payload: Artifact.Contents = contents) =>
-  encodeArtifact(payload).pipe(Effect.flatMap(Artifact.decode));
+  encodeArtifact(payload).pipe(
+    Effect.map(utf8),
+    Effect.flatMap(Artifact.decode),
+  );
 
 const indexDiff = {
   added_indexes: [
@@ -194,7 +198,7 @@ it.effect(
     Effect.gen(function* () {
       const text = yield* encodeArtifact();
       const missingSchema = yield* encodeArtifact({ ...contents, modules: [] });
-      const artifact = yield* Artifact.decode(text);
+      const artifact = yield* Artifact.decode(utf8(text));
       const copiedMarker = new Proxy(artifact, {
         get: (original, key) => {
           if (key === "digest") {
@@ -207,20 +211,22 @@ it.effect(
       });
       const fetch = script();
       for (const operation of [Deployment.evaluate, Deployment.push]) {
-        const deploySaved = (saved: string) =>
+        const deploySaved = (saved: Uint8Array) =>
           Artifact.decode(saved).pipe(
             Effect.flatMap((checked) => operation(checked)),
             provide(fetch),
             Effect.flip,
           );
+        const malformed = yield* deploySaved(Uint8Array.of(0xff));
+        expect(Artifact.InvalidArtifactError.is(malformed)).toBe(true);
         const mismatch = yield* deploySaved(
-          String.replace(text, "private-literal", "edited"),
+          utf8(String.replace(text, "private-literal", "edited")),
         );
         expect(Artifact.DigestMismatchError.is(mismatch)).toBe(true);
-        const invalid = yield* deploySaved(missingSchema);
+        const invalid = yield* deploySaved(utf8(missingSchema));
         expect(Artifact.InvalidArtifactError.is(invalid)).toBe(true);
         const unsupported = yield* deploySaved(
-          String.replace(text, '"version":1', '"version":2'),
+          utf8(String.replace(text, '"version":1', '"version":2')),
         );
         expect(Artifact.UnsupportedVersionError.is(unsupported)).toBe(true);
         const unchecked = yield* operation(structuredClone(artifact)).pipe(

@@ -38,6 +38,11 @@ const diagnosticMessage = (error: Failure) =>
           ? message
           : `${absoluteFilePath}:${position.line}:${position.column}: ${cause}`,
     ),
+    Match.tag("InvalidArtifactError", ({ section, message }) =>
+      section === "encoding"
+        ? "Invalid artifact encoding. Supply the original UTF-8 file."
+        : message,
+    ),
     Match.tag("InvalidTargetError", ({ field }) =>
       field === "url"
         ? "Use an HTTPS origin (HTTP only on loopback) without credentials, path, query or fragment."
@@ -204,12 +209,12 @@ const saveArtifact = Effect.fn("Command.saveArtifact")(function* (
     Effect.flatMap(Artifact.fromProjectBundle),
     Effect.mapError(reportFailure),
   );
-  const artifactText = yield* Artifact.encode(artifact).pipe(
+  const artifactBytes = yield* Artifact.encode(artifact).pipe(
     Effect.mapError(reportFailure),
   );
   const fileSystem = yield* FileSystem.FileSystem;
   yield* fileSystem
-    .writeFileString(outputPath, artifactText, {
+    .writeFile(outputPath, artifactBytes, {
       flag: "wx",
       mode: 0o600,
     })
@@ -261,14 +266,8 @@ const readArtifact = Effect.fn("Command.readArtifact")(function* (
         ),
       ),
     );
-  const text = yield* Effect.try({
-    try: () =>
-      new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes),
-    catch: () =>
-      userError("Invalid artifact encoding. Supply the original UTF-8 file."),
-  });
   const { Artifact } = yield* Effect.promise(() => import("@confect/bundle"));
-  return yield* Artifact.decode(text).pipe(Effect.mapError(reportFailure));
+  return yield* Artifact.decode(bytes).pipe(Effect.mapError(reportFailure));
 });
 
 interface DeployOptions {

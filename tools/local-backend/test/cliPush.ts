@@ -67,8 +67,8 @@ const exercise = Effect.gen(function* () {
         artifactPath,
       ]);
       NodeAssert.equal(build.status, 0, "Offline CLI build failed");
-      const text = yield* fileSystem.readFileString(artifactPath);
-      const { digest } = yield* Artifact.decode(text);
+      const artifactBytes = yield* fileSystem.readFile(artifactPath);
+      const { digest } = yield* Artifact.decode(artifactBytes);
       NodeAssert.ok(String.includes(build.output, digest));
       const adminKey = yield* DisposableBackend.start(executable);
       yield* checkDeploy(packageRoot, ["deploy"], adminKey, digest);

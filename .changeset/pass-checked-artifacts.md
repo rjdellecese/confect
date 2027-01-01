@@ -10,7 +10,7 @@ Pass a verified artifact directly to `Deployment.evaluate` and `Deployment.push`
 
 - `Deployment.evaluate` and `Deployment.push` take an artifact object instead of JSON text. Handle saved-file format and digest errors when decoding.
 
-To migrate, pass the result of `Artifact.fromProjectBundle` directly or call `Artifact.decode` once on saved text. Use `Artifact.encode` only for storage or transfer. The file format remains version 1.
+To migrate, pass the result of `Artifact.fromProjectBundle` directly or call `Artifact.decode` once on the original file bytes. Use `Artifact.encode` only for storage or transfer. The file format remains version 1.
 
 **Before:**
 
@@ -22,7 +22,7 @@ const push = Deployment.push(text);
 **After:**
 
 ```ts
-const artifact = await Effect.runPromise(Artifact.decode(text));
+const artifact = await Effect.runPromise(Artifact.decode(artifactBytes));
 const evaluate = Deployment.evaluate(artifact);
 const push = Deployment.push(artifact);
 ```

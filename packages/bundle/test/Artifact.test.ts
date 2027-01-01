@@ -43,10 +43,11 @@ const contents: Artifact.Contents = {
 };
 
 const Json = Schema.fromJsonString(Schema.Unknown);
+const utf8 = (text: string) => new TextEncoder().encode(text);
 const envelope = Effect.fnUntraced(function* (payload: unknown) {
   const crypto = yield* WebCrypto.WebCrypto;
   const text = yield* Schema.encodeEffect(Json)(payload);
-  const bytes = new TextEncoder().encode(text);
+  const bytes = utf8(text);
   const checksum = yield* Effect.promise(() =>
     crypto.subtle.digest("SHA-256", bytes),
   );
@@ -55,6 +56,54 @@ const envelope = Effect.fnUntraced(function* (payload: unknown) {
 });
 const encode = (payload: unknown) =>
   envelope(payload).pipe(Effect.flatMap(Schema.encodeEffect(Json)));
+
+it("uses bytes for storage and structured contents in memory", () => {
+  expectTypeOf(Artifact.encode).toEqualTypeOf<
+    (
+      artifact: Artifact.Artifact,
+    ) => Effect.Effect<Uint8Array, Artifact.InvalidArtifactError>
+  >();
+  expectTypeOf(Artifact.decode).toEqualTypeOf<
+    (
+      bytes: Uint8Array,
+    ) => Effect.Effect<Artifact.Artifact, Artifact.DecodeError>
+  >();
+  expectTypeOf<
+    Artifact.Artifact["contents"]
+  >().toEqualTypeOf<Artifact.Contents>();
+});
+
+it.effect("round-trips v1 UTF-8 bytes from offset views and Node buffers", () =>
+  Effect.gen(function* () {
+    const payload = {
+      ...contents,
+      modules: [
+        { ...schema, ...file("schema.js", 'export default "café 🌍 \uFFFD";') },
+      ],
+    };
+    const text = yield* encode(payload);
+    const padded = `!${text}!`;
+    for (const input of [utf8(padded), NodeBuffer.Buffer.from(padded)]) {
+      const view = input.subarray(1, -1);
+      const artifact = yield* Artifact.decode(view);
+      expect(artifact.contents).toEqual(payload);
+      const saved = yield* Artifact.encode(artifact);
+      expect(saved).toEqual(utf8(text));
+      expect([...input]).toEqual([...utf8(padded)]);
+    }
+    const bytes = utf8(text);
+    const replacement = bytes.indexOf(0xef);
+    const prefix = bytes.subarray(0, replacement);
+    const suffix = bytes.subarray(replacement + 3);
+    for (const invalid of [[0xff], [0x80], [0xe2, 0x82]]) {
+      const corrupt = new Uint8Array([...prefix, ...invalid, ...suffix]);
+      expect(new TextDecoder().decode(corrupt)).toBe(text);
+      const failure = yield* Effect.flip(Artifact.decode(corrupt));
+      expect(Artifact.InvalidArtifactError.is(failure)).toBe(true);
+      expect(failure).toMatchObject({ section: "encoding" });
+    }
+  }),
+);
 
 it("accepts portable artifact declarations but not a plain envelope", () => {
   type PortableArtifact = Pick<
@@ -99,17 +148,17 @@ it.effect(
         modules: [action(dependency), schema],
       };
       const encoded = yield* encode(payload);
-      const decoded = yield* Artifact.decode(encoded);
+      const decoded = yield* Artifact.decode(utf8(encoded));
       expect(decoded.contents.options.externalPackages).toEqual([pin]);
       for (const builtin of ["node:sea", "node:test/reporters", "node:ffi"]) {
         const text = yield* encode({
           ...contents,
           modules: [action(builtin, []), schema],
         });
-        yield* Artifact.decode(text);
+        yield* Artifact.decode(utf8(text));
       }
       const changed = String.replace(encoded, "1.2.3", "1.2.4");
-      const failure = yield* Effect.flip(Artifact.decode(changed));
+      const failure = yield* Effect.flip(Artifact.decode(utf8(changed)));
       expect(Artifact.DigestMismatchError.is(failure)).toBe(true);
       const commonJs = {
         ...action(dependency),
@@ -122,12 +171,12 @@ it.effect(
         ...payload,
         modules: [commonJs, schema],
       });
-      yield* Artifact.decode(required);
+      yield* Artifact.decode(utf8(required));
       const missing = yield* encode({
         ...contents,
         modules: [commonJs, schema],
       });
-      const missingPin = yield* Effect.flip(Artifact.decode(missing));
+      const missingPin = yield* Effect.flip(Artifact.decode(utf8(missing)));
       expect(Artifact.InvalidArtifactError.is(missingPin)).toBe(true);
       for (const externalPackages of [
         [],
@@ -142,7 +191,7 @@ it.effect(
           ...payload,
           options: { ...options, externalPackages },
         });
-        const error = yield* Effect.flip(Artifact.decode(invalid));
+        const error = yield* Effect.flip(Artifact.decode(utf8(invalid)));
         expect(Artifact.InvalidArtifactError.is(error)).toBe(true);
       }
       for (const specifier of [
@@ -159,7 +208,7 @@ it.effect(
           ...payload,
           modules: [action(specifier), schema],
         });
-        const error = yield* Effect.flip(Artifact.decode(invalid));
+        const error = yield* Effect.flip(Artifact.decode(utf8(invalid)));
         expect(Artifact.InvalidArtifactError.is(error)).toBe(true);
       }
     }),
@@ -197,7 +246,7 @@ it.effect(
       const child = { definitionPath, definition, modules: [chunk, entry] };
       const root = { ...contents, definition: parent, components: [child] };
       const text = yield* encode(root);
-      const artifact = yield* Artifact.decode(text);
+      const artifact = yield* Artifact.decode(utf8(text));
       expect(artifact.contents.components.length).toBe(1);
       const broken = [
         { definition: { ...parent, mounts: [mount, mount] } },
@@ -230,7 +279,7 @@ it.effect(
       ];
       for (const invalid of broken) {
         const encoded = yield* encode({ ...root, ...invalid });
-        const error = yield* Effect.flip(Artifact.decode(encoded));
+        const error = yield* Effect.flip(Artifact.decode(utf8(encoded)));
         expect(Artifact.InvalidArtifactError.is(error)).toBe(true);
       }
     }),
@@ -241,15 +290,15 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const text = yield* encode(contents);
-      const artifact = yield* Artifact.decode(text);
+      const artifact = yield* Artifact.decode(utf8(text));
       const saved = yield* Artifact.encode(artifact);
-      expect(saved === text).toBe(true);
-      const corrupt = yield* Effect.flip(Artifact.decode(`${text}---`));
+      expect(saved).toEqual(utf8(text));
+      const corrupt = yield* Effect.flip(Artifact.decode(utf8(`${text}---`)));
       const broken = yield* encode({
         ...contents,
         modules: [{ ...schema, source: "private-literal" }],
       });
-      const malformed = yield* Effect.flip(Artifact.decode(broken));
+      const malformed = yield* Effect.flip(Artifact.decode(utf8(broken)));
       for (const value of [artifact, corrupt, malformed]) {
         const serialized = yield* Schema.encodeEffect(Json)(value);
         expect(/private-/u.test(serialized)).toBe(false);
@@ -265,7 +314,7 @@ it.effect(
 it.effect("refuses to save copies without a verified payload", () =>
   Effect.gen(function* () {
     const text = yield* encode(contents);
-    const artifact = yield* Artifact.decode(text);
+    const artifact = yield* Artifact.decode(utf8(text));
     const copy = { ...artifact };
     expectTypeOf(copy).not.toExtend<Artifact.Artifact>();
     const mismatched = new Proxy(artifact, {
@@ -294,16 +343,16 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const text = yield* encode(contents);
-      const artifact = yield* Artifact.decode(text);
+      const artifact = yield* Artifact.decode(utf8(text));
       expect(artifact.contents.version).toBe(1);
       expect(artifact.digest).toBe(
         "0771a9839358de771b8a5e88058eca33bcd92e02e4f7cfb617ce6cd5e3ad7ad4",
       );
       const saved = yield* Artifact.encode(artifact);
-      expect(saved).toBe(text);
+      expect(saved).toEqual(utf8(text));
       for (const version of [0, 2]) {
         const unsupported = yield* encode({ ...contents, version });
-        const failure = yield* Effect.flip(Artifact.decode(unsupported));
+        const failure = yield* Effect.flip(Artifact.decode(utf8(unsupported)));
         expect(failure).toMatchObject({
           _tag: "UnsupportedVersionError",
           version,
@@ -346,7 +395,9 @@ it.effect(
     Effect.gen(function* () {
       const text = yield* encode(contents);
       const version = yield* Effect.flip(
-        Artifact.decode(String.replace(text, '"version":1', '"version":2')),
+        Artifact.decode(
+          utf8(String.replace(text, '"version":1', '"version":2')),
+        ),
       );
       expect(Artifact.UnsupportedVersionError.is(version)).toBe(true);
       for (const altered of [
@@ -365,13 +416,14 @@ it.effect(
           '"functionsDirectory":"backend"',
         ),
       ]) {
-        const error = yield* Effect.flip(Artifact.decode(altered));
+        const error = yield* Effect.flip(Artifact.decode(utf8(altered)));
         expect(Artifact.DigestMismatchError.is(error)).toBe(true);
       }
       for (const invalid of [
         "",
         "null",
         "{}",
+        `\uFEFF${text}`,
         `${text}\n`,
         String.replace(text, '"version":1', '"version":1,"version":1'),
         String.replace(text, '"digest":"', '"digest":"x'),
@@ -381,7 +433,7 @@ it.effect(
           '{"adminKey":"private-literal","digest"',
         ),
       ]) {
-        const error = yield* Effect.flip(Artifact.decode(invalid));
+        const error = yield* Effect.flip(Artifact.decode(utf8(invalid)));
         expect(Artifact.InvalidArtifactError.is(error)).toBe(true);
       }
     }),
@@ -454,7 +506,7 @@ it.effect(
         })),
       ]) {
         const text = yield* encode({ ...contents, ...invalid });
-        const failure = yield* Effect.flip(Artifact.decode(text));
+        const failure = yield* Effect.flip(Artifact.decode(utf8(text)));
         expect(Artifact.InvalidArtifactError.is(failure)).toBe(true);
       }
       for (const path of [
@@ -480,7 +532,7 @@ it.effect(
           },
         ]) {
           const text = yield* encode({ ...contents, ...invalid });
-          const failure = yield* Effect.flip(Artifact.decode(text));
+          const failure = yield* Effect.flip(Artifact.decode(utf8(text)));
           expect(Artifact.InvalidArtifactError.is(failure)).toBe(true);
         }
       }
@@ -488,7 +540,7 @@ it.effect(
 );
 
 const checkedArtifact = (payload: Artifact.Contents) =>
-  encode(payload).pipe(Effect.flatMap(Artifact.decode));
+  encode(payload).pipe(Effect.map(utf8), Effect.flatMap(Artifact.decode));
 
 const parentDefinition = (
   dependencies: ReadonlyArray<string>,
@@ -516,6 +568,7 @@ it("requires two checked artifacts, not text, payloads or receipts", () => {
   >();
   expectTypeOf(Artifact.diff).returns.toEqualTypeOf<Artifact.Diff>();
   expectTypeOf<unknown>().not.toExtend<Artifact.Artifact>();
+  expectTypeOf<Uint8Array>().not.toExtend<Artifact.Artifact>();
   expectTypeOf<string>().not.toExtend<Artifact.Artifact>();
   expectTypeOf<{
     contents: Artifact.Contents;
@@ -588,10 +641,10 @@ it.effect(
         previous: { role: "auth" },
       });
       expect(Artifact.diff(previous, next)).toEqual(changes);
-      const previousText = yield* Artifact.encode(previous);
-      const identicalText = yield* Artifact.encode(identical);
+      const previousBytes = yield* Artifact.encode(previous);
+      const identicalBytes = yield* Artifact.encode(identical);
       const serializedChanges = yield* Schema.encodeEffect(Json)(changes);
-      expect(previousText).toBe(identicalText);
+      expect(previousBytes).toEqual(identicalBytes);
       expect(serializedChanges).not.toContain("private-");
       expect(NodeUtil.inspect(changes, { depth: null })).not.toContain(
         "private-",
