@@ -220,7 +220,8 @@ const checkRepairedAuthDuringDiscovery = Effect.gen(function* () {
   );
   for (const watcher of [generation, direct]) {
     const scannedFunctions = yield* Deferred.make<void>();
-    const replacedAuth = yield* Deferred.make<void>();
+    const startedAuthReplacement = yield* Deferred.make<void>();
+    const repairedAuth = yield* Deferred.make<void>();
     yield* writeFile("replacement.ts", `export default { providers: [] };`);
     yield* fileSystem.symlink(
       absolutePath("replacement.ts"),
@@ -235,12 +236,19 @@ const checkRepairedAuthDuringDiscovery = Effect.gen(function* () {
       if (
         directory === absolutePath("confect") &&
         (yield* Deferred.isDone(scannedFunctions)) &&
-        (yield* Deferred.succeed(replacedAuth, undefined))
+        (yield* Deferred.succeed(startedAuthReplacement, undefined))
       ) {
-        yield* fileSystem.rename(absolutePath("link.ts"), authPath);
-        const linkedEntries = yield* fileSystem.readDirectoryEntries(directory);
-        yield* fileSystem.rename(absolutePath("replacement.ts"), authPath);
-        return linkedEntries;
+        return yield* Effect.acquireUseRelease(
+          fileSystem.rename(absolutePath("link.ts"), authPath),
+          () => fileSystem.readDirectoryEntries(directory),
+          () =>
+            fileSystem
+              .rename(absolutePath("replacement.ts"), authPath)
+              .pipe(
+                Effect.andThen(Deferred.succeed(repairedAuth, undefined)),
+                Effect.asVoid,
+              ),
+        );
       }
       return yield* fileSystem.readDirectoryEntries(directory);
     });
@@ -252,7 +260,7 @@ const checkRepairedAuthDuringDiscovery = Effect.gen(function* () {
       })),
       Effect.timeout("20 seconds"),
     );
-    const repaired = yield* Deferred.isDone(replacedAuth);
+    const repaired = yield* Deferred.isDone(repairedAuth);
     NodeAssert.equal(repaired, true);
     NodeAssert.deepEqual(first, Option.some(true));
   }
@@ -960,25 +968,28 @@ while (true) {}`;
 );
 
 await Effect.runPromise(
-  Effect.gen(function* () {
-    yield* Effect.scoped(checkNewAuthAfterReadFailure);
-    yield* Effect.scoped(checkFunctionsDirectory);
-    yield* Effect.scoped(checkRepairedAuthDuringDiscovery);
-    yield* Effect.scoped(checkLinkedAuth);
-    yield* Effect.scoped(checkMissingWorkingDirectory);
-    yield* Effect.scoped(checkConditionalExports);
-    yield* Effect.scoped(checkImportCycle);
-    yield* Effect.scoped(checkExportedComponentTypes);
-    yield* Effect.scoped(checkRestoredTimestamp);
-    yield* Effect.scoped(checkSelfReference);
-    yield* Effect.scoped(checkOutputRecovery);
-    yield* Effect.scoped(checkSupersededHelperConflict);
-    yield* Effect.scoped(checkNestedSiblingRecovery);
-    yield* Effect.scoped(checkMounts);
-    yield* Effect.scoped(checkMissingSources);
-    yield* Effect.scoped(checkRecovery);
-    for (const count of [1, 8]) {
-      yield* Effect.scoped(checkEvaluationLifetime(count));
-    }
-  }).pipe(Effect.provide(NodeServices.layer)),
+  Effect.forEach(
+    [
+      checkNewAuthAfterReadFailure,
+      checkFunctionsDirectory,
+      checkRepairedAuthDuringDiscovery,
+      checkLinkedAuth,
+      checkMissingWorkingDirectory,
+      checkConditionalExports,
+      checkImportCycle,
+      checkExportedComponentTypes,
+      checkRestoredTimestamp,
+      checkSelfReference,
+      checkOutputRecovery,
+      checkSupersededHelperConflict,
+      checkNestedSiblingRecovery,
+      checkMounts,
+      checkMissingSources,
+      checkRecovery,
+      checkEvaluationLifetime(1),
+      checkEvaluationLifetime(8),
+    ],
+    Effect.scoped,
+    { concurrency: 2, discard: true },
+  ).pipe(Effect.provide(NodeServices.layer)),
 );
