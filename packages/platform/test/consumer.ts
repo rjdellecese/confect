@@ -7,6 +7,7 @@ import {
   TeamId,
 } from "@confect/platform";
 import * as DeploymentName from "@confect/platform/DeploymentName";
+import type * as DeploymentApi from "@confect/platform/DeploymentApi";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -32,6 +33,11 @@ export const variables = (client: DeploymentClient.Service) =>
 
 export const deploymentInfo = (client: DeploymentClient.Service) =>
   client.getDeploymentInfo;
+
+export const resumeSync = (
+  page: DeploymentApi.DataSyncResponse,
+): DeploymentApi.DataSyncArgs =>
+  page.pagination.hasMore ? { cursor: page.pagination.nextCursor } : {};
 
 export const failure = (error: unknown) =>
   PlatformError.ProjectNotFound.is(error);

@@ -21,7 +21,7 @@ export const DataSyncResponse = Schema.Struct({
   // A data sync never ends: every page reports another one and its cursor.
   pagination: Schema.Struct({
     hasMore: Schema.Literal(true),
-    nextCursor: Api.SyncCursor.check(Schema.isMinLength(1)),
+    nextCursor: Api.NextSyncCursor,
   }),
   status: Schema.Union(
     [

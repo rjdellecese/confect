@@ -294,17 +294,21 @@ class RegisterRelease extends Context.Service<
 const revisionFromString = (revision: string) =>
   ConfigurationRevision.make(revision);
 
+const isRevisionMap = (value: unknown): value is { readonly expr: unknown } =>
+  Output.isExpr(value) &&
+  Predicate.hasProperty(value, "f") &&
+  value.f === revisionFromString &&
+  Predicate.hasProperty(value, "expr");
+
 const sameRevision = (first: unknown, second: unknown): boolean => {
-  if (
-    Output.isExpr(first) &&
-    Predicate.hasProperty(first, "f") &&
-    first.f === revisionFromString &&
-    Predicate.hasProperty(first, "expr")
-  ) {
-    return sameRevision(first.expr, second);
-  }
   if (first === second) {
     return true;
+  }
+  if (isRevisionMap(first)) {
+    return sameRevision(first.expr, second);
+  }
+  if (isRevisionMap(second)) {
+    return sameRevision(first, second.expr);
   }
   if (
     Output.isLiteralExpr<string>(first) &&

@@ -58,6 +58,8 @@ interface Adjustment {
   readonly replacement?: Schema.Json;
 }
 
+type ScalarBrand = string | { readonly schema: string; readonly brand: string };
+
 interface Api {
   readonly document: "management" | "deployment" | "log-stream";
   readonly module: string;
@@ -67,7 +69,7 @@ interface Api {
   /**
    * Component schemas whose decoded type is branded. See {@link brand}.
    */
-  readonly brands: ReadonlyArray<string>;
+  readonly brands: ReadonlyArray<ScalarBrand>;
   /**
    * Component schemas to generate even though no operation uses them.
    */
@@ -232,6 +234,27 @@ const logStreamIds: ReadonlyArray<Adjustment> = [
   }),
 ];
 
+const pagination = (next: Schema.Json, last: Schema.Json) => ({
+  oneOf: [
+    {
+      type: "object",
+      required: ["hasMore", "nextCursor"],
+      properties: {
+        hasMore: { const: true },
+        nextCursor: next,
+      },
+    },
+    {
+      type: "object",
+      required: ["hasMore"],
+      properties: {
+        hasMore: { const: false },
+        nextCursor: last,
+      },
+    },
+  ],
+});
+
 const cursorPagination: Adjustment = {
   // A page that reports more results carries the cursor for them. Requiring it
   // here makes a page without one fail to decode instead of typing
@@ -246,27 +269,13 @@ const cursorPagination: Adjustment = {
       }),
     }),
   }),
-  replacement: {
-    oneOf: [
-      {
-        type: "object",
-        required: ["hasMore", "nextCursor"],
-        properties: {
-          hasMore: { const: true },
-          nextCursor: { type: "string", minLength: 1 },
-        },
-      },
-      {
-        type: "object",
-        required: ["hasMore"],
-        properties: {
-          hasMore: { const: false },
-          nextCursor: { type: ["string", "null"] },
-        },
-      },
-    ],
-  },
+  replacement: pagination(
+    { type: "string", minLength: 1 },
+    { type: ["string", "null"] },
+  ),
 };
+
+const syncCursor = { $ref: `${COMPONENT_PREFIX}SyncCursor` };
 
 const additionalTeamAuditActions = [
   "deployment:backups:configureSchedule",
@@ -518,6 +527,7 @@ const apis: ReadonlyArray<Api> = [
       "DeploymentUrl",
       "SiteUrl",
       "SyncCursor",
+      { schema: "NextSyncCursor", brand: "SyncCursor" },
       "ComponentPath",
       "TableName",
       "WebhookSecret",
@@ -572,6 +582,21 @@ const apis: ReadonlyArray<Api> = [
         "SiteUrl",
       ),
       idComponent("SyncCursor", "A continuation cursor for a data sync."),
+      {
+        path: "/components/schemas/NextSyncCursor",
+        expected: Schema.Undefined,
+        replacement: { type: "string", minLength: 1 },
+      },
+      {
+        path: "/components/schemas/DataSyncResponse/properties/pagination",
+        expected: Schema.Struct({
+          $ref: Schema.Literal(`${COMPONENT_PREFIX}PaginationMetadata`),
+        }),
+        replacement: pagination(
+          { $ref: `${COMPONENT_PREFIX}NextSyncCursor` },
+          { oneOf: [syncCursor, { type: "null" }] },
+        ),
+      },
       referToId(
         "/components/schemas/DataSyncArgs/properties/cursor",
         "SyncCursor",
@@ -1025,14 +1050,16 @@ export const closeObject = (
  */
 export const brand = (
   source: string,
-  names: ReadonlyArray<string>,
+  names: ReadonlyArray<ScalarBrand>,
 ): Result.Result<string, string> =>
   Result.map(
-    Array.reduce<string, Result.Result<string, string>>(
+    Array.reduce<ScalarBrand, Result.Result<string, string>>(
       names,
       Result.succeed(source),
-      (result, name) =>
+      (result, scalar) =>
         Result.flatMap(result, (module) => {
+          const name = typeof scalar === "string" ? scalar : scalar.schema;
+          const identifier = typeof scalar === "string" ? scalar : scalar.brand;
           const definition = new RegExp(
             `^export type ${name} = (?:number|string)(\\n+)export const ${name} = (.+)$`,
             "m",
@@ -1041,7 +1068,7 @@ export const brand = (
             ? Result.succeed(
                 String.replace(
                   definition,
-                  `export type ${name} = typeof ${name}.Type$1export const ${name} = $2.pipe(Schema.brand("@confect/platform/${name}"))`,
+                  `export type ${name} = typeof ${name}.Type$1export const ${name} = $2.pipe(Schema.brand("@confect/platform/${identifier}"))`,
                 )(module),
               )
             : Result.fail(`${name} is not a generated number or string schema`);

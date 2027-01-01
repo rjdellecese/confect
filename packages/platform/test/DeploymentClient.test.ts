@@ -1009,6 +1009,31 @@ it.effect(
     }),
 );
 
+it("keeps data sync cursors separate from list cursors without changing wire validation", () => {
+  const pagination = Api.DataSyncResponse.fields.pagination;
+  expectTypeOf<
+    Extract<
+      DeploymentApi.DataSyncResponse["pagination"],
+      { readonly hasMore: true }
+    >["nextCursor"]
+  >().toEqualTypeOf<DeploymentApi.SyncCursor>();
+  expect(Schema.is(pagination)({ hasMore: true, nextCursor: "resume" })).toBe(
+    true,
+  );
+  expect(Schema.is(pagination)({ hasMore: true, nextCursor: "" })).toBe(false);
+  expect(Schema.is(pagination)({ hasMore: true })).toBe(false);
+  expect(Schema.is(pagination)({ hasMore: false, nextCursor: null })).toBe(
+    true,
+  );
+  expect(Schema.is(Api.DataSyncArgs)({ cursor: "" })).toBe(true);
+  expectTypeOf<
+    Extract<
+      DeploymentApi.PaginationMetadata,
+      { readonly hasMore: true }
+    >["nextCursor"]
+  >().toEqualTypeOf<string>();
+});
+
 it.effect(
   "follows empty active-sync pages but returns the data-sync protocol response as one step",
   () =>

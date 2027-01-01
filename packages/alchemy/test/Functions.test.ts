@@ -241,6 +241,28 @@ layer(NodeServices.layer)("Alchemy lifecycle", (it) => {
       }),
   );
 
+  it.effect("reuses a stored revision across declarations", () =>
+    Effect.gen(function* () {
+      const release = { target, artifact: yield* artifact(1) };
+      const declare = (
+        id: string,
+        configurationRevision: string | Output.Output<string, never>,
+      ) =>
+        Confect.Functions(id, { deployment, release, configurationRevision });
+      yield* Alchemy.Stack(
+        "StoredRevision",
+        { providers: Confect.providers(), state: Alchemy.inMemoryState() },
+        Effect.gen(function* () {
+          const first = yield* declare("A", Output.literal("v1"));
+          const stored = first.Props.configurationRevision;
+          const second = yield* declare("B", stored);
+          yield* declare("B", Output.literal("v1"));
+          yield* declare("A", second.Props.configurationRevision);
+        }),
+      ).pipe(Effect.provideService(Alchemy.Stage, "test"));
+    }),
+  );
+
   it.effect(
     "accepts a reused revision expression but not two different computations",
     () =>
