@@ -34,12 +34,7 @@ type Version = Data.TaggedEnum<{
 }>;
 const Version = Data.taggedEnum<Version>();
 
-const ObservationRole = Schema.Literals([
-  "Input",
-  "Ownership",
-  "LoaderOnly",
-  "RetryOnly",
-]);
+const ObservationRole = Schema.Literals(["Input", "LoaderOnly", "RetryOnly"]);
 interface Probe {
   readonly absolutePath: string;
   readonly kind:
@@ -113,6 +108,12 @@ const directoryVersion = (
  * @internal
  */
 export interface Recorder {
+  readonly acknowledgeHelperEntries: (
+    path: Path.Path,
+    confectDirectory: string,
+    written: ReadonlyArray<string>,
+    removed: ReadonlyArray<string>,
+  ) => Effect.Effect<void>;
   readonly acknowledgeOutput: (
     absolutePath: string,
     sourceText: string | undefined,
@@ -131,6 +132,7 @@ export interface Recorder {
   ) => Effect.Effect<void>;
   readonly observeInventoryDirectory: (
     absolutePath: string,
+    include?: EntryFilter,
   ) => Effect.Effect<void>;
   readonly observeImportShadows: (
     absolutePath: string,
@@ -141,6 +143,67 @@ export interface Recorder {
   ) => Effect.Effect<void>;
   readonly snapshot: Effect.Effect<WatchInputs>;
 }
+
+const withHelperEntries = (
+  path: Path.Path,
+  confectDirectory: string,
+  written: ReadonlyArray<string>,
+  removed: ReadonlyArray<string>,
+): ((inputs: WatchInputs) => WatchInputs) => {
+  const additions = Array.groupBy(
+    Array.flatMap(written, (filePath) => {
+      const segments = String.split(
+        path.relative(confectDirectory, filePath),
+        path.sep,
+      );
+      return Array.map(segments, (name, index) => ({
+        directory: path.join(confectDirectory, ...Array.take(segments, index)),
+        entry: `${index === segments.length - 1 ? "File" : "Directory"}:${name}`,
+      }));
+    }),
+    ({ directory }) => directory,
+  );
+  const removals = Array.groupBy(removed, (filePath) => path.dirname(filePath));
+  return HashMap.map((observation, probe) => {
+    if (
+      probe.kind !== "InventoryDirectory" &&
+      probe.kind !== "BundleDirectory"
+    ) {
+      return observation;
+    }
+    const added = additions[probe.absolutePath];
+    const deleted = removals[probe.absolutePath];
+    if (added === undefined && deleted === undefined) {
+      return observation;
+    }
+    const directory =
+      added !== undefined &&
+      observation.version._tag === "Unavailable" &&
+      observation.version.reason === "NotFound"
+        ? Version.Directory({ entries: [], symbolicLinks: [] })
+        : observation.version;
+    if (directory._tag !== "Directory") {
+      return observation;
+    }
+    const retained = Array.difference(
+      directory.entries,
+      Array.map(deleted ?? [], (filePath) => `File:${path.basename(filePath)}`),
+    );
+    return {
+      ...observation,
+      version: Version.Directory({
+        ...directory,
+        entries: Array.sort(
+          Array.dedupe([
+            ...retained,
+            ...Array.map(added ?? [], ({ entry }) => entry),
+          ]),
+          String.Order,
+        ),
+      }),
+    };
+  });
+};
 
 /**
  * @internal
@@ -159,7 +222,7 @@ export const make = Effect.gen(function* (): Effect.gen.Return<
     const probe: Probe = { absolutePath, kind: "File" };
     const snapshot = yield* Ref.get(observations);
     const observed = HashMap.get(snapshot, probe);
-    if (Option.isNone(observed) || observed.value.role !== "Ownership") {
+    if (Option.isNone(observed)) {
       return;
     }
     const version = yield* observed.value.readVersion;
@@ -306,15 +369,17 @@ export const make = Effect.gen(function* (): Effect.gen.Return<
     );
   return {
     acknowledgeOutput,
+    acknowledgeHelperEntries: (...args) =>
+      Ref.update(observations, withHelperEntries(...args)),
     observeFile,
     observeSourceDirectory: (directory) =>
       observeDirectory(directory, "Directory", isSourceEntry),
     readSourceDirectory,
     observeBundleCandidate,
-    observeInventoryDirectory: (directory) =>
+    observeInventoryDirectory: (directory, include = () => true) =>
       ModulePath.isInstalled(directory)
         ? Effect.void
-        : observeDirectory(directory, "InventoryDirectory", () => true),
+        : observeDirectory(directory, "InventoryDirectory", include),
     observeImportShadows: (directory, isShadow) =>
       observeDirectory(directory, "ImportShadows", isShadow),
     observeWorkerFiles,

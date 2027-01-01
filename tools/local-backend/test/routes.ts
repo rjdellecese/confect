@@ -77,8 +77,12 @@ const deployOfficial = Effect.fn("Routes.deployOfficial")(function* (
     NodeAssert.equal(status, 0, `Convex ${stage} failed (exit ${status})`);
   });
   yield* runConvex("SDK bootstrap", "codegen");
-  const generation = yield* ConfectCli.run(packageRoot, ["codegen"]);
-  NodeAssert.equal(generation.status, 0, "Confect codegen failed");
+  const generation = yield* ConfectCli.run(packageRoot, [
+    "build",
+    "--target",
+    "convex",
+  ]);
+  NodeAssert.equal(generation.status, 0, "Confect wrapper generation failed");
   yield* runConvex("SDK refresh", "codegen");
   yield* runConvex("deployment", "deploy", "--yes", "--codegen=disable");
 });
@@ -117,13 +121,7 @@ const exercise = Effect.fn("Routes.exercise")(function* (
           ),
         ),
         Match.whenOr("artifact", "alchemy", () =>
-          ConfectCli.run(packageRoot, [
-            "build",
-            "--target",
-            "bundle",
-            "--out",
-            artifactPath,
-          ]).pipe(
+          ConfectCli.run(packageRoot, ["build", "--out", artifactPath]).pipe(
             Effect.map(({ status }) =>
               NodeAssert.equal(status, 0, "Artifact build failed"),
             ),

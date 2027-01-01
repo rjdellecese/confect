@@ -259,6 +259,24 @@ export const fromProject: (
   ProjectBundle,
   BuildError,
   FileSystem.FileSystem | Path.Path
+> = (project) =>
+  Effect.map(
+    fromProjectWithConvexApp(project),
+    ({ projectBundle }) => projectBundle,
+  );
+
+/**
+ * @internal
+ */
+export const fromProjectWithConvexApp: (
+  project: Project.Project,
+) => Effect.Effect<
+  {
+    readonly projectBundle: ProjectBundle;
+    readonly convexApp: ConvexApp.ConvexApp;
+  },
+  BuildError,
+  FileSystem.FileSystem | Path.Path
 > = Effect.fn("ProjectBundle.fromProject")(function* (project) {
   const dependencies = yield* Queue.unbounded<string>();
   const observeDependency = (absoluteFilePath: string) => {
@@ -323,7 +341,7 @@ export const fromProject: (
   );
   const externalPackages = yield* ExternalPackage.pins(packages);
   const dependencyPaths = yield* Queue.clear(dependencies);
-  return Object.assign(new ProjectBundleProto(), {
+  const projectBundle = Object.assign(new ProjectBundleProto(), {
     options: { ...settings, externalPackages },
     root: {
       definition: root.component.definition,
@@ -339,4 +357,5 @@ export const fromProject: (
       ...Array.flatMap(children, ({ warnings }) => warnings),
     ],
   });
+  return { projectBundle, convexApp };
 });
