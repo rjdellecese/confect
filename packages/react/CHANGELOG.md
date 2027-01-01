@@ -1,5 +1,13 @@
 # @confect/react
 
+## 12.1.0
+
+### Minor Changes
+
+- 0f2e5ca: Require `effect@~4.2.2` and, where used, `@effect/platform-node@~4.2.2`. For `@confect/ui`, install `effect@4.2.2` or `effect@4.2.3`.
+
+  Stop the evaluation worker when `confect dev` exits unexpectedly.
+
 ## 12.0.1
 
 No changes in this release.
