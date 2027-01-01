@@ -25,8 +25,8 @@ and `CONFECT_DEV_KEY` to this process. Check the origin it prints:
 pnpm dev:direct
 ```
 
-These commands run `confect deploy` and `confect dev --direct` respectively.
-Neither provisions a backend, starts Vite nor refreshes editor types. Don't
+These commands run `confect deploy` and `confect dev` respectively.
+Neither provisions a backend nor starts Vite. Don't
 run `convex dev` against the same target. If a commit was interrupted, check
 what went live before retrying.
 
@@ -60,19 +60,18 @@ pnpm dev
 
 This starts Vite and the TypeScript watcher only. React imports the checked-in
 `confect/_generated/refs` and `id` modules. After changing the API, refresh
-the local files with `pnpm exec confect codegen`, or use `pnpm exec confect dev`
-to watch them. Neither command pushes. `pnpm typecheck` checks the app and
-the conventional Convex project.
+the local helpers with `pnpm exec confect codegen` if the direct watcher
+isn't running. `pnpm typecheck` checks the app and the conventional Convex project.
 
-Local generation also writes the conventional wrappers. Keep them with
+Keep the conventional wrappers with
 `confect/_generated/.confect-outputs.json`. In `convex/convex.config.ts`,
 `child0` is Workpool. `void child0` keeps its import visible to the Convex
 CLI. It doesn't mount Workpool twice. Don't edit generated files.
 
-Unlike direct deployment, local generation needs the real SDK because
+Typechecking and conventional generation need the real SDK because
 `confect/workpool.ts` imports `internal` and the Convex function builders.
 Restore `convex/_generated/` if missing, or
-[bootstrap the SDK](https://confect.dev/concepts/packages#prepare-the-convex-sdk).
+[bootstrap the SDK](https://confect.dev/guides/deployment#prepare-the-convex-sdk).
 When the wrappers change the SDK's API, `pnpm convex-codegen` refreshes
 those types for a configured Convex deployment and runs the Rust typechecker.
 Convex codegen can upload code for analysis; check the selected target first.
@@ -88,12 +87,12 @@ local files. The second lets you configure Convex and **pushes once** to the
 development deployment you select:
 
 ```sh
-pnpm exec confect codegen
+pnpm exec confect build --target convex
 pnpm exec convex dev --once --typecheck=disable
 ```
 
 After setup, run `pnpm dev:convex`. It generates local files, then runs
-`confect dev` and `convex dev` together. Only Convex pushes. The combined
+`confect dev --target convex` and `convex dev` together. Only Convex pushes. The combined
 watcher can't prompt for a project and may start an anonymous local backend
 if you haven't configured one.
 
