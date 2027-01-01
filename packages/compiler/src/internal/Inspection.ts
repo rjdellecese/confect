@@ -52,15 +52,15 @@ type InspectionError =
  * @internal
  */
 export const inspect: (
-  inspectableSources: ReadonlyArray<Source.Inspectable>,
+  inspectableSources: ReadonlyArray<typeof Source.Inspectable.Encoded>,
 ) => Effect.Effect<
   Evaluation.Evaluation,
   InspectionError,
   FileSystem.FileSystem | Path.Path
 > = Effect.fn("Inspection.inspect")(function* (
-  inspectableSources: ReadonlyArray<Source.Inspectable>,
+  inspectableSources: ReadonlyArray<typeof Source.Inspectable.Encoded>,
 ) {
-  const request = yield* Schema.encodeEffect(Schema.Array(Source.Inspectable))(
+  const request = yield* Schema.decodeEffect(Schema.Array(Source.Inspectable))(
     inspectableSources,
     { onExcessProperty: "error" },
   ).pipe(Effect.mapError((cause) => InvalidRequestError.make({ cause })));

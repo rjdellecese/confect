@@ -1,3 +1,4 @@
+import { Artifact } from "@confect/bundle";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
@@ -181,7 +182,7 @@ const UnknownCommitOutcomeErrorTypeId =
  */
 export class UnknownCommitOutcomeError extends Schema.TaggedError<UnknownCommitOutcomeError>()(
   "UnknownCommitOutcomeError",
-  { digest: Schema.String },
+  { digest: Artifact.Digest },
 ) {
   readonly [UnknownCommitOutcomeErrorTypeId] = UnknownCommitOutcomeErrorTypeId;
   static is(value: unknown): value is UnknownCommitOutcomeError {

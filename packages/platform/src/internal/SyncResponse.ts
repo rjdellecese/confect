@@ -10,7 +10,7 @@ import * as Api from "./_generated/DeploymentApi.js";
 // safe integers, so the sync responses decode with these fields as bigints.
 const Timestamp = Schema.BigInt.check(
   Schema.isBetweenBigInt({ minimum: -(2n ** 63n), maximum: 2n ** 63n - 1n }),
-);
+).pipe(Schema.brand("@confect/platform/SyncTimestamp"));
 const oneOf = { mode: "oneOf" } as const;
 
 /**
@@ -21,7 +21,7 @@ export const DataSyncResponse = Schema.Struct({
   // A data sync never ends: every page reports another one and its cursor.
   pagination: Schema.Struct({
     hasMore: Schema.Literal(true),
-    nextCursor: Schema.String.check(Schema.isMinLength(1)),
+    nextCursor: Api.SyncCursor.check(Schema.isMinLength(1)),
   }),
   status: Schema.Union(
     [

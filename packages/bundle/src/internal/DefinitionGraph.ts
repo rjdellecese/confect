@@ -1,3 +1,4 @@
+import * as Source from "@confect/compiler/Source";
 import * as NodeBuffer from "node:buffer";
 import type * as ConfectApp from "@confect/compiler/ConfectApp";
 import * as Project from "@confect/compiler/Project";
@@ -15,6 +16,23 @@ import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import type * as Esbuild from "esbuild";
 
+/**
+ * @internal
+ */
+export const DefinitionPath = Schema.String.pipe(
+  Schema.brand("@confect/bundle/DefinitionPath"),
+);
+
+/**
+ * @internal
+ */
+export type DefinitionPath = typeof DefinitionPath.Type;
+
+/**
+ * @internal
+ */
+export const rootPath = DefinitionPath.make("");
+
 const DefinitionOriginErrorTypeId =
   "~@confect/bundle/Bundle/DefinitionOriginError";
 
@@ -26,7 +44,7 @@ const DefinitionOriginErrorTypeId =
  */
 export class DefinitionOriginError extends Schema.TaggedError<DefinitionOriginError>()(
   "DefinitionOriginError",
-  { absoluteFilePath: Schema.String, cause: Schema.String },
+  { absoluteFilePath: Source.FileSystemPath, cause: Schema.String },
 ) {
   readonly [DefinitionOriginErrorTypeId] = DefinitionOriginErrorTypeId;
   static is(value: unknown): value is DefinitionOriginError {
@@ -49,9 +67,9 @@ const DefinitionCollisionErrorTypeId =
 export class DefinitionCollisionError extends Schema.TaggedError<DefinitionCollisionError>()(
   "DefinitionCollisionError",
   {
-    definitionPath: Schema.String,
-    firstFilePath: Schema.String,
-    secondFilePath: Schema.String,
+    definitionPath: DefinitionPath,
+    firstFilePath: Source.FileSystemPath,
+    secondFilePath: Source.FileSystemPath,
   },
 ) {
   readonly [DefinitionCollisionErrorTypeId] = DefinitionCollisionErrorTypeId;
@@ -73,7 +91,7 @@ const DefinitionCycleErrorTypeId =
  */
 export class DefinitionCycleError extends Schema.TaggedError<DefinitionCycleError>()(
   "DefinitionCycleError",
-  { definitionPaths: Schema.Array(Schema.String) },
+  { definitionPaths: Schema.Array(DefinitionPath) },
 ) {
   readonly [DefinitionCycleErrorTypeId] = DefinitionCycleErrorTypeId;
   static is(value: unknown): value is DefinitionCycleError {
@@ -95,7 +113,7 @@ const DefinitionImportErrorTypeId =
  */
 export class DefinitionImportError extends Schema.TaggedError<DefinitionImportError>()(
   "DefinitionImportError",
-  { absoluteFilePath: Schema.String, dependency: Schema.String },
+  { absoluteFilePath: Source.FileSystemPath, dependency: Schema.String },
 ) {
   readonly [DefinitionImportErrorTypeId] = DefinitionImportErrorTypeId;
   static is(value: unknown): value is DefinitionImportError {
@@ -107,10 +125,10 @@ export class DefinitionImportError extends Schema.TaggedError<DefinitionImportEr
 }
 
 interface DefinitionSource {
-  readonly absoluteFilePath: string;
-  readonly functionsDirectory: string;
-  readonly definitionPath: string;
-  readonly packageRoot: string;
+  readonly absoluteFilePath: Source.FileSystemPath;
+  readonly functionsDirectory: Source.FunctionsDirectory;
+  readonly definitionPath: DefinitionPath;
+  readonly packageRoot: Source.PackageRoot;
   readonly mounts: ReadonlyArray<ConfectApp.ComponentMount>;
 }
 
@@ -121,12 +139,12 @@ interface DefinitionSource {
  * @category Models
  */
 export interface Mount {
-  readonly name: string;
-  readonly definitionPath: string;
+  readonly name: Source.MountName;
+  readonly definitionPath: DefinitionPath;
 }
 
 interface DefinitionLinks {
-  readonly dependencies: ReadonlyArray<string>;
+  readonly dependencies: ReadonlyArray<DefinitionPath>;
   readonly mounts: ReadonlyArray<Mount>;
 }
 
@@ -139,7 +157,7 @@ export interface DefinitionGraph {
   readonly plugin: Esbuild.Plugin;
   readonly links: (
     definitionSource: DefinitionSource,
-    externalImports: ReadonlyArray<string>,
+    externalImports: ReadonlyArray<Source.ModuleSpecifier>,
   ) => Result.Result<DefinitionLinks, DefinitionImportError>;
 }
 
@@ -163,7 +181,9 @@ const componentSource = Effect.fn("DefinitionGraph.componentSource")(function* (
       "Use convex.config.ts or convex.config.js for component definitions.",
     );
   }
-  const functionsDirectory = path.dirname(absoluteFilePath);
+  const functionsDirectory = Source.FunctionsDirectory.make(
+    path.dirname(absoluteFilePath),
+  );
   const scope = yield* Project.findPackageRoot(functionsDirectory).pipe(
     Effect.mapError((cause) => originError(cause.message)),
   );
@@ -185,11 +205,12 @@ const componentSource = Effect.fn("DefinitionGraph.componentSource")(function* (
   );
   const source = (prefix: string): DefinitionSource => ({
     mounts,
-    packageRoot: owner,
+    packageRoot: Source.PackageRoot.make(owner),
     absoluteFilePath,
     functionsDirectory,
-    definitionPath:
+    definitionPath: DefinitionPath.make(
       relativeDirectory === "" ? prefix : `${prefix}/${relativeDirectory}`,
+    ),
   });
   if (scopeOwner === undefined || scopeOwner.directory === packageRoot) {
     return source("local");
@@ -207,7 +228,7 @@ const componentSource = Effect.fn("DefinitionGraph.componentSource")(function* (
 /**
  * @internal
  */
-export const dependencySpecifier = (definitionPath: string) =>
+export const dependencySpecifier = (definitionPath: DefinitionPath) =>
   `./_componentDeps/${NodeBuffer.Buffer.from(definitionPath).toString("base64url")}`;
 
 /**
@@ -221,7 +242,7 @@ export const environmentSpecifier = "confect:definition-environment";
 export const fromConfectApp = Effect.fn("DefinitionGraph.fromConfectApp")(
   function* (
     confectApp: ConfectApp.ConfectApp,
-    physicalPath: (absoluteFilePath: string) => string,
+    physicalPath: (absoluteFilePath: string) => Source.FileSystemPath,
     observeDependency: (absoluteFilePath: string) => void,
   ) {
     const {
@@ -234,14 +255,18 @@ export const fromConfectApp = Effect.fn("DefinitionGraph.fromConfectApp")(
     const root: DefinitionSource = {
       mounts: confectApp.componentMounts,
       packageRoot: confectApp.packageRoot,
-      definitionPath: "",
+      definitionPath: rootPath,
       absoluteFilePath:
         applicationDefinitionSource === undefined
-          ? path.join(physicalFunctionsDirectory, "convex.config.ts")
+          ? Source.FileSystemPath.make(
+              path.join(physicalFunctionsDirectory, "convex.config.ts"),
+            )
           : physicalPath(applicationDefinitionSource.absoluteFilePath),
       functionsDirectory: physicalFunctionsDirectory,
     };
-    const configJs = path.join(physicalFunctionsDirectory, "convex.config.js");
+    const configJs = Source.FileSystemPath.make(
+      path.join(physicalFunctionsDirectory, "convex.config.js"),
+    );
     const inputs = yield* Project.bundleInputs;
     if (inputs !== undefined) {
       yield* inputs.observeFile(configJs);
@@ -308,7 +333,10 @@ export { env as "process.env", env as "globalThis.process.env" };`,
                   ? { path: specifier, namespace: environmentSpecifier }
                   : { path: specifier };
               }
-              const dependency = HashMap.get(definitionModules, importer).pipe(
+              const dependency = HashMap.get(
+                definitionModules,
+                Source.FileSystemPath.make(importer),
+              ).pipe(
                 Option.flatMap(({ imports }) =>
                   Array.findFirst(
                     imports,
@@ -335,7 +363,8 @@ export { env as "process.env", env as "globalThis.process.env" };`,
           );
           build.onLoad(
             { filter: /.*/, namespace: "file" },
-            ({ path: filePath }) => {
+            ({ path: file }) => {
+              const filePath = Source.FileSystemPath.make(file);
               if (
                 filePath === root.absoluteFilePath &&
                 applicationDefinitionSource === undefined
@@ -440,16 +469,16 @@ export { env as "process.env", env as "globalThis.process.env" };`,
  * @internal
  */
 export const checkCycles = (
-  dependencies: Readonly<Record<string, ReadonlyArray<string>>>,
+  dependencies: Readonly<Record<DefinitionPath, ReadonlyArray<DefinitionPath>>>,
 ) => {
   const visit = (
-    paths: ReadonlyArray<string>,
-    ancestors: ReadonlyArray<string>,
-    checked: HashSet.HashSet<string>,
-  ): Result.Result<HashSet.HashSet<string>, DefinitionCycleError> =>
+    paths: ReadonlyArray<DefinitionPath>,
+    ancestors: ReadonlyArray<DefinitionPath>,
+    checked: HashSet.HashSet<DefinitionPath>,
+  ): Result.Result<HashSet.HashSet<DefinitionPath>, DefinitionCycleError> =>
     Array.reduce<
-      string,
-      Result.Result<HashSet.HashSet<string>, DefinitionCycleError>
+      DefinitionPath,
+      Result.Result<HashSet.HashSet<DefinitionPath>, DefinitionCycleError>
     >(paths, Result.succeed(checked), (result, definitionPath) =>
       Result.flatMap(result, (visited) => {
         if (HashSet.has(visited, definitionPath)) {

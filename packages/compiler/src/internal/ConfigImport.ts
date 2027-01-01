@@ -1,3 +1,4 @@
+import * as Source from "../Source.ts";
 import * as Array from "effect/Array";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
@@ -24,9 +25,9 @@ const UnrecognizedComponentImportErrorTypeId =
 export class UnrecognizedComponentImportError extends Schema.TaggedError<UnrecognizedComponentImportError>()(
   "UnrecognizedComponentImportError",
   {
-    importerFilePath: Schema.String,
-    moduleSpecifier: Schema.String,
-    componentDefinitionPath: Schema.String,
+    importerFilePath: Source.FileSystemPath,
+    moduleSpecifier: Source.ModuleSpecifier,
+    componentDefinitionPath: Source.FileSystemPath,
   },
 ) {
   readonly [UnrecognizedComponentImportErrorTypeId] =
@@ -52,10 +53,10 @@ const InaccessibleComponentErrorTypeId =
 export class InaccessibleComponentError extends Schema.TaggedError<InaccessibleComponentError>()(
   "InaccessibleComponentError",
   {
-    importerFilePath: Schema.String,
-    moduleSpecifier: Schema.String,
-    componentDefinitionPath: Schema.String,
-    configFilePath: Schema.String,
+    importerFilePath: Source.FileSystemPath,
+    moduleSpecifier: Source.ModuleSpecifier,
+    componentDefinitionPath: Source.FileSystemPath,
+    configFilePath: Source.FileSystemPath,
   },
 ) {
   readonly [InaccessibleComponentErrorTypeId] =
@@ -72,26 +73,32 @@ export class InaccessibleComponentError extends Schema.TaggedError<InaccessibleC
  * @internal
  */
 export type ConfigImport = Data.TaggedEnum<{
-  Local: { readonly absoluteFilePath: string; readonly urlSuffix: string };
-  Package: { readonly moduleSpecifier: string };
+  Local: {
+    readonly absoluteFilePath: Source.FileSystemPath;
+    readonly urlSuffix: string;
+  };
+  Package: { readonly moduleSpecifier: Source.ModuleSpecifier };
 }>;
 const ConfigImport = Data.taggedEnum<ConfigImport>();
 
 interface Candidate {
-  readonly importerFilePath: string;
+  readonly importerFilePath: Source.FileSystemPath;
   readonly componentImport: ModuleGraph.ComponentImport;
 }
 
 interface Traversal {
-  readonly visited: HashSet.HashSet<string>;
+  readonly visited: HashSet.HashSet<Source.FileSystemPath>;
   readonly candidates: ReadonlyArray<Candidate>;
 }
 
 const directImports = (
   graph: ModuleGraph.ModuleGraph,
-  rootFilePath: string,
+  rootFilePath: Source.FileSystemPath,
 ) => {
-  const visit = (traversal: Traversal, importerFilePath: string): Traversal => {
+  const visit = (
+    traversal: Traversal,
+    importerFilePath: Source.FileSystemPath,
+  ): Traversal => {
     if (HashSet.has(traversal.visited, importerFilePath)) {
       return traversal;
     }
@@ -137,10 +144,11 @@ const directImports = (
 export const fromModuleGraph = Effect.fn("ConfigImport.fromModuleGraph")(
   function* (graph: ModuleGraph.ModuleGraph, project: WatchBatch.Declarations) {
     const path = yield* Path.Path;
-    const rootFilePath = path.join(project.physicalConfectDirectory, "app.ts");
-    const configFilePath = path.join(
-      project.physicalFunctionsDirectory,
-      "convex.config.ts",
+    const rootFilePath = Source.FileSystemPath.make(
+      path.join(project.physicalConfectDirectory, "app.ts"),
+    );
+    const configFilePath = Source.FileSystemPath.make(
+      path.join(project.physicalFunctionsDirectory, "convex.config.ts"),
     );
     return yield* Effect.forEach(
       directImports(graph, rootFilePath),

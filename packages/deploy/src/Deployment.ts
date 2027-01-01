@@ -14,6 +14,7 @@ import type * as Path from "effect/Path";
 import * as Redacted from "effect/Redacted";
 import * as Match from "effect/Match";
 import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Push from "./internal/Push";
 import * as Failure from "./internal/PushError";
@@ -65,6 +66,23 @@ export class Target extends Context.Service<
   }
 >()("@confect/deploy/Deployment/Target") {}
 
+/**
+ * Schema for the canonical origin of a deployment, without a trailing slash.
+ * The target check separately enforces the deployment transport policy.
+ *
+ * @category Schemas
+ */
+export const Origin = Schema.String.check(
+  Schema.makeFilter((url) => URL.parse(url)?.origin === url),
+).pipe(Schema.brand("@confect/deploy/Origin"));
+
+/**
+ * The origin used for a deployment, not an arbitrary endpoint URL.
+ *
+ * @category Models
+ */
+export type Origin = typeof Origin.Type;
+
 const invalidKey = () => Failure.InvalidTargetError.make({ field: "adminKey" });
 
 const target = Effect.gen(function* () {
@@ -90,7 +108,7 @@ const target = Effect.gen(function* () {
   if (typeof key !== "string" || !/^[\u0021-\u007e]+$/u.test(key)) {
     return yield* invalidKey();
   }
-  return { url: origin.origin, adminKey };
+  return { url: Origin.make(origin.origin), adminKey: Push.AdminKey(adminKey) };
 });
 
 /**
@@ -106,7 +124,7 @@ export const validateTarget = Effect.asVoid(target);
  * @category Models
  */
 export interface Evaluation {
-  readonly digest: string;
+  readonly digest: Artifact.Digest;
   readonly indexChanges: {
     readonly added: number;
     readonly removed: number;
@@ -119,7 +137,7 @@ export interface Evaluation {
  * @category Models
  */
 export interface Commit {
-  readonly digest: string;
+  readonly digest: Artifact.Digest;
 }
 
 /**
@@ -312,7 +330,7 @@ const developmentBuild = Effect.fn("Deployment.developmentBuild")(function* (
  */
 export const watch = (
   workingDirectory: string,
-  reportOrigin: (origin: string) => Effect.Effect<void>,
+  reportOrigin: (origin: Origin) => Effect.Effect<void>,
 ): Stream.Stream<
   WatchResult,
   WatchFailure,

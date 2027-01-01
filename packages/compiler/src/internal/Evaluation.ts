@@ -9,6 +9,7 @@ import * as Array from "effect/Array";
 import * as Cause from "effect/Cause";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
+import * as Equivalence from "effect/Equivalence";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -25,10 +26,10 @@ import type * as RuntimeImports from "./RuntimeImports.ts";
 import * as Validation from "./Validation.ts";
 
 const functionDeclarationFields = {
-  functionName: Schema.NonEmptyString,
+  functionName: Source.FunctionName.check(Schema.isNonEmpty()),
   functionVisibility: Schema.Literals(["public", "internal"]),
   functionProvenance: Schema.Literals(["Confect", "Convex"]),
-  middlewareKeys: Schema.Array(Schema.String),
+  middlewareKeys: Schema.Array(Source.MiddlewareKey),
 };
 
 const TableDeclaration = Schema.Struct({
@@ -39,7 +40,7 @@ const TableDeclaration = Schema.Struct({
 const specDeclarationFields = {
   role: Source.Spec.fields.role,
   logicalModulePath: Source.Spec.fields.logicalModulePath,
-  middlewareKeys: Schema.Array(Schema.String),
+  middlewareKeys: Schema.Array(Source.MiddlewareKey),
 };
 
 const ConvexSpecDeclaration = Schema.Struct({
@@ -89,7 +90,7 @@ export const Declaration = Schema.Union([TableDeclaration, SpecDeclaration]);
  */
 export type Declaration = typeof Declaration.Type;
 
-const DependencyPaths = Schema.NonEmptyArray(Schema.String).check(
+const DependencyPaths = Schema.NonEmptyArray(Source.FileSystemPath).check(
   Schema.makeFilter(
     (dependencyPaths) =>
       Array.every(
@@ -173,7 +174,7 @@ export class ImportError extends Schema.TaggedError<ImportError>()(
   "ImportError",
   {
     inspectableSource: Source.Inspectable,
-    absoluteFilePath: Schema.String,
+    absoluteFilePath: Source.FileSystemPath,
     position: Schema.optionalKey(
       Schema.Struct({ line: Coordinate, column: Coordinate }),
     ),
@@ -280,7 +281,10 @@ type InspectionRequest = Array.NonEmptyReadonlyArray<Source.Inspectable>;
  */
 export const normalizeDependencyPaths = (
   dependencyPaths: Array.NonEmptyReadonlyArray<string>,
-) => Array.sort(Array.dedupe(dependencyPaths), String.Order);
+) =>
+  Array.map(Array.sort(Array.dedupe(dependencyPaths), String.Order), (path) =>
+    Source.FileSystemPath.make(path),
+  );
 
 const requestedFilePaths = (request: InspectionRequest) =>
   normalizeDependencyPaths(
@@ -309,6 +313,23 @@ const inspectionDependencyPaths = Match.type<
   Match.exhaustive,
 );
 
+const sourcePaths = {
+  absoluteFilePath: Equivalence.strictEqual<Source.FileSystemPath>(),
+  logicalModulePath: Equivalence.strictEqual<Source.LogicalModulePath>(),
+};
+const matchesSource = Equivalence.Struct(sourcePaths);
+const matchesImplementationOrder = Equivalence.Array(matchesSource);
+const matchesDiagnostic = Equivalence.Struct({
+  ...sourcePaths,
+  role: Equivalence.strictEqual<Source.Role>(),
+});
+const matchesDeclarationOrder = Equivalence.Array(
+  Equivalence.Struct({
+    role: Equivalence.strictEqual<Source.Role>(),
+    logicalModulePath: sourcePaths.logicalModulePath,
+  }),
+);
+
 const matchesRequest = (request: InspectionRequest) =>
   Schema.makeFilter<typeof InspectionResponse.Type>((inspectionResponse) => {
     const dependencyPaths = inspectionDependencyPaths(inspectionResponse);
@@ -320,25 +341,12 @@ const matchesRequest = (request: InspectionRequest) =>
       return "Missing requested file in dependency paths";
     }
     const matchesDiagnosticSource = (inspectableSource: Source.Inspectable) =>
-      Array.some(
-        request,
-        (requestedSource) =>
-          requestedSource.role === inspectableSource.role &&
-          requestedSource.logicalModulePath ===
-            inspectableSource.logicalModulePath &&
-          requestedSource.absoluteFilePath ===
-            inspectableSource.absoluteFilePath,
+      Array.some(request, (source) =>
+        matchesDiagnostic(source, inspectableSource),
       ) || "Unexpected diagnostic source";
     return Match.valueTags(inspectionResponse, {
       Success: ({ evaluation: { declarations } }) =>
-        (declarations.length === request.length &&
-          Array.every(
-            request,
-            (inspectableSource, index) =>
-              declarations[index].role === inspectableSource.role &&
-              declarations[index].logicalModulePath ===
-                inspectableSource.logicalModulePath,
-          )) ||
+        matchesDeclarationOrder(declarations, request) ||
         "Declarations must match the request in order",
       ImportError: ({ absoluteFilePath, inspectableSource }) =>
         Array.contains(dependencyPaths, absoluteFilePath)
@@ -478,12 +486,8 @@ export const workerOptions = Effect.fn("Evaluation.workerOptions")(function* (
   );
 });
 
-const matchesSource = (left: Source.Source, right: Source.Source) =>
-  left.absoluteFilePath === right.absoluteFilePath &&
-  left.logicalModulePath === right.logicalModulePath;
-
 const Group = Schema.Struct({
-  groupName: Schema.NonEmptyString,
+  groupName: Source.GroupName.check(Schema.isNonEmpty()),
   groupSpec: Source.Spec,
   groupImpl: Source.Impl,
 }).check(
@@ -498,7 +502,9 @@ const Group = Schema.Struct({
   ),
 );
 const ValidationRequest = Schema.TaggedStruct("Validate", {
-  refsFilePath: Schema.String.check(Schema.makeFilter(ModulePath.isAbsolute)),
+  refsFilePath: Source.FileSystemPath.check(
+    Schema.makeFilter(ModulePath.isAbsolute),
+  ),
   refsScope: Validation.RefsScope,
   sources: Schema.NonEmptyArray(Schema.Union([Source.Table, Group])),
 });
@@ -580,7 +586,7 @@ const startWorker = (
 export const exchange = Effect.fn("Evaluation.exchange")(function* (
   request: WorkerInput,
   loader: WorkerLoader,
-  dependencyPaths: Array.NonEmptyReadonlyArray<string>,
+  dependencyPaths: Array.NonEmptyReadonlyArray<Source.FileSystemPath>,
 ) {
   const workerErrorFromCause = (cause: unknown) =>
     WorkerError.make({ cause, dependencyPaths });
@@ -609,13 +615,13 @@ export const exchange = Effect.fn("Evaluation.exchange")(function* (
  */
 export type ValidationSources = Data.TaggedEnum<{
   Complete: Pick<Project.Project, "tables" | "groups"> & {
-    readonly refsFilePath: string;
+    readonly refsFilePath: Source.FileSystemPath;
     readonly refsScope: "Application";
   };
   AffectedGroups: {
     readonly tables: readonly [];
     readonly groups: Array.NonEmptyReadonlyArray<Project.Group>;
-    readonly refsFilePath: string;
+    readonly refsFilePath: Source.FileSystemPath;
     readonly refsScope: typeof Validation.RefsScope.Type;
   };
 }>;
@@ -631,7 +637,9 @@ export const ValidationSources = Data.taggedEnum<ValidationSources>();
 export const validate = Effect.fn("Evaluation.validate")(function* (
   selection: ValidationSources,
   loader: WorkerLoader,
-  observeDependencies: (paths: ReadonlyArray<string>) => Effect.Effect<void>,
+  observeDependencies: (
+    paths: ReadonlyArray<Source.FileSystemPath>,
+  ) => Effect.Effect<void>,
 ) {
   const { refsFilePath } = selection;
   const sources = [
@@ -684,10 +692,7 @@ export const validate = Effect.fn("Evaluation.validate")(function* (
       Schema.makeFilter((message) =>
         Match.valueTags(message, {
           ValidationResult: ({ groupImpls: validatedGroupImpls }) =>
-            validatedGroupImpls.length === groupImpls.length &&
-            Array.every(validatedGroupImpls, (source, index) =>
-              matchesSource(source, groupImpls[index]),
-            ),
+            matchesImplementationOrder(validatedGroupImpls, groupImpls),
           ValidationFailure: ({ dependencyPaths: observedPaths, failure }) =>
             Array.every(dependencyPaths, (filePath) =>
               Array.contains(observedPaths, filePath),
@@ -968,6 +973,9 @@ const runInspection = Effect.fnUntraced(function* (
           return yield* ImportError.make({
             inspectableSource,
             ...location,
+            absoluteFilePath: Source.FileSystemPath.make(
+              location.absoluteFilePath,
+            ),
             ...(bunOverlay !== undefined &&
             "position" in location &&
             location.position !== undefined

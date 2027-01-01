@@ -2,6 +2,8 @@
  * Builds the root app and all of its component definitions in memory for the
  * deployment runtimes, independently of the build host.
  */
+import * as BundleFile from "./internal/BundleFile";
+import * as Source from "@confect/compiler/Source";
 import * as ConfectApp from "@confect/compiler/ConfectApp";
 import * as ConvexApp from "@confect/compiler/ConvexApp";
 import * as ConvexModules from "@confect/compiler/ConvexModules";
@@ -58,11 +60,8 @@ export {
  *
  * @category Models
  */
-export interface Definition {
-  readonly path: string;
-  readonly source: string;
-  readonly sourceMap: string;
-  readonly dependencies: ReadonlyArray<string>;
+export interface Definition extends BundleFile.BundleFile {
+  readonly dependencies: ReadonlyArray<DefinitionGraph.DefinitionPath>;
   readonly mounts: ReadonlyArray<DefinitionGraph.Mount>;
 }
 
@@ -85,7 +84,7 @@ export interface Root {
  * @category Models
  */
 export interface Component {
-  readonly definitionPath: string;
+  readonly definitionPath: DefinitionGraph.DefinitionPath;
   readonly definition: Definition;
   readonly modules: ReadonlyArray<ModuleBundle.Module>;
 }
@@ -126,7 +125,7 @@ export interface ProjectBundle extends ProjectBundleProto {
   readonly root: Root;
   readonly components: ReadonlyArray<Component>;
   readonly options: DeploymentOptions.Options;
-  readonly dependencyPaths: ReadonlyArray<string>;
+  readonly dependencyPaths: ReadonlyArray<Source.FileSystemPath>;
   readonly warnings: ReadonlyArray<ModuleBundle.Diagnostic>;
 }
 
@@ -172,7 +171,7 @@ const buildComponent = Effect.fn("ProjectBundle.buildComponent")(function* (
   const configuration = yield* ModuleBundle.fromEntryBatch(
     {
       ...nativeModules,
-      physicalPath: (filePath) => filePath,
+      physicalPath: (filePath) => Source.FileSystemPath.make(filePath),
       functionsDirectory: definitionSource.functionsDirectory,
       plugins: () => [nativeModules.sdkPlugin, definitionGraph.plugin],
     },
@@ -181,7 +180,9 @@ const buildComponent = Effect.fn("ProjectBundle.buildComponent")(function* (
   const definitionModule = yield* configuration.definition.pipe(
     Effect.fromOption,
     Effect.mapError(() =>
-      ModuleBundle.MissingOutputFileError.make({ path: "convex.config.js" }),
+      ModuleBundle.MissingOutputFileError.make({
+        path: BundleFile.ModulePath.make("convex.config.js"),
+      }),
     ),
   );
   const links = yield* Effect.fromResult(
@@ -274,9 +275,12 @@ export const fromProject: (
   BuildError,
   FileSystem.FileSystem | Path.Path
 > = Effect.fn("ProjectBundle.fromProject")(function* (project) {
-  const dependencies = yield* Queue.unbounded<string>();
+  const dependencies = yield* Queue.unbounded<Source.FileSystemPath>();
   const observeDependency = (absoluteFilePath: string) => {
-    Queue.offerUnsafe(dependencies, absoluteFilePath);
+    Queue.offerUnsafe(
+      dependencies,
+      Source.FileSystemPath.make(absoluteFilePath),
+    );
   };
   const { settings, packages } = yield* DeploymentOptions.fromProject(
     project,

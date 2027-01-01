@@ -10,6 +10,7 @@ import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
+import * as Source from "../Source";
 import * as Evaluation from "./Evaluation";
 import * as ModulePath from "./ModulePath";
 import * as Overlay from "./Overlay";
@@ -110,7 +111,12 @@ await Effect.runPromise(
                   ),
                 },
                 ({ path }) => ({
-                  contents: overlay[requireWrapperPathByComponentPath[path]],
+                  contents:
+                    overlay[
+                      requireWrapperPathByComponentPath[
+                        Source.FileSystemPath.make(path)
+                      ]
+                    ],
                   loader: "js",
                 }),
               );
@@ -118,7 +124,8 @@ await Effect.runPromise(
             build.onLoad(
               { filter: Overlay.fileFilter(overlay) },
               ({ path }) => ({
-                contents: overlay[withoutQuery(path)],
+                contents:
+                  overlay[Source.FileSystemPath.make(withoutQuery(path))],
                 loader: "js",
               }),
             );

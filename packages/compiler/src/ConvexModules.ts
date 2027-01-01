@@ -20,7 +20,7 @@ import type * as Stream from "effect/Stream";
 import type * as ConfectApp from "./ConfectApp";
 import type * as ConvexApp from "./ConvexApp";
 import type * as Project from "./Project";
-import type * as Source from "./Source";
+import * as Source from "./Source";
 import type * as ConvexModule from "./internal/ConvexModule";
 import * as ModulePath from "./internal/ModulePath";
 import * as OutputInventory from "./internal/OutputInventory";
@@ -39,14 +39,14 @@ export {
 
 type Registry = Extract<ConvexApp.ConvexModule, { role: "registration" }>;
 type Import = {
-  readonly moduleSpecifier: string;
+  readonly moduleSpecifier: Source.ModuleSpecifier;
   readonly typeOnly: boolean;
   readonly importClause: string;
 } & (
   | { readonly kind: "package" }
   | {
       readonly kind: "component";
-      readonly origin: { readonly absoluteFilePath: string };
+      readonly origin: { readonly absoluteFilePath: Source.FileSystemPath };
     }
   | { readonly kind: "generated"; readonly origin: ConvexApp.FileOrigin }
   | { readonly kind: "application"; readonly origin: Source.Source }
@@ -65,7 +65,7 @@ class RenderedModuleProto {
  */
 export interface ModuleSource extends RenderedModuleProto {
   readonly imports: ReadonlyArray<Import>;
-  readonly sourceText: string;
+  readonly sourceText: Source.SourceText;
 }
 
 /**
@@ -100,7 +100,12 @@ const packageImport = (
   importClause: string,
   moduleSpecifier: string,
   typeOnly = false,
-): Import => ({ kind: "package", importClause, moduleSpecifier, typeOnly });
+): Import => ({
+  kind: "package",
+  importClause,
+  moduleSpecifier: Source.ModuleSpecifier.make(moduleSpecifier),
+  typeOnly,
+});
 
 const relativeSpecifier = (
   path: Path.Path,
@@ -127,7 +132,7 @@ const relativeImport =
     return {
       importClause,
       typeOnly,
-      moduleSpecifier,
+      moduleSpecifier: Source.ModuleSpecifier.make(moduleSpecifier),
       ...Match.value(origin).pipe(
         Match.when({ role: Match.any }, (source) => ({
           kind: "application" as const,
@@ -312,12 +317,13 @@ const moduleContents = (
             origin: { absoluteFilePath },
             typeOnly: false,
             importClause,
-            moduleSpecifier:
+            moduleSpecifier: Source.ModuleSpecifier.make(
               relativeSpecifier(
                 path,
                 outputDirectories.physicalFunctionsDirectory,
                 absoluteFilePath,
               ) + urlSuffix,
+            ),
           }),
         });
       });
@@ -392,7 +398,9 @@ const render = (
   );
   return Object.assign(new RenderedModuleProto(), module, {
     imports,
-    sourceText: `${directive}${importText}\n\n${body}\n`,
+    sourceText: Source.SourceText.make(
+      `${directive}${importText}\n\n${body}\n`,
+    ),
   });
 };
 
@@ -461,8 +469,8 @@ class WriteResultProto {
  * @category Models
  */
 export interface WriteResult extends WriteResultProto {
-  readonly writtenFilePaths: ReadonlyArray<string>;
-  readonly removedFilePaths: ReadonlyArray<string>;
+  readonly writtenFilePaths: ReadonlyArray<Source.FileSystemPath>;
+  readonly removedFilePaths: ReadonlyArray<Source.FileSystemPath>;
   readonly unmanagedModules: ReadonlyArray<ConvexApp.FileOrigin>;
 }
 
@@ -470,23 +478,29 @@ type OutputFile = ConvexApp.FileOrigin & { readonly sourceText: string };
 
 type ExistingModule = Data.TaggedEnum<{
   Unmanaged: { readonly origin: ConvexApp.FileOrigin };
-  Owned: { readonly origin: ConvexApp.FileOrigin; readonly digest: string };
+  Owned: {
+    readonly origin: ConvexApp.FileOrigin;
+    readonly digest: typeof OutputManifest.OutputDigest.Type;
+  };
 }>;
 const ExistingModule = Data.taggedEnum<ExistingModule>();
 
 type Installation = Data.TaggedEnum<{
   Create: { readonly outputFile: OutputFile };
-  Replace: { readonly outputFile: OutputFile; readonly previousDigest: string };
+  Replace: {
+    readonly outputFile: OutputFile;
+    readonly previousDigest: typeof OutputManifest.OutputDigest.Type;
+  };
 }>;
 const Installation = Data.taggedEnum<Installation>();
 
 interface PlannedWrite {
   readonly installation: Installation;
-  readonly digest: string;
+  readonly digest: typeof OutputManifest.OutputDigest.Type;
 }
 
 interface WritePlan {
-  readonly manifestFilePath: string;
+  readonly manifestFilePath: Source.FileSystemPath;
   readonly previousManifestText: string | undefined;
   readonly installedFiles: OutputManifest.InstalledFiles;
   readonly writes: ReadonlyArray<PlannedWrite>;
@@ -511,7 +525,7 @@ const checkPhysicalPath = Effect.fnUntraced(function* (
   );
   if ((yield* fileSystem.realPath(fileSystemPath)) !== expectedPath) {
     return yield* OutputInventory.UnsafeOutputPathError.make({
-      fileSystemPath,
+      fileSystemPath: Source.FileSystemPath.make(fileSystemPath),
     });
   }
 });
@@ -549,7 +563,7 @@ const ensureDirectory = Effect.fnUntraced(function* (
 const verifyFile = Effect.fn("ConvexModules.verifyFile")(function* (
   outputDirectories: ConvexModule.OutputDirectories,
   origin: ConvexApp.FileOrigin,
-  expectedDigest: string,
+  expectedDigest: typeof OutputManifest.OutputDigest.Type,
 ) {
   yield* checkPhysicalPath(outputDirectories, origin.absoluteFilePath);
   const path = yield* Path.Path;
@@ -892,9 +906,8 @@ const reconcile: (
         return;
       }
       const absoluteFilePath = writePlan.manifestFilePath;
-      const logicalModulePath = path.relative(
-        outputDirectories.packageRoot,
-        absoluteFilePath,
+      const logicalModulePath = Source.LogicalModulePath.make(
+        path.relative(outputDirectories.packageRoot, absoluteFilePath),
       );
       const outputFile = { absoluteFilePath, logicalModulePath, sourceText };
       const installation = yield* Match.value(previousManifestText).pipe(

@@ -1,3 +1,4 @@
+import * as Source from "../Source.ts";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Effect File.Info omits ctime, needed to detect source restores with preserved mtimes.
 import * as NodeFileSystem from "node:fs";
 import * as Array from "effect/Array";
@@ -36,7 +37,7 @@ const Version = Data.taggedEnum<Version>();
 
 const ObservationRole = Schema.Literals(["Input", "LoaderOnly", "RetryOnly"]);
 interface Probe {
-  readonly absolutePath: string;
+  readonly absolutePath: Source.FileSystemPath;
   readonly kind:
     | "File"
     | "Directory"
@@ -219,7 +220,10 @@ export const make = Effect.gen(function* (): Effect.gen.Return<
     absolutePath: string,
     sourceText: string | undefined,
   ) {
-    const probe: Probe = { absolutePath, kind: "File" };
+    const probe: Probe = {
+      absolutePath: Source.FileSystemPath.make(absolutePath),
+      kind: "File",
+    };
     const snapshot = yield* Ref.get(observations);
     const observed = HashMap.get(snapshot, probe);
     if (Option.isNone(observed)) {
@@ -269,7 +273,10 @@ export const make = Effect.gen(function* (): Effect.gen.Return<
     ModulePath.isInstalled(absolutePath)
       ? Effect.void
       : observe(
-          { absolutePath, kind: "File" },
+          {
+            absolutePath: Source.FileSystemPath.make(absolutePath),
+            kind: "File",
+          },
           Effect.tryPromise({
             try: () =>
               NodeFileSystem.promises.stat(absolutePath, { bigint: true }),
@@ -309,7 +316,10 @@ export const make = Effect.gen(function* (): Effect.gen.Return<
     yield* Ref.update(observations, (current) =>
       HashMap.set(
         current,
-        { absolutePath, kind: "Directory" },
+        {
+          absolutePath: Source.FileSystemPath.make(absolutePath),
+          kind: "Directory",
+        },
         { role: "Input", version: version(result), readVersion },
       ),
     );
@@ -321,7 +331,7 @@ export const make = Effect.gen(function* (): Effect.gen.Return<
     include: EntryFilter,
   ) =>
     observe(
-      { absolutePath, kind },
+      { absolutePath: Source.FileSystemPath.make(absolutePath), kind },
       readDirectory(absolutePath, include).readVersion,
       "Input",
     );
@@ -340,7 +350,7 @@ export const make = Effect.gen(function* (): Effect.gen.Return<
       yield* observeDirectory(absolutePath, "BundleDirectory", isBundleEntry);
       const inputs = yield* Ref.get(observations);
       const { version } = HashMap.getUnsafe(inputs, {
-        absolutePath,
+        absolutePath: Source.FileSystemPath.make(absolutePath),
         kind: "BundleDirectory",
       });
       if (version._tag === "Directory") {

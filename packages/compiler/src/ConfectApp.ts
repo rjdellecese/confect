@@ -4,6 +4,7 @@
  */
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as Equivalence from "effect/Equivalence";
 import * as FileSystem from "effect/FileSystem";
 import * as Filter from "effect/Filter";
 import * as Path from "effect/Path";
@@ -18,7 +19,7 @@ import * as ModuleGraph from "./internal/ModuleGraph";
 import * as WatchBatch from "./internal/WatchBatch";
 import type * as Validation from "./internal/Validation";
 import type * as Project from "./Project";
-import type * as Source from "./Source";
+import * as Source from "./Source";
 import type * as RuntimeImports from "./internal/RuntimeImports";
 
 export {
@@ -110,7 +111,7 @@ type OptionalEntryModuleSource = Extract<
  */
 export interface ComponentBoundary {
   readonly groupSpec: typeof Source.Spec.Type;
-  readonly componentDefinitionPath: string;
+  readonly componentDefinitionPath: Source.FileSystemPath;
 }
 
 class ConfectAppProto {
@@ -130,11 +131,11 @@ class ConfectAppProto {
  * @category Models
  */
 export interface ConfectApp extends ConfectAppProto {
-  readonly packageRoot: string;
-  readonly confectDirectory: string;
-  readonly functionsDirectory: string;
-  readonly physicalFunctionsDirectory: string;
-  readonly physicalConfectDirectory: string;
+  readonly packageRoot: Source.PackageRoot;
+  readonly confectDirectory: Source.ConfectDirectory;
+  readonly functionsDirectory: Source.FunctionsDirectory;
+  readonly physicalFunctionsDirectory: Source.FunctionsDirectory;
+  readonly physicalConfectDirectory: Source.ConfectDirectory;
   readonly tables: ReadonlyArray<Project.Table>;
   readonly groups: ReadonlyArray<Group>;
   readonly optionalEntryModuleSources: ReadonlyArray<OptionalEntryModuleSource>;
@@ -145,7 +146,7 @@ export interface ConfectApp extends ConfectAppProto {
   readonly componentMounts: ReadonlyArray<Bootstrap.ComponentMount>;
   readonly componentBoundaries: ReadonlyArray<ComponentBoundary>;
   readonly helperModules: ReadonlyArray<Bootstrap.HelperModule>;
-  readonly dependencyPaths: ReadonlyArray<string>;
+  readonly dependencyPaths: ReadonlyArray<Source.FileSystemPath>;
   /**
    * @internal
    */
@@ -157,7 +158,7 @@ export interface ConfectApp extends ConfectAppProto {
   /**
    * @internal
    */
-  readonly applicationDefinitionDependencyPaths: ReadonlyArray<string>;
+  readonly applicationDefinitionDependencyPaths: ReadonlyArray<Source.FileSystemPath>;
   /**
    * @internal
    */
@@ -213,7 +214,7 @@ export type LoadError =
 
 const componentBoundaryCandidates = (
   path: Path.Path,
-  functionsDirectory: string,
+  functionsDirectory: Source.FunctionsDirectory,
   groups: ReadonlyArray<Group>,
 ) =>
   Array.dedupeWith(
@@ -225,16 +226,20 @@ const componentBoundaryCandidates = (
       return Array.flatMap(segments, (_, index) =>
         Array.map(["convex.config.ts", "convex.config.js"], (fileName) => ({
           groupSpec,
-          componentDefinitionPath: path.join(
-            functionsDirectory,
-            ...Array.take(segments, index + 1),
-            fileName,
+          componentDefinitionPath: Source.FileSystemPath.make(
+            path.join(
+              functionsDirectory,
+              ...Array.take(segments, index + 1),
+              fileName,
+            ),
           ),
         })),
       );
     }),
-    (left: ComponentBoundary, right: ComponentBoundary) =>
-      left.componentDefinitionPath === right.componentDefinitionPath,
+    Equivalence.mapInput(
+      Equivalence.String,
+      (boundary: ComponentBoundary) => boundary.componentDefinitionPath,
+    ),
   );
 
 /**

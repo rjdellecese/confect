@@ -1,3 +1,4 @@
+import * as Source from "../Source.ts";
 import * as Parser from "@babel/parser";
 import * as Array from "effect/Array";
 import * as Data from "effect/Data";
@@ -10,7 +11,7 @@ import * as String from "effect/String";
 import * as Overlay from "./Overlay";
 
 const location = {
-  importerFilePath: Schema.String,
+  importerFilePath: Source.FileSystemPath,
   line: Schema.Int,
   column: Schema.Int,
 };
@@ -63,7 +64,7 @@ const StaticImportRequiredErrorTypeId =
  */
 export class StaticImportRequiredError extends Schema.TaggedError<StaticImportRequiredError>()(
   "StaticImportRequiredError",
-  { ...location, moduleSpecifier: Schema.String },
+  { ...location, moduleSpecifier: Source.ModuleSpecifier },
 ) {
   readonly [StaticImportRequiredErrorTypeId] = StaticImportRequiredErrorTypeId;
   static is(value: unknown): value is StaticImportRequiredError {
@@ -84,8 +85,8 @@ export class HelperPathError extends Schema.TaggedError<HelperPathError>()(
   "HelperPathError",
   {
     ...location,
-    moduleSpecifier: Schema.String,
-    helperFilePath: Schema.String,
+    moduleSpecifier: Source.ModuleSpecifier,
+    helperFilePath: Source.FileSystemPath,
   },
 ) {
   readonly [HelperPathErrorTypeId] = HelperPathErrorTypeId;
@@ -109,8 +110,8 @@ export class PackageBoundaryError extends Schema.TaggedError<PackageBoundaryErro
   "PackageBoundaryError",
   {
     ...location,
-    moduleSpecifier: Schema.String,
-    absoluteFilePath: Schema.String,
+    moduleSpecifier: Source.ModuleSpecifier,
+    absoluteFilePath: Source.FileSystemPath,
   },
 ) {
   readonly [PackageBoundaryErrorTypeId] = PackageBoundaryErrorTypeId;
@@ -253,7 +254,7 @@ type StaticImport = Data.TaggedEnum<{
   InlineTypeReexport: { readonly literal: ImportDeclaration["source"] };
   Reexport: {
     readonly literal: ImportDeclaration["source"];
-    readonly importedNames: ReadonlyArray<string>;
+    readonly importedNames: ReadonlyArray<Source.ExportName>;
   };
 }>;
 const StaticImport = Data.taggedEnum<StaticImport>();
@@ -310,7 +311,9 @@ const staticImport = Match.type<Statement>().pipe(
         ? StaticImport.InlineTypeReexport({ literal: source })
         : StaticImport.Reexport({
             literal: source,
-            importedNames: localExportNames(statement),
+            importedNames: Array.map(localExportNames(statement), (name) =>
+              Source.ExportName.make(name),
+            ),
           });
     },
   }),
@@ -391,7 +394,7 @@ const helperExportNames = Match.type<Statement>().pipe(
 );
 
 interface ImportLocation {
-  readonly moduleSpecifier: string;
+  readonly moduleSpecifier: Source.ModuleSpecifier;
   readonly line: number;
   readonly column: number;
   readonly start: number;
@@ -403,7 +406,7 @@ interface ImportLocation {
  */
 export type ModuleImport = Data.TaggedEnum<{
   Static: ImportLocation & {
-    readonly importedNames: ReadonlyArray<string>;
+    readonly importedNames: ReadonlyArray<Source.ExportName>;
     readonly hasNamespace: boolean;
     readonly form: "value" | "sideEffect" | "reexport" | "bundleOnly";
     readonly forwardsBinding: boolean;
@@ -431,7 +434,7 @@ const position = (node: Pick<Statement, "loc">) => ({
 });
 const fromLiteral = (literal: ImportDeclaration["source"]): ImportLocation => ({
   ...position(literal),
-  moduleSpecifier: literal.value,
+  moduleSpecifier: Source.ModuleSpecifier.make(literal.value),
   start: literal.start ?? 0,
   end: literal.end ?? 0,
 });
@@ -453,7 +456,7 @@ const isExportTarget = (target: SyntaxNode) =>
         target.object.name === "exports")));
 
 type ImportContext = {
-  readonly importerFilePath: string;
+  readonly importerFilePath: Source.FileSystemPath;
   readonly appSource: boolean;
   readonly insideFunction: boolean;
 };
@@ -638,7 +641,10 @@ const retainedImport = Match.fn(
           specifiers,
           ({ type }) => type === "ImportNamespaceSpecifier",
         ),
-        importedNames: Array.flatMap(specifiers, importedBindingNames),
+        importedNames: Array.map(
+          Array.flatMap(specifiers, importedBindingNames),
+          (name) => Source.ExportName.make(name),
+        ),
         forwardsBinding: Array.some(
           specifiers,
           (specifier) =>
@@ -706,7 +712,7 @@ export const analyzeSourceText = (
           )),
     );
   const context = {
-    importerFilePath: absoluteFilePath,
+    importerFilePath: Source.FileSystemPath.make(absoluteFilePath),
     appSource,
     insideFunction: false,
   };
@@ -739,6 +745,9 @@ export const analyzeSourceText = (
     hasElidableImports,
     usesNode: Array.some(directives, ({ value }) => value.value === "use node"),
     hasDefaultExport: Array.some(body, hasDefaultExport),
-    helperExportNames: Array.flatMap(body, helperExportNames),
+    helperExportNames: Array.map(
+      Array.flatMap(body, helperExportNames),
+      (name) => Source.ExportName.make(name),
+    ),
   };
 };

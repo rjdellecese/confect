@@ -1,3 +1,4 @@
+import * as Source from "@confect/compiler/Source";
 import * as ConvexApp from "@confect/compiler/ConvexApp";
 import * as ConvexModules from "@confect/compiler/ConvexModules";
 import * as Array from "effect/Array";
@@ -27,7 +28,7 @@ const UnsupportedEntryErrorTypeId =
  */
 export class UnsupportedEntryError extends Schema.TaggedError<UnsupportedEntryError>()(
   "UnsupportedEntryError",
-  { absoluteFilePath: Schema.String, reason: Schema.String },
+  { absoluteFilePath: Source.FileSystemPath, reason: Schema.String },
 ) {
   readonly [UnsupportedEntryErrorTypeId] = UnsupportedEntryErrorTypeId;
   static is(value: unknown): value is UnsupportedEntryError {
@@ -49,7 +50,10 @@ const IsolateRequiredErrorTypeId =
  */
 export class IsolateRequiredError extends Schema.TaggedError<IsolateRequiredError>()(
   "IsolateRequiredError",
-  { absoluteFilePath: Schema.String, functionsDirectory: Schema.String },
+  {
+    absoluteFilePath: Source.FileSystemPath,
+    functionsDirectory: Source.FunctionsDirectory,
+  },
 ) {
   readonly [IsolateRequiredErrorTypeId] = IsolateRequiredErrorTypeId;
   static is(value: unknown): value is IsolateRequiredError {
@@ -70,8 +74,8 @@ export type Owner = Data.TaggedEnum<{
     readonly nodeExternalPlugins: ReadonlyArray<Esbuild.Plugin>;
   };
   Component: {
-    readonly functionsDirectory: string;
-    readonly packageRoot: string;
+    readonly functionsDirectory: Source.FunctionsDirectory;
+    readonly packageRoot: Source.PackageRoot;
   };
 }>;
 /**
@@ -82,7 +86,7 @@ export const Owner = Data.taggedEnum<Owner>();
 const entryFromSource = (
   convexApp: ConvexApp.ConvexApp,
   owner: Owner,
-  functionsDirectory: string,
+  functionsDirectory: Source.FunctionsDirectory,
   usesNode: boolean,
   source: SdkRuntime.Source,
 ) =>
@@ -180,7 +184,7 @@ export const fromOwner = Effect.fn("NativeModules.fromOwner")(function* (
   const physicalPath =
     owner._tag === "Root"
       ? owner.virtualModules.physicalPath
-      : (filePath: string) => filePath;
+      : (filePath: string) => Source.FileSystemPath.make(filePath);
   const physicalFunctionsDirectory = physicalPath(functionsDirectory);
   const sourceRoot =
     owner._tag === "Component"
@@ -216,7 +220,7 @@ export const fromOwner = Effect.fn("NativeModules.fromOwner")(function* (
     ({ absoluteFilePath }) =>
       Effect.map(fileSystem.readFileString(absoluteFilePath), (sourceText) => ({
         absoluteFilePath,
-        sourceText,
+        sourceText: Source.SourceText.make(sourceText),
       })),
     { concurrency: 1 },
   );
@@ -319,7 +323,8 @@ export const fromOwner = Effect.fn("NativeModules.fromOwner")(function* (
           );
           build.onLoad(
             { filter: /.*/, namespace: "file" },
-            ({ path: filePath }) => {
+            ({ path: file }) => {
+              const filePath = Source.FileSystemPath.make(file);
               if (
                 owner._tag === "Component" ||
                 Record.has(sourcesByPath, filePath)
@@ -357,7 +362,11 @@ export const fromOwner = Effect.fn("NativeModules.fromOwner")(function* (
               return fileSystem.readFileString(absoluteFilePath).pipe(
                 Effect.flatMap((sourceText) =>
                   Effect.fromResult(
-                    sdkRuntime.checkSource({ sourceText, absoluteFilePath }),
+                    sdkRuntime.checkSource({
+                      sourceText: Source.SourceText.make(sourceText),
+                      absoluteFilePath:
+                        Source.FileSystemPath.make(absoluteFilePath),
+                    }),
                   ).pipe(Effect.map(loadSource(runtime))),
                 ),
                 Effect.catch((error) =>

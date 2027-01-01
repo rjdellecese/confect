@@ -26,7 +26,7 @@ const file = <Name extends string>(path: Name, code: string) => ({
   sourceMap:
     '{"version":3,"sources":["private-source.ts"],"mappings":"AAAA","names":[]}',
 });
-const contents: Artifact.Contents = {
+const contents: Artifact.EncodedContents = {
   version: 1,
   options: {
     functionsDirectory: "backend/functions",
@@ -51,7 +51,7 @@ const contents: Artifact.Contents = {
   ],
   components: [],
 };
-const mountedContents = (name: string): Artifact.Contents => {
+const mountedContents = (name: string): Artifact.EncodedContents => {
   const definitionPath = "local/cache";
   return {
     ...contents,
@@ -71,7 +71,7 @@ const mountedContents = (name: string): Artifact.Contents => {
 const Json = Schema.fromJsonString(Schema.Unknown);
 const utf8 = (text: string) => new TextEncoder().encode(text);
 const encodeArtifact = Effect.fnUntraced(function* (
-  payload: Artifact.Contents = contents,
+  payload: Artifact.EncodedContents = contents,
 ) {
   const crypto = yield* WebCrypto.WebCrypto;
   const encoded = yield* Schema.encodeEffect(Json)(payload);
@@ -81,7 +81,7 @@ const encodeArtifact = Effect.fnUntraced(function* (
   const digest = Hex.encode(new Uint8Array(checksum));
   return yield* Schema.encodeEffect(Json)({ digest, contents: payload });
 });
-const checkedArtifact = (payload: Artifact.Contents = contents) =>
+const checkedArtifact = (payload: Artifact.EncodedContents = contents) =>
   encodeArtifact(payload).pipe(
     Effect.map(utf8),
     Effect.flatMap(Artifact.decode),

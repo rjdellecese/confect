@@ -1,3 +1,5 @@
+import { DeployKeyName } from "@confect/platform";
+import * as ResourceName from "./ResourceName";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
@@ -12,7 +14,7 @@ const ConflictingDeploymentErrorTypeId =
  */
 export class ConflictingDeploymentError extends Schema.TaggedError<ConflictingDeploymentError>()(
   "ConflictingDeploymentError",
-  { resourceName: Schema.String },
+  { resourceName: ResourceName.ResourceName },
 ) {
   readonly [ConflictingDeploymentErrorTypeId] =
     ConflictingDeploymentErrorTypeId;
@@ -84,7 +86,7 @@ const IssuanceErrorTypeId = "~@confect/alchemy/Cloud/IssuanceError";
  */
 export class IssuanceError extends Schema.TaggedError<IssuanceError>()(
   "IssuanceError",
-  { keyName: Schema.String },
+  { keyName: DeployKeyName.DeployKeyName },
 ) {
   readonly [IssuanceErrorTypeId] = IssuanceErrorTypeId;
   static is(value: unknown): value is IssuanceError {

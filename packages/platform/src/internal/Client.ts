@@ -40,10 +40,17 @@ export type Failure =
 
 const parseUrl = Option.liftThrowable((value: string) => new URL(value));
 
+const BaseUrl = Schema.String.pipe(Schema.brand("@confect/platform/BaseUrl"));
+
 /**
  * @internal
  */
-export const normalizeBaseUrl = (value: string): string | undefined => {
+export type BaseUrl = typeof BaseUrl.Type;
+
+/**
+ * @internal
+ */
+export const normalizeBaseUrl = (value: string): BaseUrl | undefined => {
   if (!/^https?:\/\/[^/]/i.test(value) || /[?#\\@\s\p{Control}]/u.test(value)) {
     return undefined;
   }
@@ -62,7 +69,17 @@ export const normalizeBaseUrl = (value: string): string | undefined => {
   ) {
     return undefined;
   }
-  return url.origin + String.replace(/\/+$/, "")(url.pathname);
+  return BaseUrl.make(url.origin + String.replace(/\/+$/, "")(url.pathname));
+};
+
+/**
+ * @internal
+ */
+export const deploymentBaseUrl = (nameOrUrl: string): BaseUrl | undefined => {
+  const address = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(nameOrUrl)
+    ? `https://${nameOrUrl}.convex.cloud`
+    : normalizeBaseUrl(nameOrUrl);
+  return address === undefined ? undefined : BaseUrl.make(`${address}/api/v1`);
 };
 
 /**
@@ -75,7 +92,7 @@ export const isCredential = (value: string) => /^[!-~]+$/.test(value);
  */
 export const authorize = (
   httpClient: HttpClient.HttpClient,
-  baseUrl: string,
+  baseUrl: BaseUrl,
   scheme: "Bearer" | "Convex",
   token: Redacted.Redacted<string>,
 ): Transport =>
@@ -419,8 +436,8 @@ export const make = <
     Record<Operation, ReadonlyArray<ErrorCode.ErrorCode>>
   >,
 >(
-  baseUrl: string | undefined,
-  build: (baseUrl: string) => Api,
+  baseUrl: BaseUrl | undefined,
+  build: (baseUrl: BaseUrl) => Api,
   operationRetryPolicies: Readonly<Record<Operation, RetryPolicy>>,
   clientCodes: ReadonlyArray<ClientCode>,
   operationCodes: OperationCodes,

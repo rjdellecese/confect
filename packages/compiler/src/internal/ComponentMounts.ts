@@ -13,10 +13,10 @@ const Application = Schema.Struct({
   _childComponents: Schema.Array(
     Schema.TupleWithRest(
       Schema.Tuple([
-        Schema.String,
+        Source.MountName,
         Schema.Struct({
-          componentDefinitionPath: Schema.String,
-          defaultName: Schema.NonEmptyString,
+          componentDefinitionPath: Source.FileSystemPath,
+          defaultName: Source.MountName.check(Schema.isNonEmpty()),
         }),
       ]),
       [Schema.Unknown],
@@ -27,15 +27,15 @@ const Application = Schema.Struct({
 const Component = Schema.Struct({
   ...Application.fields,
   _isRoot: Schema.Literal(false),
-  _name: Schema.NonEmptyString,
+  _name: Source.MountName.check(Schema.isNonEmpty()),
 });
 
 const Mounts = Schema.Array(
   Schema.Struct({
-    name: Schema.String.check(
+    name: Source.MountName.check(
       Schema.isPattern(/^(?!_+$)[A-Za-z_][A-Za-z0-9_]{0,63}$/u),
     ),
-    componentDefinitionPath: Schema.NonEmptyString,
+    componentDefinitionPath: Source.FileSystemPath.check(Schema.isNonEmpty()),
   }),
 ).check(
   Schema.makeFilter(
@@ -75,7 +75,7 @@ export class ApplicationDefinitionError extends Schema.TaggedError<ApplicationDe
  */
 export const Request = Schema.TaggedStruct("Application", {
   applicationDefinitionSource: Source.ApplicationDefinition,
-  childDefinitionPaths: Schema.Array(Schema.String),
+  childDefinitionPaths: Schema.Array(Source.FileSystemPath),
 });
 
 const Response = Schema.Union([
@@ -84,7 +84,7 @@ const Response = Schema.Union([
     mounts: Mounts,
     children: Schema.Array(
       Schema.Struct({
-        absoluteFilePath: Schema.String,
+        absoluteFilePath: Source.FileSystemPath,
         mounts: Mounts,
       }),
     ),

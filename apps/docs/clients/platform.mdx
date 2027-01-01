@@ -38,7 +38,9 @@ const firstPage = Effect.gen(function* () {
 }).pipe(Effect.provide(FetchHttpClient.layer));
 ```
 
-Each kind of ID, slug, and deployment reference has its own branded type, so a team ID can't be passed where a project ID is expected, a project slug can't be passed as a team slug, and `rotateWebhookSecret` accepts only a webhook integration's ID. Where you choose a new slug or reference, as in `updateProject` or `createDeployment`, a plain string is accepted. Values in responses are already branded. Each kind has its own module, such as `TeamId` or `ProjectSlug`, which exports a schema and a type of the same name. To brand a value from elsewhere, use its schema: `Config.schema(TeamId.TeamId, "CONVEX_TEAM_ID")` reads one from configuration, as above, and `ProjectId.ProjectId.make(42)` checks and brands a value in code. The `DeploymentType` and `RegionName` modules export schemas in the same way for the `type` and `region` that `createDeployment` accepts, which aren't branded.
+IDs, slugs, deployment references, and names such as `ProjectName` and `DeployKeyName` have distinct branded types. You can't pass a team ID where a project ID is expected, and `rotateWebhookSecret` accepts only a webhook integration's ID. Where you choose a new slug or reference, as in `updateProject` or `createDeployment`, a plain string is accepted. Values in responses are already branded.
+
+To brand a value from elsewhere, use its schema. `Config.schema(TeamId.TeamId, "CONVEX_TEAM_ID")` reads a team ID from configuration, as above. `ProjectId.ProjectId.make(42)` checks and brands a project ID in code. For `createProject`, pass `ProjectName.ProjectName.make("Billing")` as `projectName`. Convex still decides whether the name is available. The `DeploymentType` and `RegionName` modules export schemas for the `type` and `region` that `createDeployment` accepts, which aren't branded.
 
 Use `listProjects` when you want one page and its continuation cursor. Use `streamProjects` when you want projects rather than pages. The stream requests another page only when the consumer needs it:
 
@@ -73,7 +75,11 @@ Pass the preview identifier as `reference`, without the `preview/` prefix. Use u
 This example creates a new preview deployment in an existing project and issues a deploy key for that deployment. It **writes to the team account** when run. Use a unique reference, restrict access to the returned key and revoke it with `deleteDeployKey` when the deployment job finishes. The example doesn't delete the deployment or roll it back if issuing the key fails.
 
 ```ts
-import { ManagementClient, type ProjectId } from "@confect/platform";
+import {
+  DeployKeyName,
+  ManagementClient,
+  type ProjectId,
+} from "@confect/platform";
 import * as Effect from "effect/Effect";
 
 const provisionPreview = (projectId: ProjectId.ProjectId, reference: string) =>
@@ -84,7 +90,7 @@ const provisionPreview = (projectId: ProjectId.ProjectId, reference: string) =>
       reference,
     });
     const { deployKey } = yield* client.createDeployKey(deployment.name, {
-      name: `release-${reference}`,
+      name: DeployKeyName.DeployKeyName.make(`release-${reference}`),
       allowedActions: ["deployment:deploy"],
     });
     return { deployment, deployKey };
@@ -179,14 +185,17 @@ const program = Effect.gen(function* () {
 Each method exposes the errors it can return. Convex reserves `createTeam` for integrations it has approved to create teams on behalf of users; an ordinary management token doesn't grant that permission. For an approved integration, this example returns the new team's slug, or `null` for an invalid name or region. Permission and transport errors stay in the error channel:
 
 ```ts
-import { ManagementClient } from "@confect/platform";
+import { ManagementClient, ProposedTeamName } from "@confect/platform";
 import * as Effect from "effect/Effect";
 
 const tryCreateTeam = (name: string) =>
   Effect.gen(function* () {
     const client = yield* ManagementClient.ManagementClient;
     return yield* client
-      .createTeam({ name, defaultRegion: "aws-us-east-1" })
+      .createTeam({
+        name: ProposedTeamName.ProposedTeamName.make(name),
+        defaultRegion: "aws-us-east-1",
+      })
       .pipe(
         Effect.map((team) => team.slug),
         Effect.catchTag("InvalidTeamConfiguration", () => Effect.succeed(null)),
@@ -205,7 +214,11 @@ Audit logs and role responses also recognize the [December 30 backend's action n
 A recognized code that the operation doesn't name stays on the status error as `code`. The clients discard unknown codes and server messages because they can echo sensitive values. Match tags rather than message text. For example, to treat a missing project as absent:
 
 ```ts
-import { ManagementClient, type ProjectId } from "@confect/platform";
+import {
+  DeployKeyName,
+  ManagementClient,
+  type ProjectId,
+} from "@confect/platform";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 

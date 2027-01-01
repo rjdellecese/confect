@@ -4,6 +4,7 @@ import * as Functions from "@distilled.cloud/convex/unstable/functions";
 import * as ResponseValidation from "@distilled.cloud/core/response-validation";
 import * as Telemetry from "@distilled.cloud/core/telemetry";
 import * as Array from "effect/Array";
+import * as Brand from "effect/Brand";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -19,7 +20,21 @@ import type * as Deployment from "../Deployment";
 import * as PushError from "./PushError";
 import * as PushRequest from "./PushRequest";
 
-type Target = typeof Deployment.Target.Service;
+/**
+ * @internal
+ */
+export type AdminKey = Redacted.Redacted<string> &
+  Brand.Brand<"@confect/deploy/AdminKey">;
+
+/**
+ * @internal
+ */
+export const AdminKey = Brand.nominal<AdminKey>();
+
+interface Target {
+  readonly url: Deployment.Origin;
+  readonly adminKey: AdminKey;
+}
 
 const onDeployment =
   (target: Target) =>
@@ -170,7 +185,7 @@ const stage = Effect.fnUntraced(function* (
 });
 
 const validate = Effect.fnUntraced(function* (
-  adminKey: Redacted.Redacted<string>,
+  adminKey: AdminKey,
   { startPush }: Data.TaggedEnum.Value<State, "Staged">,
 ) {
   const status = yield* Functions.waitForSchema({
@@ -215,7 +230,7 @@ const validate = Effect.fnUntraced(function* (
 });
 
 const finish = Effect.fnUntraced(function* (
-  adminKey: Redacted.Redacted<string>,
+  adminKey: AdminKey,
   { contents, digest }: Artifact.Artifact,
   { startPush }: Data.TaggedEnum.Value<State, "Validated">,
 ) {

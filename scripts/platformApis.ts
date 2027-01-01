@@ -307,6 +307,40 @@ const webhookEvent = (
   },
 });
 
+const timestamps = (
+  required: ReadonlyArray<string>,
+  nullable: ReadonlyArray<string>,
+): ReadonlyArray<Adjustment> => {
+  const reference = { $ref: `${COMPONENT_PREFIX}TimestampMillis` };
+  return [
+    {
+      path: "/components/schemas/TimestampMillis",
+      expected: Schema.Undefined,
+      replacement: {
+        type: "integer",
+        format: "int64",
+        description: "A timestamp in milliseconds since the Unix epoch.",
+      },
+    },
+    ...Array.map(required, (path) => ({
+      path: `/components/schemas/${path}`,
+      expected: Schema.Struct({
+        type: Schema.Literal("integer"),
+        format: Schema.Literal("int64"),
+      }),
+      replacement: reference,
+    })),
+    ...Array.map(nullable, (path) => ({
+      path: `/components/schemas/${path}`,
+      expected: Schema.Struct({
+        type: Schema.Tuple([Schema.Literal("integer"), Schema.Literal("null")]),
+        format: Schema.Literal("int64"),
+      }),
+      replacement: { oneOf: [reference, { type: "null" }] },
+    })),
+  ];
+};
+
 const apis: ReadonlyArray<Api> = [
   {
     document: "management",
@@ -323,6 +357,18 @@ const apis: ReadonlyArray<Api> = [
       "DeploymentName",
       "DeploymentReference",
       "TeamSlug",
+      "ProjectName",
+      "ProposedTeamName",
+      "TeamName",
+      "DeviceName",
+      "PreviewDeploymentIdentifier",
+      "DeployKeyName",
+      "DeployKey",
+      "ReferralCode",
+      "DeploymentUrl",
+      "AccessToken",
+      "AiGatewayJwt",
+      "TimestampMillis",
       "ProjectSlug",
     ],
     adjustments: [
@@ -336,6 +382,67 @@ const apis: ReadonlyArray<Api> = [
       },
       cursorPagination,
       ...deploymentNames,
+      ...timestamps(
+        [
+          "AuditLogEventResponse/properties/createTime",
+          "CustomRoleResponse/properties/createTime",
+          "DeletedDeployment/properties/deletedAt",
+          "DeletedProject/properties/deletedAt",
+          "PersonalAccessTokenResponse/properties/creationTime",
+          "PlatformCustomDomainResponse/properties/creationTime",
+          "PlatformDeployKeyResponse/properties/creationTime",
+          "PlatformDeploymentResponse/oneOf/0/properties/createTime",
+          "PlatformDeploymentResponse/oneOf/1/properties/createTime",
+          "PlatformTokenDetailsResponse/oneOf/0/properties/createTime",
+          "PlatformTokenDetailsResponse/oneOf/1/properties/createTime",
+          "ProjectResponse/properties/createTime",
+          "TeamAccessTokenResponse/properties/creationTime",
+        ],
+        [
+          "PersonalAccessTokenResponse/properties/expiresAt",
+          "PlatformDeployKeyResponse/properties/expiresAt",
+          "PlatformDeploymentResponse/oneOf/0/properties/expiresAt",
+          "PlatformDeploymentResponse/oneOf/0/properties/lastDeployTime",
+          "TeamAccessTokenResponse/properties/expiresAt",
+        ],
+      ),
+      idComponent("DeploymentUrl", "The cloud URL of a deployment."),
+      referToId(
+        "/components/schemas/PlatformDeploymentResponse/oneOf/0/properties/deploymentUrl",
+        "DeploymentUrl",
+      ),
+      referToId(
+        "/components/schemas/PlatformCreateProjectResponse/properties/deploymentUrl",
+        "DeploymentUrl",
+        { nullable: true },
+      ),
+      idComponent("DeployKeyName", "The non-secret name of a deploy key."),
+      referToId(
+        "/components/schemas/PlatformDeployKeyResponse/properties/name",
+        "DeployKeyName",
+      ),
+      referToId(
+        "/components/schemas/PlatformCreateDeployKeyArgs/properties/name",
+        "DeployKeyName",
+      ),
+      referToId(
+        "/components/schemas/PlatformCreatePreviewDeployKeyArgs/properties/name",
+        "DeployKeyName",
+      ),
+      idComponent("AccessToken", "An issued access token."),
+      referToId(
+        "/components/schemas/CreatePersonalAccessTokenResponse/properties/accessToken",
+        "AccessToken",
+      ),
+      referToId(
+        "/components/schemas/CreateTeamAccessTokenResponse/properties/accessToken",
+        "AccessToken",
+      ),
+      idComponent("AiGatewayJwt", "A signed AI gateway token."),
+      referToId(
+        "/components/schemas/MintLocalAiGatewayJwtResponse/properties/token",
+        "AiGatewayJwt",
+      ),
       projectSlugInput,
       ...extendReadActions(
         "/components/schemas/AuditLogEventResponse/properties/action",
@@ -407,6 +514,14 @@ const apis: ReadonlyArray<Api> = [
       "DeploymentReference",
       "UsageLimitId",
       "SyncId",
+      "ProjectName",
+      "DeploymentUrl",
+      "SiteUrl",
+      "SyncCursor",
+      "ComponentPath",
+      "TableName",
+      "WebhookSecret",
+      "TimestampMillis",
       ...Array.map(LOG_STREAM_TYPES, logStreamId),
     ],
     adjustments: [
@@ -433,6 +548,74 @@ const apis: ReadonlyArray<Api> = [
       ),
       cursorPagination,
       ...deploymentInfoIds,
+      ...timestamps(
+        [
+          "ActiveDataSync/properties/lastUpdated",
+          "DeploymentAuditLogEventResponse/properties/createTime",
+        ],
+        [],
+      ),
+      idComponent("ProjectName", "The display name of a project."),
+      referToId(
+        "/components/schemas/DeploymentInfoResponse/oneOf/0/properties/projectName",
+        "ProjectName",
+        { nullable: true },
+      ),
+      idComponent("DeploymentUrl", "The cloud URL of a deployment."),
+      referToId(
+        "/components/schemas/GetCanonicalUrlsResponse/properties/convexCloudUrl",
+        "DeploymentUrl",
+      ),
+      idComponent("SiteUrl", "The URL for HTTP actions."),
+      referToId(
+        "/components/schemas/GetCanonicalUrlsResponse/properties/convexSiteUrl",
+        "SiteUrl",
+      ),
+      idComponent("SyncCursor", "A continuation cursor for a data sync."),
+      referToId(
+        "/components/schemas/DataSyncArgs/properties/cursor",
+        "SyncCursor",
+        { nullable: true },
+      ),
+      idComponent("ComponentPath", "The path of a component in a deployment."),
+      referToId(
+        "/components/schemas/DataSyncValue/properties/component",
+        "ComponentPath",
+      ),
+      referToId(
+        "/components/schemas/DataSyncTruncate/properties/component",
+        "ComponentPath",
+      ),
+      referToId(
+        "/components/schemas/ActiveDataSyncSnapshotting/properties/currentComponent",
+        "ComponentPath",
+      ),
+      idComponent("TableName", "The name of a table in a component."),
+      referToId(
+        "/components/schemas/DataSyncValue/properties/table",
+        "TableName",
+      ),
+      referToId(
+        "/components/schemas/DataSyncTruncate/properties/table",
+        "TableName",
+      ),
+      referToId(
+        "/components/schemas/ActiveDataSyncSnapshotting/properties/currentTable",
+        "TableName",
+      ),
+      idComponent("WebhookSecret", "The HMAC secret for a webhook."),
+      referToId(
+        "/components/schemas/WebhookLogStreamConfig/properties/hmacSecret",
+        "WebhookSecret",
+      ),
+      referToId(
+        "/components/schemas/CreateWebhookLogStreamResponse/properties/hmacSecret",
+        "WebhookSecret",
+      ),
+      referToId(
+        "/components/schemas/RotateLogStreamSecretResponse/oneOf/0/properties/hmacSecret",
+        "WebhookSecret",
+      ),
       ...logStreamIds,
       ...extendReadActions(
         "/components/schemas/DeploymentAuditLogEventResponse/properties/action",

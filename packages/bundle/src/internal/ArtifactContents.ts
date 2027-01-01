@@ -1,5 +1,8 @@
+import * as BundleFile from "./BundleFile";
+import * as Source from "@confect/compiler/Source";
 import * as ConfectApp from "@confect/compiler/ConfectApp";
 import * as Array from "effect/Array";
+import * as Equivalence from "effect/Equivalence";
 import * as Data from "effect/Data";
 import * as HashSet from "effect/HashSet";
 import * as Match from "effect/Match";
@@ -19,13 +22,15 @@ const isRelativePath = Schema.is(DeploymentOptions.RelativePath);
 const isRelativeFilePath = Schema.is(DeploymentOptions.RelativeFilePath);
 
 const File = Schema.Struct({
-  path: DeploymentOptions.RelativePath,
-  source: Schema.NonEmptyString,
-  sourceMap: Schema.NonEmptyString,
+  path: DeploymentOptions.RelativePath.pipe(
+    Schema.brand("@confect/bundle/ModulePath"),
+  ),
+  source: Source.SourceText.check(Schema.isNonEmpty()),
+  sourceMap: BundleFile.SourceMapText.check(Schema.isNonEmpty()),
 });
 const Imports = {
-  staticImports: Schema.Array(DeploymentOptions.RelativePath),
-  dynamicImports: Schema.Array(DeploymentOptions.RelativePath),
+  staticImports: Schema.Array(File.fields.path),
+  dynamicImports: Schema.Array(File.fields.path),
 };
 const ChildRole = Schema.Literals([
   "schema",
@@ -57,19 +62,23 @@ const Module = Schema.Union([
 ]);
 const Definition = Schema.Struct({
   ...File.fields,
-  path: Schema.Literal("convex.config.js"),
-  dependencies: Schema.Array(Schema.NonEmptyString),
+  path: Schema.Literal("convex.config.js").pipe(
+    Schema.brand("@confect/bundle/ModulePath"),
+  ),
+  dependencies: Schema.Array(
+    DefinitionGraph.DefinitionPath.check(Schema.isNonEmpty()),
+  ),
   mounts: Schema.Array(
     Schema.Struct({
-      name: Schema.String.check(
+      name: Source.MountName.check(
         Schema.isPattern(/^(?!_+$)[A-Za-z_][A-Za-z0-9_]{0,63}$/u),
       ),
-      definitionPath: Schema.NonEmptyString,
+      definitionPath: DefinitionGraph.DefinitionPath.check(Schema.isNonEmpty()),
     }),
   ),
 });
 const Component = Schema.Struct({
-  definitionPath: Schema.NonEmptyString,
+  definitionPath: DefinitionGraph.DefinitionPath.check(Schema.isNonEmpty()),
   definition: Definition,
   modules: Schema.Array(ChildModule),
 });
@@ -85,14 +94,15 @@ export const Contents = Schema.Struct({
   components: Schema.Array(Component),
 });
 
-const orderedPaths = (paths: ReadonlyArray<string>) =>
+const orderedPaths = <Path extends string>(paths: ReadonlyArray<Path>) =>
   Array.sort(Array.dedupe(paths), String.Order);
 const portableFile = ({ path, source, sourceMap }: typeof File.Type) => ({
   path,
   source: withoutSourceLabels(source, analyze({ path, source, sourceMap })),
   sourceMap: Option.getOrUndefined(SourceMap.portable(path, sourceMap)),
 });
-const chunkFile = (path: string) => Array.lastNonEmpty(String.split(path, "/"));
+const chunkFile = (path: BundleFile.ModulePath) =>
+  Array.lastNonEmpty(String.split(path, "/"));
 
 const importedPackageNames = (
   pins: ReadonlyArray<typeof ExternalPackage.Pin.Type>,
@@ -100,7 +110,7 @@ const importedPackageNames = (
 
 const portableModules = (
   modules: ReadonlyArray<ProjectBundle.Module>,
-  imported: ReadonlyArray<string>,
+  imported: ReadonlyArray<typeof ExternalPackage.Name.Type>,
 ) => {
   const byPath = Record.fromIterableBy(modules, (module) => module.path);
   const paths = modulePaths(byPath);
@@ -110,15 +120,17 @@ const portableModules = (
       (path, index) =>
         [
           path,
-          String.replace(
-            path,
-            /[A-Z0-9]{8}\.js$/u,
-            `${String.padStart(globalThis.String(index), 8, "0")}.js`,
+          BundleFile.ModulePath.make(
+            String.replace(
+              path,
+              /[A-Z0-9]{8}\.js$/u,
+              `${String.padStart(globalThis.String(index), 8, "0")}.js`,
+            ),
           ),
         ] as const,
     ),
   );
-  const renamed = (path: string) => chunks[path] ?? path;
+  const renamed = (path: BundleFile.ModulePath) => chunks[path] ?? path;
   const portableSource = (module: ProjectBundle.Module) => {
     const { path, source } = module;
     const mapped =
@@ -195,7 +207,7 @@ const portableModules = (
 };
 const portableRoot = (
   { definition, modules }: ProjectBundle.Root,
-  imported: ReadonlyArray<string>,
+  imported: ReadonlyArray<typeof ExternalPackage.Name.Type>,
 ) => ({
   definition: {
     ...portableFile(definition),
@@ -225,18 +237,13 @@ export const fromProjectBundle = (
 
 const isOrdered = (paths: ReadonlyArray<string>) =>
   Array.every(paths, (path, index) => index === 0 || paths[index - 1] < path);
-const samePaths = (
-  expected: ReadonlyArray<string>,
-  actual: ReadonlyArray<string>,
-) => {
-  const sorted = orderedPaths(actual);
-  return (
-    expected.length === sorted.length &&
-    Array.every(expected, (path, index) => path === sorted[index])
-  );
-};
+const equivalentPaths = Equivalence.Array(Equivalence.String);
+const samePaths = <Path extends string>(
+  expected: ReadonlyArray<Path>,
+  actual: ReadonlyArray<NoInfer<Path>>,
+) => equivalentPaths(expected, orderedPaths(actual));
 
-const validDefinitionPath = (path: string) => {
+const validDefinitionPath = (path: DefinitionGraph.DefinitionPath) => {
   const [origin, ...segments] = String.split(path, "/");
   return (
     (origin === "local" || (origin === "npm" && segments.length > 0)) &&
@@ -304,7 +311,7 @@ const withoutSourceLabels = (
 
 const validDefinition = (
   definition: typeof Definition.Type,
-  children: HashSet.HashSet<string>,
+  children: HashSet.HashSet<DefinitionGraph.DefinitionPath>,
 ) => {
   const { dependencies, mounts } = definition;
   if (
@@ -361,7 +368,10 @@ const validIdentity = ({ role, path, runtime }: typeof Module.Type) =>
     Match.exhaustive,
   );
 
-const importedPath = (path: string, specifier: string) => {
+const importedPath = (
+  path: BundleFile.ModulePath,
+  specifier: Source.ModuleSpecifier,
+) => {
   const directories = Array.initNonEmpty(String.split(path, "/"));
   const segments = String.split(specifier, "/");
   const parents = Array.takeWhile(
@@ -371,18 +381,23 @@ const importedPath = (path: string, specifier: string) => {
   if (parents > directories.length) {
     return undefined;
   }
-  return Array.join(
-    [
-      ...Array.dropRight(directories, parents),
-      ...Array.drop(segments, parents === 0 ? 1 : parents),
-    ],
-    "/",
+  return BundleFile.ModulePath.make(
+    Array.join(
+      [
+        ...Array.dropRight(directories, parents),
+        ...Array.drop(segments, parents === 0 ? 1 : parents),
+      ],
+      "/",
+    ),
   );
 };
 
 type ModuleImport = Data.TaggedEnum<{
-  Bundled: { readonly path: string; readonly kind: "Static" | "Dynamic" };
-  External: { readonly name: string };
+  Bundled: {
+    readonly path: BundleFile.ModulePath;
+    readonly kind: "Static" | "Dynamic";
+  };
+  External: { readonly name: typeof ExternalPackage.Name.Type };
   Builtin: Record<never, never>;
 }>;
 const ModuleImport = Data.taggedEnum<ModuleImport>();
@@ -405,8 +420,8 @@ const validPackageSpecifier = (specifier: string) => {
 
 const externalNames = (
   module: typeof Module.Type,
-  modules: Readonly<Record<string, typeof Module.Type>>,
-): Option.Option<ReadonlyArray<string>> => {
+  modules: Readonly<Record<BundleFile.ModulePath, typeof Module.Type>>,
+): Option.Option<ReadonlyArray<typeof ExternalPackage.Name.Type>> => {
   if (!validIdentity(module) || !validFile(module)) {
     return Option.none();
   }
@@ -469,9 +484,9 @@ const externalNames = (
   );
 };
 
-const reachablePaths = (
-  roots: ReadonlyArray<string>,
-  dependencies: Readonly<Record<string, ReadonlyArray<string>>>,
+const reachablePaths = <Path extends string>(
+  roots: ReadonlyArray<Path>,
+  dependencies: Readonly<Record<Path, ReadonlyArray<Path>>>,
 ) => {
   const levels = Array.unfold(
     { paths: roots, visited: HashSet.fromIterable(roots) },
@@ -500,7 +515,7 @@ const reachablePaths = (
 const modulePaths = (
   byPath: Readonly<
     Record<
-      string,
+      BundleFile.ModulePath,
       Pick<
         ProjectBundle.Module,
         "path" | "role" | "staticImports" | "dynamicImports"
@@ -522,7 +537,7 @@ const modulePaths = (
 
 const validModules = (
   modules: ReadonlyArray<typeof Module.Type>,
-  packages: ReadonlyArray<string>,
+  packages: ReadonlyArray<typeof ExternalPackage.Name.Type>,
 ) => {
   const byPath = Record.fromIterableBy(modules, (module) => module.path);
   const paths = Array.map(modules, (module) => module.path);

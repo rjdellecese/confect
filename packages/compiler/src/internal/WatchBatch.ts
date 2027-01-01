@@ -1,3 +1,4 @@
+import type * as Source from "../Source.ts";
 import * as Context from "effect/Context";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
@@ -38,8 +39,8 @@ const Recovery = Data.taggedEnum<Recovery>();
  */
 export interface Revision {
   readonly confectApp: ConfectApp.ConfectApp;
-  readonly changedPaths: ReadonlyArray<string>;
-  readonly loaderOnlyPaths: ReadonlyArray<string>;
+  readonly changedPaths: ReadonlyArray<Source.FileSystemPath>;
+  readonly loaderOnlyPaths: ReadonlyArray<Source.FileSystemPath>;
 }
 
 /**

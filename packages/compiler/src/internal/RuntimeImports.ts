@@ -1,3 +1,4 @@
+import * as Source from "../Source.ts";
 import * as Array from "effect/Array";
 import * as HashMap from "effect/HashMap";
 import * as HashSet from "effect/HashSet";
@@ -17,7 +18,7 @@ export const isAsyncHooks = (moduleSpecifier: string) =>
 const NodeRequirement = Schema.TaggedUnion({
   Directive: {},
   Import: {
-    moduleSpecifier: Schema.String,
+    moduleSpecifier: Source.ModuleSpecifier,
     line: Schema.Int,
     column: Schema.Int,
   },
@@ -53,24 +54,24 @@ export const Resolution = Schema.Literals(["fixed", "package"]);
 
 interface LocalImport {
   readonly resolution: typeof Resolution.Type;
-  readonly moduleSpecifier: string;
-  readonly absoluteFilePath: string;
+  readonly moduleSpecifier: Source.ModuleSpecifier;
+  readonly absoluteFilePath: Source.FileSystemPath;
   readonly urlSuffix: string;
 }
 
 type Modules = HashMap.HashMap<
-  string,
+  Source.FileSystemPath,
   {
     readonly nodeRequirement: NodeRequirement | undefined;
     readonly virtual: boolean;
-    readonly applicationSourceText: string | undefined;
+    readonly applicationSourceText: Source.SourceText | undefined;
     readonly localImports: ReadonlyArray<LocalImport>;
   }
 >;
 
 interface DeploymentGraph {
   readonly modules: Modules;
-  readonly workspacePackageRoots: ReadonlyArray<string>;
+  readonly workspacePackageRoots: ReadonlyArray<Source.PackageRoot>;
 }
 
 /**
@@ -102,7 +103,9 @@ export interface RuntimeImports {
     readonly useDefineForClassFields?: boolean;
     readonly verbatimModuleSyntax?: boolean;
   };
-  readonly physicalPathBySourcePath: Readonly<Record<string, string>>;
+  readonly physicalPathBySourcePath: Readonly<
+    Record<Source.FileSystemPath, Source.FileSystemPath>
+  >;
   readonly modules: Modules;
   readonly deploymentGraphs: Readonly<
     Record<ConfectApp.Group["runtime"], DeploymentGraph>
@@ -120,8 +123,8 @@ const NodeDependencyErrorTypeId =
 export class NodeDependencyError extends Schema.TaggedError<NodeDependencyError>()(
   "NodeDependencyError",
   {
-    rootFilePath: Schema.String,
-    absoluteFilePath: Schema.String,
+    rootFilePath: Source.FileSystemPath,
+    absoluteFilePath: Source.FileSystemPath,
     requirement: Schema.Union([
       NodeRequirement,
       Schema.TaggedStruct("NodeSource", {}),
@@ -159,19 +162,19 @@ export const checkIsolate = (
     },
     physicalPathBySourcePath,
   }: RuntimeImports,
-  isolateRootPaths: ReadonlyArray<string>,
-  nodeSourcePaths: HashSet.HashSet<string>,
+  isolateRootPaths: ReadonlyArray<Source.FileSystemPath>,
+  nodeSourcePaths: HashSet.HashSet<Source.FileSystemPath>,
 ) => {
-  const physicalPath = (sourcePath: string) =>
+  const physicalPath = (sourcePath: Source.FileSystemPath) =>
     physicalPathBySourcePath[sourcePath];
   type VisitResult = Result.Result<
-    HashSet.HashSet<string>,
+    HashSet.HashSet<Source.FileSystemPath>,
     NodeDependencyError
   >;
   const visit = (
-    visited: HashSet.HashSet<string>,
-    rootFilePath: string,
-    absoluteFilePath: string,
+    visited: HashSet.HashSet<Source.FileSystemPath>,
+    rootFilePath: Source.FileSystemPath,
+    absoluteFilePath: Source.FileSystemPath,
   ): VisitResult => {
     if (HashSet.has(visited, absoluteFilePath)) {
       return Result.succeed(visited);
@@ -201,7 +204,7 @@ export const checkIsolate = (
         ),
     );
   };
-  return Array.reduce<string, VisitResult>(
+  return Array.reduce<Source.FileSystemPath, VisitResult>(
     isolateRootPaths,
     Result.succeed(HashSet.empty()),
     (result, rootFilePath) =>

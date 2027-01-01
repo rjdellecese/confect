@@ -1,3 +1,4 @@
+import * as Source from "../Source.ts";
 import * as Array from "effect/Array";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
@@ -28,7 +29,7 @@ const UnsafeOutputPathErrorTypeId =
  */
 export class UnsafeOutputPathError extends Schema.TaggedError<UnsafeOutputPathError>()(
   "UnsafeOutputPathError",
-  { fileSystemPath: Schema.String },
+  { fileSystemPath: Source.FileSystemPath },
 ) {
   readonly [UnsafeOutputPathErrorTypeId] = UnsafeOutputPathErrorTypeId;
   static is(value: unknown): value is UnsafeOutputPathError {
@@ -51,7 +52,10 @@ const ModuleConflictErrorTypeId =
  */
 export class ModuleConflictError extends Schema.TaggedError<ModuleConflictError>()(
   "ModuleConflictError",
-  { existingFilePath: Schema.String, outputFilePath: Schema.String },
+  {
+    existingFilePath: Source.FileSystemPath,
+    outputFilePath: Source.FileSystemPath,
+  },
 ) {
   readonly [ModuleConflictErrorTypeId] = ModuleConflictErrorTypeId;
   static is(value: unknown): value is ModuleConflictError {
@@ -76,15 +80,19 @@ type DirectoryScan = Effect.Effect<
 >;
 
 interface OutputInventory {
-  readonly manifestFilePath: string;
+  readonly manifestFilePath: Source.FileSystemPath;
   readonly hasManifest: boolean;
   readonly modules: ReadonlyArray<Data.TaggedEnum.Value<Entry, "File">>;
   readonly functionsPrefix: string;
-  readonly coversModulePath: (logicalModulePath: string) => boolean;
+  readonly coversModulePath: (
+    logicalModulePath: Source.LogicalModulePath,
+  ) => boolean;
 }
 
 const unsafeOutputPathError = (fileSystemPath: string) =>
-  UnsafeOutputPathError.make({ fileSystemPath });
+  UnsafeOutputPathError.make({
+    fileSystemPath: Source.FileSystemPath.make(fileSystemPath),
+  });
 
 const checkRoot = Effect.fn("OutputInventory.checkRoot")(function* (
   packageRoot: string,
@@ -118,10 +126,10 @@ const checkRoot = Effect.fn("OutputInventory.checkRoot")(function* (
 });
 
 const scanDirectory = (
-  outputDirectories: Pick<
-    ConvexModule.OutputDirectories,
-    "packageRoot" | "functionsDirectory"
-  >,
+  outputDirectories: {
+    readonly packageRoot: Source.FileSystemPath;
+    readonly functionsDirectory: Source.FunctionsDirectory;
+  },
   directory: string,
   include?: (entry: FileSystem.DirectoryEntry) => boolean,
 ): DirectoryScan =>
@@ -136,11 +144,13 @@ const scanDirectory = (
     const entryOrigin = (
       absoluteEntryPath: string,
     ): ConvexModule.FileOrigin => ({
-      absoluteFilePath: absoluteEntryPath,
-      logicalModulePath: ModulePath.relative(
-        path,
-        outputDirectories.packageRoot,
-        absoluteEntryPath,
+      absoluteFilePath: Source.FileSystemPath.make(absoluteEntryPath),
+      logicalModulePath: Source.LogicalModulePath.make(
+        ModulePath.relative(
+          path,
+          outputDirectories.packageRoot,
+          absoluteEntryPath,
+        ),
       ),
     });
     if (
@@ -196,7 +206,7 @@ const moduleStem = (absoluteFilePath: string) =>
  * @internal
  */
 export const componentModules = Effect.fn("OutputInventory.componentModules")(
-  function* (functionsDirectory: string) {
+  function* (functionsDirectory: Source.FunctionsDirectory) {
     const path = yield* Path.Path;
     const entries = yield* scanDirectory(
       { packageRoot: functionsDirectory, functionsDirectory },
@@ -230,8 +240,8 @@ const moduleFiles = (
   );
 
 type ApplicationImport = {
-  readonly sourceFilePath: string;
-  readonly outputFilePath: string;
+  readonly sourceFilePath: Source.FileSystemPath;
+  readonly outputFilePath: Source.FileSystemPath;
 };
 
 const checkApplicationImports = Effect.fn(
@@ -268,7 +278,9 @@ const checkApplicationImports = Effect.fn(
     const entries = yield* fileSystem.readDirectoryEntries(directory);
     for (const { name } of Array.filter(entries, isShadow)) {
       return yield* ModuleConflictError.make({
-        existingFilePath: path.join(directory, name),
+        existingFilePath: Source.FileSystemPath.make(
+          path.join(directory, name),
+        ),
         outputFilePath: outputFilePathByShadowName[String.toLowerCase(name)],
       });
     }
@@ -352,12 +364,12 @@ export const read = Effect.fn("OutputInventory.read")(function* (
     path.join(functionsDirectory, "convex.config.ts"),
   );
   const entriesByPortablePath = Array.groupBy(entries, ({ absoluteFilePath }) =>
-    String.toLowerCase(absoluteFilePath),
+    String.toLowerCase<string>(absoluteFilePath),
   );
   const filesByModuleStem = Array.groupBy(files, ({ absoluteFilePath }) =>
     moduleStem(absoluteFilePath),
   );
-  const checkedPathPrefixes = (outputFilePath: string) =>
+  const checkedPathPrefixes = (outputFilePath: Source.FileSystemPath) =>
     Result.gen(function* () {
       const root =
         !helpersOnly &&
@@ -462,7 +474,7 @@ export const read = Effect.fn("OutputInventory.read")(function* (
   const selectedPaths = HashSet.fromIterable(
     Array.map(outputModules, ({ logicalModulePath }) => logicalModulePath),
   );
-  const coversModulePath = (logicalModulePath: string) =>
+  const coversModulePath = (logicalModulePath: Source.LogicalModulePath) =>
     (helpersOnly
       ? HashSet.has(selectedPaths, logicalModulePath) ||
         path.dirname(logicalModulePath) === `${helpersPrefix}tables`

@@ -1,5 +1,5 @@
 import * as NodeAssert from "node:assert/strict";
-import { ConfectApp, Project } from "@confect/compiler";
+import { ConfectApp, Project, Source } from "@confect/compiler";
 import * as Bootstrap from "../../src/internal/Bootstrap";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Array from "effect/Array";
@@ -522,7 +522,7 @@ const workpool = Effect.gen(function* () {
     NodeAssert.equal(
       HashMap.getUnsafe(
         confectApp.runtimeImports.deploymentGraphs.Convex.modules,
-        sdkFilePath,
+        Source.FileSystemPath.make(sdkFilePath),
       ).applicationSourceText,
       ConfectApp.virtualSdk[name],
     );

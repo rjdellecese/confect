@@ -1,4 +1,5 @@
 import {
+  DeployKeyName,
   DeploymentClient,
   ManagementClient,
   PlatformError,
@@ -23,7 +24,7 @@ export const deployment = (client: ManagementClient.Service) =>
 
 export const key = (client: ManagementClient.Service) =>
   client.createDeployKey(DeploymentName.DeploymentName.make("test-123"), {
-    name: "ci",
+    name: DeployKeyName.DeployKeyName.make("ci"),
   });
 
 export const variables = (client: DeploymentClient.Service) =>
