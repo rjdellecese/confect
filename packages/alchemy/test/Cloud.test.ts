@@ -3,6 +3,7 @@ import * as Cloud from "@confect/alchemy/Cloud";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
 import * as Alchemy from "alchemy";
+import * as Namespace from "alchemy/Namespace";
 import * as Provider from "alchemy/Provider";
 import * as Resource from "alchemy/Resource";
 import * as State from "alchemy/State";
@@ -60,6 +61,7 @@ interface Run {
   readonly build?: number;
   readonly remove?: boolean;
   readonly missing?: boolean;
+  readonly expireBetweenReads?: boolean;
   readonly mismatch?: object;
   readonly badScope?: boolean;
   readonly lostKey?: boolean;
@@ -69,6 +71,16 @@ interface Run {
   readonly lostProject?: boolean;
   readonly wrongTeam?: boolean;
   readonly wrongKey?: boolean;
+  readonly ambiguousKey?:
+    | "name"
+    | "previous"
+    | "used"
+    | "unreadable"
+    | "managed"
+    | "grant"
+    | "tokenId"
+    | "absent"
+    | "collision";
   readonly rejectEnvironment?: boolean;
 }
 
@@ -125,7 +137,14 @@ const harness = Effect.gen(function* () {
           Effect.gen(function* () {
             const url = new URL(globalThis.String(endpoint));
             const current = deployment();
-            const credential = `${current.deploymentType}:${options.wrongKey === true ? "other" : current.name}|synthetic-private-deploy`;
+            const secret =
+              options.ambiguousKey === "grant"
+                ? token
+                : "synthetic-private-deploy";
+            const credential =
+              options.ambiguousKey === "name"
+                ? "ci"
+                : `${current.deploymentType}:${options.wrongKey === true ? "other" : current.name}|${secret}`;
             const path = url.pathname;
             route(path);
             if (url.origin === current.deploymentUrl) {
@@ -200,7 +219,15 @@ const harness = Effect.gen(function* () {
                 return Response.json(project);
               case `/v1/projects/${projectId()}/list_deployments`:
                 return Response.json(
-                  options.missing === true || current.id === 0 ? [] : [current],
+                  options.missing === true ||
+                    current.id === 0 ||
+                    (options.expireBetweenReads === true &&
+                      Array.filter(
+                        route.mock.calls,
+                        ([requested]) => requested === path,
+                      ).length > 1)
+                    ? []
+                    : [current],
                 );
               case `/v1/projects/${projectId()}/create_deployment`: {
                 const input =
@@ -214,13 +241,38 @@ const harness = Effect.gen(function* () {
                 return Response.json({ ...current, ...options.mismatch });
               case `/v1/deployments/${current.name}/list_deploy_keys`: {
                 const issued = acquire.mock.lastCall?.[0];
+                if (
+                  issued !== undefined &&
+                  options.ambiguousKey === "unreadable"
+                ) {
+                  return Response.json({ message: token }, { status: 403 });
+                }
+                const existing = {
+                  id: 10,
+                  name:
+                    options.ambiguousKey === "collision" ? credential : "ci",
+                  creationTime: 0,
+                  allowedActions: ["deployment:deploy"],
+                };
                 return Response.json(
-                  issued === undefined
-                    ? []
+                  issued === undefined || options.ambiguousKey === "absent"
+                    ? [existing]
                     : [
+                        existing,
                         {
-                          id: 11,
+                          id:
+                            options.ambiguousKey === "previous"
+                              ? existing.id
+                              : options.ambiguousKey === "tokenId"
+                                ? 9
+                                : 11,
+                          managedBy:
+                            options.ambiguousKey === "managed"
+                              ? { oauthApp: "test" }
+                              : null,
                           creationTime: 1,
+                          lastUsedTime:
+                            options.ambiguousKey === "used" ? 2 : null,
                           ...issued,
                           ...(options.badScope === true
                             ? { allowedActions: ["deployment:data:write"] }
@@ -297,6 +349,16 @@ const harness = Effect.gen(function* () {
         }),
       );
       return yield* Effect.gen(function* () {
+        if (options.expireBetweenReads === true) {
+          const beforeExpiry = yield* Alchemy.Plan.make(stack);
+          expect(beforeExpiry.resources.Backend.action).toBe("noop");
+          expect(beforeExpiry.resources.Code.action).toBe("noop");
+          expect(
+            Array.filter(route.mock.calls, ([path]) =>
+              String.endsWith("/list_deployments")(path),
+            ),
+          ).toHaveLength(1);
+        }
         const planned = yield* Effect.exit(
           Alchemy.Plan.make(stack, { force: options.force ?? false }),
         );
@@ -372,6 +434,54 @@ const harness = Effect.gen(function* () {
 });
 
 layer(NodeServices.layer)("Cloud lifecycle", (it) => {
+  it.effect(
+    "rejects a different type or project for the same deployment in a namespace",
+    () =>
+      Effect.gen(function* () {
+        const providers = Cloud.providers({
+          accessToken: Redacted.make(token),
+        });
+        const compile = (
+          projectName: string,
+          type: Cloud.DeploymentDeclaration["type"],
+        ) =>
+          Alchemy.Stack(
+            "Test",
+            { providers, state: Alchemy.inMemoryState() },
+            Effect.gen(function* () {
+              const original = yield* Cloud.Project("Notes");
+              const first = yield* Cloud.Deployment("Backend", {
+                project: original,
+                type: "prod",
+              });
+              const project = yield* Cloud.Project(projectName);
+              yield* Cloud.Deployment("Backend", { project, type: "dev" }).pipe(
+                Namespace.push("Separate"),
+              );
+              const second = yield* Cloud.Deployment("Backend", {
+                project,
+                type,
+              });
+              expect(second).toBe(first);
+              return {};
+            }),
+          ).pipe(Effect.provideService(Alchemy.Stage, "test"));
+        yield* compile("Notes", "prod");
+        for (const conflict of [
+          compile("Notes", "dev"),
+          compile("Other", "prod"),
+        ]) {
+          const result = yield* Effect.exit(conflict);
+          expect(Exit.isFailure(result)).toBe(true);
+          if (Exit.isFailure(result)) {
+            expect(Cause.pretty(result.cause)).toContain(
+              "Conflicting declarations for Backend",
+            );
+          }
+        }
+      }),
+  );
+
   it.effect("revokes the exact key on interruption", () =>
     Effect.gen(function* () {
       const run = yield* harness;
@@ -504,7 +614,10 @@ layer(NodeServices.layer)("Cloud lifecycle", (it) => {
         const misrouted = yield* run({ wrongKey: true });
         expect(Exit.isFailure(misrouted.outcome)).toBe(true);
         expect(misrouted.upload).not.toHaveBeenCalled();
-        expect(misrouted.revoke).toHaveBeenCalledExactlyOnceWith(true);
+        expect(misrouted.revoke).not.toHaveBeenCalled();
+        expect(misrouted.inspect).toHaveBeenCalledWith(
+          expect.stringContaining("No automatic revocation"),
+        );
         const lost = yield* run({ lostKey: true });
         expect(Exit.isFailure(lost.outcome)).toBe(true);
         expect(lost.acquire).toHaveBeenCalledTimes(1);
@@ -518,6 +631,49 @@ layer(NodeServices.layer)("Cloud lifecycle", (it) => {
         expect(recovered.createDeployment).toHaveBeenCalledTimes(1);
         expect(recovered.upload).toHaveBeenCalledTimes(3);
         expect(recovered.revoke).toHaveBeenCalledExactlyOnceWith(true);
+      }),
+  );
+
+  it.effect(
+    "never pushes or revokes ambiguous identifiers, existing keys or OAuth grants",
+    () =>
+      Effect.gen(function* () {
+        const run = yield* harness;
+        for (const ambiguousKey of [
+          "name",
+          "previous",
+          "used",
+          "unreadable",
+          "managed",
+          "grant",
+          "tokenId",
+          "absent",
+          "collision",
+        ] as const) {
+          const failed = yield* run({ ambiguousKey });
+          expect(Exit.isFailure(failed.outcome)).toBe(true);
+          expect(failed.upload).not.toHaveBeenCalled();
+          expect(failed.revoke).not.toHaveBeenCalled();
+          expect(failed.inspect).toHaveBeenCalledWith(
+            expect.stringContaining("No automatic revocation"),
+          );
+        }
+      }),
+  );
+
+  it.effect(
+    "uses one preview snapshot per plan and rereads on the same stack's next plan",
+    () =>
+      Effect.gen(function* () {
+        const run = yield* harness;
+        const first = yield* run({ type: "preview" });
+        yield* first.outcome;
+        yield* TestClock.adjust("1 hour");
+        const next = yield* run({ type: "preview", expireBetweenReads: true });
+        yield* next.outcome;
+        expect(next.createDeployment).toHaveBeenCalledTimes(2);
+        expect(next.upload).toHaveBeenCalledTimes(3);
+        expect(next.row).toMatchObject({ attr: { deploymentId: 2 } });
       }),
   );
 

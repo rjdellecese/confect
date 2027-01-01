@@ -2,7 +2,7 @@
 "@confect/alchemy": minor
 ---
 
-Add `@confect/alchemy/Cloud` to provision a Convex project and deployment and push a verified artifact in one Alchemy apply. Register `Cloud.providers({ accessToken })` with a redacted team token. Confect uses a temporary deploy-only key and keeps both credentials out of state.
+Add `@confect/alchemy/Cloud` to provision a Convex project and deployment and push a verified artifact in one Alchemy apply. Register `Cloud.providers({ accessToken })` with a redacted, manually created team token, not an OAuth grant. Confect uses a temporary deploy-only key and keeps both credentials out of state.
 
 ```ts
 import * as Confect from "@confect/alchemy";

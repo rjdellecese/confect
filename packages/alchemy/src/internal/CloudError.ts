@@ -1,6 +1,29 @@
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
+const ConflictingDeploymentErrorTypeId =
+  "~@confect/alchemy/Cloud/ConflictingDeploymentError";
+
+/**
+ * The same deployment name was declared for different projects or deployment
+ * types in one namespace.
+ *
+ * @category Errors
+ */
+export class ConflictingDeploymentError extends Schema.TaggedError<ConflictingDeploymentError>()(
+  "ConflictingDeploymentError",
+  { resourceName: Schema.String },
+) {
+  readonly [ConflictingDeploymentErrorTypeId] =
+    ConflictingDeploymentErrorTypeId;
+  static is(value: unknown): value is ConflictingDeploymentError {
+    return Predicate.hasProperty(value, ConflictingDeploymentErrorTypeId);
+  }
+  override get message() {
+    return `Conflicting declarations for ${this.resourceName}; use one project and deployment type per logical ID`;
+  }
+}
+
 const ManagementErrorTypeId = "~@confect/alchemy/Cloud/ManagementError";
 
 /**

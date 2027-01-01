@@ -121,6 +121,22 @@ const harness = Effect.gen(function* () {
 });
 
 layer(NodeServices.layer)("Alchemy lifecycle", (it) => {
+  it.effect(
+    "supports extending the known-target declaration and reading its target",
+    () =>
+      Effect.gen(function* () {
+        interface Options extends Confect.FunctionsDeclaration {
+          readonly label: string;
+        }
+        const options: Options = {
+          deployment,
+          release: { artifact: yield* artifact(1), target },
+          label: "Code",
+        };
+        expect(options.release.target).toBe(target);
+      }),
+  );
+
   it.effect.each([
     { composition: "direct", providers: Confect.providers() },
     {

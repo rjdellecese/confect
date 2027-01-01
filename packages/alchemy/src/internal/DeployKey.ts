@@ -21,17 +21,21 @@ const matchesName = (requested: string, actual: string) =>
 const issuedFor = (
   target: CloudTarget.Identity,
   credential: Redacted.Redacted<string>,
+  accessToken: Redacted.Redacted<string>,
+  keys: ReadonlyArray<ManagementClient.DeployKey>,
 ) => {
-  const [prefix, secret, ...extra] = credential.pipe(
-    Redacted.value,
-    String.split("|"),
-  );
+  const fullKey = Redacted.value(credential);
+  const [prefix, secret, ...extra] = String.split("|")(fullKey);
+  const grant = Redacted.value(accessToken);
   return (
     (prefix === target.deploymentName ||
       prefix === `${target.type}:${target.deploymentName}`) &&
     secret !== undefined &&
     secret.length > 0 &&
-    extra.length === 0
+    extra.length === 0 &&
+    grant !== secret &&
+    !String.endsWith(`|${secret}`)(grant) &&
+    !Array.some(keys, (key) => key.name === fullKey || key.name === secret)
   );
 };
 
@@ -40,10 +44,11 @@ const issuedFor = (
  */
 export const withDeployKey = (
   client: ManagementClient.Service,
+  accessToken: Redacted.Redacted<string>,
 ): typeof CloudTarget.WithDeployKey.Service =>
   Effect.fn("Cloud.withDeployKey")(
     function* (target, deploymentId, origin, session, push) {
-      const current = yield* CloudManagement.verifyDeployment(
+      const { current, tokenId } = yield* CloudManagement.verifyDeployment(
         client,
         target,
         deploymentId,
@@ -60,7 +65,7 @@ export const withDeployKey = (
       if (Array.some(previous, (key) => matchesName(keyName, key.name))) {
         return yield* issuanceError;
       }
-      const acquire = CloudManagement.request(
+      const create = CloudManagement.request(
         "createDeployKey",
         client.createDeployKey(current.deploymentName, {
           name: keyName,
@@ -85,22 +90,45 @@ export const withDeployKey = (
         ),
         Effect.mapError(() => issuanceError),
       );
+      const verify = Effect.fnUntraced(function* (
+        deployKey: Redacted.Redacted<string>,
+      ) {
+        const listed = yield* keys;
+        const added = Array.filter(listed, (key) =>
+          matchesName(keyName, key.name),
+        );
+        const [issued] = added;
+        if (
+          added.length !== 1 ||
+          issued === undefined ||
+          issued.id === tokenId ||
+          (issued.managedBy !== null && issued.managedBy !== undefined) ||
+          (issued.lastUsedTime !== null && issued.lastUsedTime !== undefined) ||
+          Array.filter(listed, (key) => key.id === issued.id).length !== 1 ||
+          Array.some(previous, (key) => key.id === issued.id) ||
+          issued.expiresAt !== expiresAt ||
+          !issuedFor(current, deployKey, accessToken, [...previous, ...listed])
+        ) {
+          return yield* issuanceError;
+        }
+        return { deployKey, allowedActions: issued.allowedActions };
+      });
+      const acquire = Effect.flatMap(create, ({ deployKey }) =>
+        verify(deployKey).pipe(
+          Effect.tapError(() =>
+            session.note(
+              `Check ${keyName}: could not verify a fresh deployment key. No automatic revocation or push attempted.`,
+            ),
+          ),
+          Effect.mapError(() => issuanceError),
+        ),
+      );
       return yield* Effect.acquireUseRelease(
         acquire,
-        Effect.fnUntraced(function* ({ deployKey }) {
-          const listed = yield* keys;
-          const added = Array.filter(listed, (key) =>
-            matchesName(keyName, key.name),
-          );
-          const [issued] = added;
+        Effect.fnUntraced(function* ({ deployKey, allowedActions }) {
           if (
-            added.length !== 1 ||
-            issued === undefined ||
-            Array.some(previous, (key) => key.id === issued.id) ||
-            issued.allowedActions.length !== 1 ||
-            issued.allowedActions[0] !== "deployment:deploy" ||
-            issued.expiresAt !== expiresAt ||
-            !issuedFor(current, deployKey)
+            allowedActions.length !== 1 ||
+            allowedActions[0] !== "deployment:deploy"
           ) {
             return yield* issuanceError;
           }

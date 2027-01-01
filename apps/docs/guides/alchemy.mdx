@@ -17,10 +17,13 @@ pins Distilled rc.23, which requires Effect 4.1.x. Don't bypass peer checks.
 
 ## Create a backend and deploy code
 
-Give the deployment program a Convex **team access token** for the intended
-team through your secret manager. It needs permission to inspect the team,
-projects and deployments, create projects and deployments, and list, issue
-and revoke deploy keys. The program below reads `CONVEX_TEAM_ACCESS_TOKEN`
+Give the deployment program a manually created Convex **team access token**
+for the intended team through your secret manager. Don't use an OAuth grant:
+Convex can reuse it instead of issuing a temporary deploy key, and the token
+details don't distinguish how a team token was issued. The token needs
+permission to inspect the team, projects and deployments, create projects
+and deployments, and list, issue and revoke deploy keys. The program below
+reads `CONVEX_TEAM_ACCESS_TOKEN`
 explicitly. Neither provider discovers credentials.
 
 ```ts alchemy.run.ts
@@ -78,9 +81,15 @@ between runs. Secure and back up state: losing it can create another backend.
    ID, name, type, reference, region and API origin against management data.
    It never sends the team token to the deployment or pushes to the HTTP
    actions URL or a custom domain.
-3. Confect requests a one-hour key scoped to `deployment:deploy`, checks
-   issuance, pushes and attempts to revoke the exact key on every exit.
-   Use `code.origin` for a consumer that must wait for a successful push.
+3. Confect requests a one-hour key scoped to `deployment:deploy`. It checks
+   for a new, uniquely named key on that deployment before pushing and
+   attempts to revoke that exact key on every exit after verification.
+
+On first creation, a consumer of `code.origin` waits for the push because
+the origin is unresolved. On updates Alchemy can resolve the same URL
+during planning. To order a consumer after a changed artifact, depend on
+`code.digest` instead. For configuration-only updates, depend on a changing
+`code.configurationRevision`. A stable output doesn't order an update.
 
 The release and credentials stay private. Never put them in resource
 properties, bindings or stack outputs. Alchemy can persist the contents
@@ -149,9 +158,10 @@ the dependent code has deployed successfully.
   an unacknowledged creation. Confect won't claim a matching name or
   reference. If a push loses its commit response, inspect the live deployment
   before retrying: the old receipt doesn't prove that the old code is live.
-- **Temporary key warning:** Check the indicated key in Convex and revoke it
-  if necessary. A lost issuance response can leave an expiring key without a
-  usable credential. A failed revocation doesn't undo a committed push.
+- **Temporary key warning:** Inspect the indicated key in Convex. If issuance
+  is ambiguous, Confect neither pushes nor attempts automatic revocation.
+  Revoke only a key you can confirm was newly issued for this apply. A failed
+  revocation doesn't undo a committed push.
 - **Replacement:** Changing project or deployment type creates a new backend
   without migrating data. A missing, expired preview can be replaced with an
   empty one. Confect stops on missing durable deployments. Serialize applies

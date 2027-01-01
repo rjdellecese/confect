@@ -11,9 +11,14 @@ import * as Resource from "alchemy/Resource";
 import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Function from "effect/Function";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
 import type * as Redacted from "effect/Redacted";
+import * as Ref from "effect/Ref";
+import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as String from "effect/String";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -24,6 +29,7 @@ import * as CloudTarget from "./internal/CloudTarget";
 import * as DeployKey from "./internal/DeployKey";
 
 export {
+  ConflictingDeploymentError,
   IdentityError,
   IssuanceError,
   ManagementError,
@@ -95,7 +101,8 @@ const deploymentResource = Resource.Resource<Deployment>(
 
 /**
  * Declares a deployment with its own reference. A change of project or type
- * creates another deployment without deleting the old one.
+ * between applies creates another deployment without deleting the old one.
+ * Repeated declarations in a namespace must agree on both values.
  *
  * **Gotchas**
  *
@@ -108,11 +115,25 @@ export const Deployment = (
   id: string,
   declaration: DeploymentDeclaration,
 ): Effect.Effect<Deployment, never, Provider.Provider<Deployment>> =>
-  deploymentResource(id, {
-    projectFqn: declaration.project.FQN,
-    projectId: declaration.project.projectId,
-    teamId: declaration.project.teamId,
-    type: declaration.type,
+  Effect.gen(function* () {
+    const { project, type } = declaration;
+    const deployment = yield* deploymentResource(id, {
+      projectFqn: project.FQN,
+      projectId: project.projectId,
+      teamId: project.teamId,
+      type,
+    });
+    if (
+      deployment.Props.projectFqn !== project.FQN ||
+      deployment.Props.type !== type
+    ) {
+      return yield* Effect.die(
+        CloudError.ConflictingDeploymentError.make({
+          resourceName: deployment.FQN,
+        }),
+      );
+    }
+    return deployment;
   });
 
 /**
@@ -157,7 +178,7 @@ const projectProvider = (client: ManagementClient.Service) =>
         yield* CloudManagement.verifyProject(client, output);
         return output;
       }
-      const teamId = yield* CloudManagement.teamId(client);
+      const { teamId } = yield* CloudManagement.teamToken(client);
       const name = `${String.slice(0, 24)(id)}-${instanceId}`;
       const matches = yield* CloudManagement.request(
         "listProjects",
@@ -176,7 +197,10 @@ const projectProvider = (client: ManagementClient.Service) =>
         client.createProject(teamId, { projectName: name }),
       );
       const project = { teamId, projectId: created.id, name };
-      const current = yield* CloudManagement.verifyProject(client, project);
+      const { project: current } = yield* CloudManagement.verifyProject(
+        client,
+        project,
+      );
       if (
         current.name !== name ||
         created.projectId !== current.id ||
@@ -197,9 +221,73 @@ const sameDeployment = (
   properties.projectId === output.projectId &&
   properties.teamId === output.teamId;
 
-const deploymentProvider = (client: ManagementClient.Service) =>
-  Provider.succeed(deploymentResource, {
-    diff: Effect.fn("Deployment.diff")(function* ({ news, olds, output }) {
+const inspectDeployment = Effect.fnUntraced(function* (
+  client: ManagementClient.Service,
+  news: CloudTarget.Properties,
+  output: CloudTarget.Attributes,
+) {
+  yield* CloudManagement.verifyProject(client, news);
+  const deployments = yield* CloudManagement.request(
+    "listDeployments",
+    client.listDeployments(news.projectId),
+  );
+  const existing = Array.findFirst(
+    deployments,
+    (deployment) => deployment.name === output.deploymentName,
+  );
+  if (existing._tag === "None") {
+    if (
+      output.type === "preview" &&
+      output.expiresAt !== null &&
+      output.expiresAt <= (yield* Clock.currentTimeMillis) &&
+      !Array.some(
+        deployments,
+        (deployment) =>
+          deployment.kind === "cloud" &&
+          (deployment.reference === output.reference ||
+            deployment.id === output.deploymentId),
+      )
+    ) {
+      return { action: "replace" } satisfies Diff.Diff;
+    }
+    return yield* CloudError.IdentityError.make({ field: "deployment" });
+  }
+  const current = yield* CloudManagement.attributes(
+    existing.value,
+    news,
+    output.reference,
+  );
+  if (
+    current.deploymentId !== output.deploymentId ||
+    current.region !== output.region ||
+    current.url !== output.url
+  ) {
+    return yield* CloudError.IdentityError.make({ field: "deployment" });
+  }
+  return {
+    action: current.expiresAt === output.expiresAt ? "noop" : "update",
+    stables: [
+      "teamId",
+      "projectId",
+      "type",
+      "deploymentId",
+      "deploymentName",
+      "region",
+      "reference",
+      "url",
+      "siteUrl",
+    ],
+  } satisfies Diff.Diff;
+});
+
+const deploymentProvider = (client: ManagementClient.Service) => {
+  const inspectionsByPlan = Function.memoize((_plan: Scope.Scope) =>
+    Ref.makeUnsafe<
+      Readonly<Record<string, ReturnType<typeof inspectDeployment>>>
+    >({}),
+  );
+  return Provider.succeed(deploymentResource, {
+    diff: Effect.fn("Deployment.diff")(function* ({ fqn, news, olds, output }) {
       if (output === undefined) {
         return undefined;
       }
@@ -216,58 +304,21 @@ const deploymentProvider = (client: ManagementClient.Service) =>
       if (!sameDeployment(news, output)) {
         return { action: "replace" } satisfies Diff.Diff;
       }
-      yield* CloudManagement.verifyProject(client, news);
-      const deployments = yield* CloudManagement.request(
-        "listDeployments",
-        client.listDeployments(news.projectId),
-      );
-      const existing = Array.findFirst(
-        deployments,
-        (deployment) => deployment.name === output.deploymentName,
-      );
-      if (existing._tag === "None") {
-        if (
-          output.type === "preview" &&
-          output.expiresAt !== null &&
-          output.expiresAt <= (yield* Clock.currentTimeMillis) &&
-          !Array.some(
-            deployments,
-            (deployment) =>
-              deployment.kind === "cloud" &&
-              (deployment.reference === output.reference ||
-                deployment.id === output.deploymentId),
-          )
-        ) {
-          return { action: "replace" } satisfies Diff.Diff;
-        }
+      const plan = yield* Effect.serviceOption(Scope.Scope);
+      if (Option.isNone(plan)) {
         return yield* CloudError.IdentityError.make({ field: "deployment" });
       }
-      const current = yield* CloudManagement.attributes(
-        existing.value,
-        news,
-        output.reference,
+      const inspect = yield* Effect.cached(
+        inspectDeployment(client, news, output),
       );
-      if (
-        current.deploymentId !== output.deploymentId ||
-        current.region !== output.region ||
-        current.url !== output.url
-      ) {
-        return yield* CloudError.IdentityError.make({ field: "deployment" });
-      }
-      return {
-        action: current.expiresAt === output.expiresAt ? "noop" : "update",
-        stables: [
-          "teamId",
-          "projectId",
-          "type",
-          "deploymentId",
-          "deploymentName",
-          "region",
-          "reference",
-          "url",
-          "siteUrl",
-        ],
-      } satisfies Diff.Diff;
+      const inspections = yield* Ref.updateAndGet(
+        inspectionsByPlan(plan.value),
+        (current) =>
+          Record.has(current, fqn)
+            ? current
+            : Record.set(current, fqn, inspect),
+      );
+      return yield* inspections[fqn];
     }),
     reconcile: Effect.fn("Deployment.reconcile")(function* ({
       news,
@@ -278,12 +329,13 @@ const deploymentProvider = (client: ManagementClient.Service) =>
         if (!sameDeployment(news, output)) {
           return yield* CloudError.IdentityError.make({ field: "deployment" });
         }
-        return yield* CloudManagement.verifyDeployment(
+        const { current } = yield* CloudManagement.verifyDeployment(
           client,
           output,
           output.deploymentId,
           output.url,
         );
+        return current;
       }
       yield* CloudManagement.verifyProject(client, news);
       const identifier = `confect-${instanceId}`;
@@ -315,10 +367,12 @@ const deploymentProvider = (client: ManagementClient.Service) =>
     }),
     delete: () => Effect.void,
   });
+};
 
 /**
- * Registers the Cloud and Functions providers. Supply a team access token
- * privately to the layer, never to a resource or output.
+ * Registers the Cloud and Functions providers. Supply a manually created team
+ * access token privately to the layer, never to a resource or output. OAuth
+ * grants are unsupported: Convex can reuse them as deploy keys.
  *
  * **Example** (Creating a development backend and deploying one artifact)
  *
@@ -380,7 +434,7 @@ export const providers = ({
         Functions.providers(),
         Layer.succeed(
           CloudTarget.WithDeployKey,
-          DeployKey.withDeployKey(client),
+          DeployKey.withDeployKey(client, accessToken),
         ),
       );
     }),

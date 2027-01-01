@@ -22,14 +22,14 @@ export const request = <A, E extends { readonly _tag: string }>(
 /**
  * @internal
  */
-export const teamId = Effect.fnUntraced(function* (
+export const teamToken = Effect.fnUntraced(function* (
   client: ManagementClient.Service,
 ) {
   const token = yield* request("getTokenDetails", client.getTokenDetails);
   if (token.type !== "teamToken") {
     return yield* CloudError.IdentityError.make({ field: "team" });
   }
-  return token.teamId;
+  return token;
 });
 
 /**
@@ -39,7 +39,8 @@ export const verifyProject = Effect.fnUntraced(function* (
   client: ManagementClient.Service,
   identity: Pick<CloudTarget.Properties, "projectId" | "teamId">,
 ) {
-  if ((yield* teamId(client)) !== identity.teamId) {
+  const token = yield* teamToken(client);
+  if (token.teamId !== identity.teamId) {
     return yield* CloudError.IdentityError.make({ field: "team" });
   }
   const project = yield* request(
@@ -49,7 +50,7 @@ export const verifyProject = Effect.fnUntraced(function* (
   if (project.teamId !== identity.teamId || project.id !== identity.projectId) {
     return yield* CloudError.IdentityError.make({ field: "project" });
   }
-  return project;
+  return { project, tokenId: token.id };
 });
 
 /**
@@ -97,7 +98,7 @@ export const verifyDeployment = Effect.fnUntraced(function* (
   deploymentId: number,
   origin: string,
 ) {
-  yield* verifyProject(client, target);
+  const { tokenId } = yield* verifyProject(client, target);
   const deployment = yield* request(
     "getDeployment",
     client.getDeployment(target.deploymentName),
@@ -111,5 +112,5 @@ export const verifyDeployment = Effect.fnUntraced(function* (
   ) {
     return yield* CloudError.IdentityError.make({ field: "deployment" });
   }
-  return current;
+  return { current, tokenId };
 });

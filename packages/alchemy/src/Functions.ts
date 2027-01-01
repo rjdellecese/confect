@@ -208,28 +208,32 @@ const receiptAttributes = [
 ] as const satisfies ReadonlyArray<keyof Receipt>;
 
 /**
- * Pairs a known target with its release or a Cloud deployment with a Cloud
- * release. Only public identity and revision fields become resource
- * properties.
+ * Inputs to a code deployment. Only the deployment identity and optional
+ * non-secret configuration revision become resource properties.
  *
  * @category Models
  */
-export type FunctionsDeclaration = {
+export interface FunctionsDeclaration {
+  readonly deployment: DeploymentIdentity;
+  readonly release: Release;
   readonly configurationRevision?: string | Output.Output<string, never>;
-} & (
-  | { readonly deployment: DeploymentIdentity; readonly release: Release }
-  | {
-      readonly deployment: Cloud.Deployment;
-      readonly release: Cloud.Release;
-    }
-);
+}
+
+/**
+ * A Cloud deployment and the artifact to push after its identity resolves.
+ *
+ * @category Models
+ */
+export interface CloudFunctionsDeclaration {
+  readonly deployment: Cloud.Deployment;
+  readonly release: Cloud.Release;
+  readonly configurationRevision?: string | Output.Output<string, never>;
+}
 
 const isCloud = (
-  declaration: FunctionsDeclaration,
-): declaration is Extract<
-  FunctionsDeclaration,
-  { readonly release: Cloud.Release }
-> => !("target" in declaration.release) && declaration.release._tag === "Cloud";
+  declaration: FunctionsDeclaration | CloudFunctionsDeclaration,
+): declaration is CloudFunctionsDeclaration =>
+  !("target" in declaration.release) && declaration.release._tag === "Cloud";
 
 class RegisterRelease extends Context.Service<
   RegisterRelease,
@@ -283,7 +287,7 @@ const registerRelease = (
  */
 export const Functions = (
   id: string,
-  declaration: FunctionsDeclaration,
+  declaration: FunctionsDeclaration | CloudFunctionsDeclaration,
 ): Effect.Effect<Functions, never, Provider.Provider<Functions>> =>
   Effect.gen(function* () {
     const { deployment, configurationRevision = "" } = declaration;
