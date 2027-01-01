@@ -59,7 +59,7 @@ const harness = Effect.gen(function* () {
               release,
               configurationRevision,
             });
-        expect(Record.keys<string, unknown>({ ...code.Props })).toEqual([
+        expect(Record.keys(code.Props)).toEqual([
           "deploymentId",
           "origin",
           "configurationRevision",
@@ -260,9 +260,11 @@ layer(NodeServices.layer)("Alchemy lifecycle", (it) => {
             target: { url, adminKey: Redacted.make("synthetic-private-other") },
           },
         ]) {
-          const conflict = yield* compile(firstRelease, other, firstRelease);
           const rejected = push();
-          const failed = yield* Effect.exit(apply(conflict, rejected));
+          const failed = yield* compile(firstRelease, other, firstRelease).pipe(
+            Effect.flatMap((conflict) => apply(conflict, rejected)),
+            Effect.exit,
+          );
           expect(Exit.isFailure(failed)).toBe(true);
           if (Exit.isFailure(failed)) {
             const diagnostic = Cause.pretty(failed.cause);

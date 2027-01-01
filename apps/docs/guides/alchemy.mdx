@@ -147,6 +147,11 @@ when configuration changes should reapply the same build. Don't pass
 variable values or hashes of secrets. Retire obsolete variables only after
 the dependent code has deployed successfully.
 
+If you declare the same code resource twice in a namespace, both declarations
+must use the same deployment, artifact and revision. Reuse the same output
+expression for a computed revision. A literal isn't interchangeable with an
+output, even if the output resolves to that literal.
+
 ## Recover or remove resources
 
 - **No change:** Alchemy compares deployment ID, origin, digest and revision

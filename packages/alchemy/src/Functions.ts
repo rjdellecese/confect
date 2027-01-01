@@ -61,7 +61,10 @@ export interface Properties {
   readonly deploymentId: string | number;
   readonly origin: string | null;
   readonly configurationRevision: string;
-  readonly cloud?: CloudTarget.Identity;
+}
+
+interface CloudProperties extends Properties {
+  readonly cloud: CloudTarget.Identity;
 }
 
 /**
@@ -88,7 +91,13 @@ export type Functions = Resource.Resource<
   Receipt
 >;
 
-const resource = Resource.Resource<Functions>("Confect.Functions");
+type ManagedFunctions = Resource.Resource<
+  "Confect.Functions",
+  Properties | CloudProperties,
+  Receipt
+>;
+
+const resource = Resource.Resource<ManagedFunctions>("Confect.Functions");
 
 const MissingReleaseErrorTypeId =
   "~@confect/alchemy/Functions/MissingReleaseError";
@@ -178,9 +187,10 @@ const Destination = Data.taggedEnum<Destination>();
 
 const resolveDestination = (
   release: PrivateRelease,
-  properties: Properties,
+  properties: Properties | CloudProperties,
 ): Result.Result<Destination, TargetMismatchError> => {
-  const { origin, deploymentId, cloud } = properties;
+  const { origin, deploymentId } = properties;
+  const cloud = "cloud" in properties ? properties.cloud : undefined;
   if (origin !== null) {
     if ("target" in release) {
       if (
@@ -240,33 +250,52 @@ class RegisterRelease extends Context.Service<
   (resourceName: string, release: PrivateRelease) => Effect.Effect<void>
 >()("@confect/alchemy/Functions/RegisterRelease") {}
 
-type Releases = Readonly<
-  Record<string, Result.Result<PrivateRelease, ConflictingReleaseError>>
->;
+const sameRevision = (first: unknown, second: unknown): boolean => {
+  if (first === second) {
+    return true;
+  }
+  if (
+    Output.isLiteralExpr<string>(first) &&
+    Output.isLiteralExpr<string>(second)
+  ) {
+    return first.value === second.value;
+  }
+  if (Output.isPropExpr(first) && Output.isPropExpr(second)) {
+    return (
+      first.identifier === second.identifier &&
+      sameRevision(first.expr, second.expr)
+    );
+  }
+  return (
+    Output.isResourceExpr(first) &&
+    Output.isResourceExpr(second) &&
+    first.src === second.src
+  );
+};
+
+type Releases = Readonly<Record<string, PrivateRelease>>;
 
 const registerRelease = (
   releases: Releases,
   resourceName: string,
   release: PrivateRelease,
-): Releases => {
+): readonly [Result.Result<void, ConflictingReleaseError>, Releases] => {
   if (!Record.has(releases, resourceName)) {
-    return Record.set(releases, resourceName, Result.succeed(release));
+    return [
+      Result.succeed(undefined),
+      Record.set(releases, resourceName, release),
+    ];
   }
   const current = releases[resourceName];
-  return Result.isFailure(current) ||
-    (current.success.artifact.digest === release.artifact.digest &&
-      ("target" in release
-        ? "target" in current.success &&
-          current.success.target.url === release.target.url &&
-          Equal.equals(current.success.target.adminKey, release.target.adminKey)
-        : !("target" in current.success) &&
-          current.success.deploymentFqn === release.deploymentFqn))
-    ? releases
-    : Record.set(
-        releases,
-        resourceName,
-        Result.fail(ConflictingReleaseError.make({ resourceName })),
-      );
+  return current.artifact.digest === release.artifact.digest &&
+    ("target" in release
+      ? "target" in current &&
+        current.target.url === release.target.url &&
+        Equal.equals(current.target.adminKey, release.target.adminKey)
+      : !("target" in current) &&
+        current.deploymentFqn === release.deploymentFqn)
+    ? [Result.succeed(undefined), releases]
+    : [Result.fail(ConflictingReleaseError.make({ resourceName })), releases];
 };
 
 /**
@@ -278,8 +307,9 @@ const registerRelease = (
  *
  * Change `configurationRevision` to reapply the same artifact after an external
  * configuration change, not when rotating the key. Multiple declarations of the
- * same qualified name must agree on the artifact and either the target URL and
- * key or the Cloud deployment.
+ * same qualified name must agree on the artifact, configuration revision and
+ * either the target URL and key or the Cloud deployment. Reuse the same output
+ * expression for a computed revision.
  *
  * @category Constructors
  *
@@ -318,6 +348,16 @@ export const Functions = (
           }
         : null),
     });
+    if (
+      !sameRevision(
+        functions.Props.configurationRevision,
+        configurationRevision,
+      )
+    ) {
+      return yield* Effect.die(
+        ConflictingReleaseError.make({ resourceName: functions.FQN }),
+      );
+    }
     const register = yield* Effect.serviceOption(RegisterRelease);
     if (Option.isSome(register)) {
       yield* register.value(
@@ -384,9 +424,9 @@ export const providers = (): Layer.Layer<Provider.Provider<Functions>> =>
       Effect.flatMap(Stack.CurrentStack, (stack) =>
         stack === undefined
           ? Effect.die(MissingReleaseError.make({ resourceName }))
-          : Ref.update(releasesByStack(stack), (current) =>
+          : Ref.modify(releasesByStack(stack), (current) =>
               registerRelease(current, resourceName, release),
-            ),
+            ).pipe(Effect.flatMap(Effect.fromResult), Effect.orDie),
       ),
     );
     const lookup = Effect.fnUntraced(function* (resourceName: string) {
@@ -398,7 +438,7 @@ export const providers = (): Layer.Layer<Provider.Provider<Functions>> =>
       if (!Record.has(current, resourceName)) {
         return yield* MissingReleaseError.make({ resourceName });
       }
-      return yield* Effect.fromResult(current[resourceName]);
+      return current[resourceName];
     });
     return Layer.merge(register, lifecycle(lookup));
   });
@@ -406,15 +446,12 @@ export const providers = (): Layer.Layer<Provider.Provider<Functions>> =>
 const lifecycle = (
   lookup: (
     resourceName: string,
-  ) => Effect.Effect<
-    PrivateRelease,
-    MissingReleaseError | ConflictingReleaseError
-  >,
+  ) => Effect.Effect<PrivateRelease, MissingReleaseError>,
 ): Layer.Layer<Provider.Provider<Functions>> =>
   Provider.succeed(resource, {
     diff: Effect.fn("Functions.diff")(function* ({ fqn, news, output }) {
       const release = yield* lookup(fqn);
-      if (Diff.isResolved<Properties>(news)) {
+      if (Diff.isResolved<Properties | CloudProperties>(news)) {
         yield* Effect.fromResult(resolveDestination(release, news));
       }
       const stables = Array.filter(receiptAttributes, (attribute) => {

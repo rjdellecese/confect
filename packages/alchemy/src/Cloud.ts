@@ -293,9 +293,12 @@ const deploymentProvider = (client: ManagementClient.Service) => {
       }
       if (!Diff.isResolved<CloudTarget.DeploymentProperties>(news)) {
         if (
-          Predicate.hasProperty(news, "projectFqn") &&
-          typeof news.projectFqn === "string" &&
-          news.projectFqn !== olds.projectFqn
+          (Predicate.hasProperty(news, "type") &&
+            typeof news.type === "string" &&
+            news.type !== output.type) ||
+          (Predicate.hasProperty(news, "projectFqn") &&
+            typeof news.projectFqn === "string" &&
+            news.projectFqn !== olds.projectFqn)
         ) {
           return { action: "replace" } satisfies Diff.Diff;
         }

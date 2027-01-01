@@ -4,6 +4,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
 import * as Alchemy from "alchemy";
 import * as Namespace from "alchemy/Namespace";
+import * as Output from "alchemy/Output";
 import * as Provider from "alchemy/Provider";
 import * as Resource from "alchemy/Resource";
 import * as State from "alchemy/State";
@@ -57,6 +58,7 @@ interface Run {
   };
   readonly type?: Cloud.DeploymentDeclaration["type"];
   readonly force?: boolean;
+  readonly failProjectReconcile?: boolean;
   readonly revision?: string;
   readonly build?: number;
   readonly remove?: boolean;
@@ -125,6 +127,7 @@ const harness = Effect.gen(function* () {
     const syncEnvironment = vi.fn<(revision: string) => void>();
     const issue = vi.fn<(text: string) => void>();
     const route = vi.fn<(path: string) => void>();
+    const beginApply = vi.fn<() => void>();
     const upload = push(
       options.lostFinish === true ? Response.json({}) : undefined,
     );
@@ -216,6 +219,12 @@ const harness = Effect.gen(function* () {
                 );
               }
               case `/v1/projects/${projectId()}`:
+                if (
+                  options.failProjectReconcile === true &&
+                  beginApply.mock.calls.length > 0
+                ) {
+                  return Response.json({ message: token }, { status: 503 });
+                }
                 return Response.json(project);
               case `/v1/projects/${projectId()}/list_deployments`:
                 return Response.json(
@@ -375,6 +384,7 @@ const harness = Effect.gen(function* () {
         const text = yield* Schema.encodeEffect(Json)(description);
         expectPrivate(text);
         const outcome = yield* planned.pipe(
+          Effect.tap(() => Effect.sync(beginApply)),
           Effect.flatMap(Alchemy.apply),
           Effect.exit,
         );
@@ -387,7 +397,12 @@ const harness = Effect.gen(function* () {
           stage: "test",
           fqn: "Code",
         });
-        return { description, outcome, row };
+        const projectRow = yield* state.get({
+          stack: "Test",
+          stage: "test",
+          fqn: options.project ?? "Notes",
+        });
+        return { description, outcome, row, projectRow };
       }).pipe(Effect.provide(stack.services));
     }).pipe(
       Effect.provideService(Alchemy.Stage, "test"),
@@ -434,6 +449,102 @@ const harness = Effect.gen(function* () {
 });
 
 layer(NodeServices.layer)("Cloud lifecycle", (it) => {
+  it.effect(
+    "rejects conflicting code releases and revisions before a new stack can provision",
+    () =>
+      Effect.gen(function* () {
+        const build = yield* artifact(1);
+        const other = yield* artifact(2);
+        const providers = Layer.merge(
+          Cloud.providers({ accessToken: Redacted.make(token) }),
+          Provider.succeed(Environment, {
+            reconcile: ({ news }) =>
+              Effect.succeed({ appliedRevision: news.revision }),
+            delete: () => Effect.void,
+          }),
+        );
+        const compile = (
+          initial: "a" | "external" | undefined,
+          repeated: "a" | "b" | "external" | Output.Output<string, never>,
+          repeatedBuild = build,
+        ) =>
+          Alchemy.Stack(
+            "Fresh",
+            { providers, state: Alchemy.inMemoryState() },
+            Effect.gen(function* () {
+              const project = yield* Cloud.Project("Notes");
+              const deployment = yield* Cloud.Deployment("Backend", {
+                project,
+                type: "dev",
+              });
+              const environment = yield* Environment("Environment", {
+                deploymentId: deployment.deploymentId,
+                revision: "a",
+              });
+              const first = yield* Confect.Functions("Code", {
+                deployment,
+                release: Cloud.release(build),
+                ...(initial === undefined
+                  ? null
+                  : {
+                      configurationRevision:
+                        initial === "external"
+                          ? environment.appliedRevision
+                          : initial,
+                    }),
+              });
+              const second = yield* Confect.Functions("Code", {
+                deployment,
+                release: Cloud.release(repeatedBuild),
+                configurationRevision:
+                  repeated === "external"
+                    ? environment.appliedRevision
+                    : repeated,
+              });
+              expect(second).toBe(first);
+              return {};
+            }),
+          ).pipe(Effect.provideService(Alchemy.Stage, "test"));
+        yield* compile("external", "external");
+        yield* compile("a", "a");
+        for (const conflict of [
+          compile("external", "external", other),
+          compile(undefined, "external"),
+          compile("external", "a"),
+          compile("a", "b"),
+          compile("a", Output.literal("a")),
+        ]) {
+          const result = yield* Effect.exit(conflict);
+          expect(Exit.isFailure(result)).toBe(true);
+          if (Exit.isFailure(result)) {
+            const diagnostic = Cause.pretty(result.cause);
+            expectPrivate(diagnostic);
+            expect(diagnostic).toContain(
+              "Multiple Confect releases claimed Code",
+            );
+          }
+        }
+      }),
+  );
+  it.effect(
+    "replaces on a known type change while the same project is recovering",
+    () =>
+      Effect.gen(function* () {
+        const run = yield* harness;
+        const created = yield* run();
+        yield* created.outcome;
+        const failed = yield* run({ force: true, failProjectReconcile: true });
+        expect(Exit.isFailure(failed.outcome)).toBe(true);
+        expect(failed.projectRow).toMatchObject({ status: "updating" });
+        const recovered = yield* run({ type: "prod" });
+        yield* recovered.outcome;
+        expect(recovered.createProject).toHaveBeenCalledTimes(1);
+        expect(recovered.createDeployment).toHaveBeenCalledTimes(2);
+        expect(recovered.createDeployment.mock.lastCall?.[0].type).toBe("prod");
+        expect(recovered.upload).toHaveBeenCalledTimes(3);
+        expect(recovered.row).toMatchObject({ attr: { deploymentId: 2 } });
+      }),
+  );
   it.effect(
     "rejects a different type or project for the same deployment in a namespace",
     () =>
