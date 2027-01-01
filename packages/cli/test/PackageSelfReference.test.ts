@@ -1,84 +1,93 @@
+import { Assert, Test } from "effect/testing";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { assert, expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PackageSelfReference from "@confect/cli/PackageSelfReference";
 
-layer(NodeServices.layer)("PackageSelfReference", (it) => {
-  it.effect(
-    "matches the nearest exported name and stops at a nested package boundary",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        const root = yield* fs.makeTempDirectoryScoped();
-        yield* fs.makeDirectory(path.join(root, "nested"));
-        yield* fs.makeDirectory(path.join(root, "boundary"));
-        yield* fs.writeFileString(
-          path.join(root, "package.json"),
-          '{"name":"@fixture/backend.v1","exports":{"./*":"./*.ts"}}',
-        );
-        yield* fs.writeFileString(
-          path.join(root, "boundary/package.json"),
-          '{"name":"@fixture/nested"}',
-        );
-        const found = yield* PackageSelfReference.discover(
-          path.join(root, "nested"),
-        );
-        assert(found._tag === "Some");
-        expect(found.value).toBe("@fixture/backend.v1");
-        expect(
-          PackageSelfReference.pattern(found.value).test("@fixture/backend.v1"),
-        ).toBe(true);
-        expect(
-          PackageSelfReference.pattern(found.value).test(
-            "@fixture/backend.v1/leaf",
-          ),
-        ).toBe(true);
-        expect(
-          PackageSelfReference.pattern(found.value).test("@fixture/backendXv1"),
-        ).toBe(false);
-        expect(
-          PackageSelfReference.pattern(found.value).test(
-            "@fixture/backend.v1-extra",
-          ),
-        ).toBe(false);
-        const actual = yield* PackageSelfReference.discover(
-          path.join(root, "boundary"),
-        );
-        expect(actual).toEqual(Option.none());
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect.each([
-    "{}",
-    '{"name":"fixture"}',
-    '{"exports":{}}',
-    '{"name":"fixture","exports":null}',
-    '{"name":"","exports":{}}',
-  ])("does not invent a self-reference for %s", (metadata) =>
-    Effect.gen(function* () {
+export default Test.root("PackageSelfReference")(function* () {
+  yield* Test.suite({
+    label: "PackageSelfReference",
+    shared: NodeServices.layer,
+  })(function* () {
+    yield* Test.test(
+      "matches the nearest exported name and stops at a nested package boundary",
+    )(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* fs.makeTempDirectoryScoped();
-      yield* fs.writeFileString(path.join(root, "package.json"), metadata);
-      const actual2 = yield* PackageSelfReference.discover(root);
-      expect(actual2).toEqual(Option.none());
-    }).pipe(Effect.scoped),
-  );
+      yield* fs.makeDirectory(path.join(root, "nested"));
+      yield* fs.makeDirectory(path.join(root, "boundary"));
+      yield* fs.writeFileString(
+        path.join(root, "package.json"),
+        '{"name":"@fixture/backend.v1","exports":{"./*":"./*.ts"}}',
+      );
+      yield* fs.writeFileString(
+        path.join(root, "boundary/package.json"),
+        '{"name":"@fixture/nested"}',
+      );
+      const found = yield* PackageSelfReference.discover(
+        path.join(root, "nested"),
+      );
+      Assert.ok(found._tag === "Some");
+      Assert.strictEquals(found.value, "@fixture/backend.v1");
+      Assert.strictEquals(
+        PackageSelfReference.pattern(found.value).test("@fixture/backend.v1"),
+        true,
+      );
+      Assert.strictEquals(
+        PackageSelfReference.pattern(found.value).test(
+          "@fixture/backend.v1/leaf",
+        ),
+        true,
+      );
+      Assert.strictEquals(
+        PackageSelfReference.pattern(found.value).test("@fixture/backendXv1"),
+        false,
+      );
+      Assert.strictEquals(
+        PackageSelfReference.pattern(found.value).test(
+          "@fixture/backend.v1-extra",
+        ),
+        false,
+      );
+      const actual = yield* PackageSelfReference.discover(
+        path.join(root, "boundary"),
+      );
+      Assert.equals(actual, Option.none());
+    });
 
-  it.effect.each(["{", '{"name":42,"exports":{}}'])(
-    "reports malformed nearest package metadata instead of falling through: %s",
-    (metadata) =>
-      Effect.gen(function* () {
+    for (const metadata of [
+      "{}",
+      '{"name":"fixture"}',
+      '{"exports":{}}',
+      '{"name":"fixture","exports":null}',
+      '{"name":"","exports":{}}',
+    ]) {
+      yield* Test.test(`does not invent a self-reference for ${metadata}`)(
+        function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const root = yield* fs.makeTempDirectoryScoped();
+          yield* fs.writeFileString(path.join(root, "package.json"), metadata);
+          const actual2 = yield* PackageSelfReference.discover(root);
+          Assert.equals(actual2, Option.none());
+        },
+      );
+    }
+
+    for (const metadata of ["{", '{"name":42,"exports":{}}']) {
+      yield* Test.test(
+        `reports malformed nearest package metadata instead of falling through: ${metadata}`,
+      )(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const root = yield* fs.makeTempDirectoryScoped();
         yield* fs.writeFileString(path.join(root, "package.json"), metadata);
         const actual3 = yield* Effect.flip(PackageSelfReference.discover(root));
-        expect(actual3).toMatchObject({ _tag: "BundlerError" });
-      }).pipe(Effect.scoped),
-  );
+        Assert.hasTag(actual3, "BundlerError");
+      });
+    }
+  });
 });

@@ -1,55 +1,42 @@
+import { Assert, Spy, Test } from "effect/testing";
 import * as Layer from "effect/Layer";
-import {
-  AiGatewayLanguageClient,
-  AiGatewayDecisionClient,
-} from "@confect/server";
-import { assert, beforeEach, describe, it } from "@effect/vitest";
-import type * as ConvexServer from "convex/server";
+import { mockGateway } from "./ConvexServer";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
-import { vi } from "vitest";
+import {
+  AiGatewayLanguageClient,
+  AiGatewayDecisionClient,
+} from "@confect/server";
 
-const { getServiceToken, getServiceUrl } = vi.hoisted(() => ({
-  getServiceToken: vi.fn<typeof ConvexServer.getServiceToken>(),
-  getServiceUrl: vi.fn<typeof ConvexServer.getServiceUrl>(),
-}));
-
-vi.mock("convex/server", (importOriginal) =>
-  importOriginal<typeof ConvexServer>().then((original) => ({
-    ...original,
-    getServiceToken,
-    getServiceUrl,
-  })),
-);
-
-describe("AiGatewayDecisionClient", () => {
-  beforeEach(() => {
-    getServiceUrl
-      .mockReset()
-      .mockResolvedValue("https://ai-gateway.convex.dev");
-  });
-  describe.each([
-    ["make", AiGatewayDecisionClient.make],
-    [
-      "layer",
-      Effect.gen(function* () {
-        const services = yield* Layer.build(AiGatewayDecisionClient.layer);
-        return yield* Effect.service(
-          AiGatewayDecisionClient.AiGatewayDecisionClient,
-        ).pipe(Effect.provideContext(services));
-      }).pipe(Effect.scoped),
-    ],
-  ] as const)("%s", (_name, make) => {
-    it.effect(
-      "discovers each client's origin while retaining decision routes",
-      () =>
+export default Test.root("AiGatewayDecisionClient")(function* () {
+  yield* Test.suite("AiGatewayDecisionClient")(function* () {
+    for (const [constructor, make] of [
+      ["make", AiGatewayDecisionClient.make],
+      [
+        "layer",
         Effect.gen(function* () {
-          getServiceToken.mockReset().mockResolvedValue("test-token");
-          getServiceUrl
-            .mockResolvedValueOnce("https://first.gateway.test")
-            .mockResolvedValueOnce("https://second.gateway.test");
+          const services = yield* Layer.build(AiGatewayDecisionClient.layer);
+          return yield* Effect.service(
+            AiGatewayDecisionClient.AiGatewayDecisionClient,
+          ).pipe(Effect.provideContext(services));
+        }).pipe(Effect.scoped),
+      ],
+    ] as const) {
+      yield* Test.suite(constructor)(function* () {
+        yield* Test.test(
+          "discovers each client's origin while retaining decision routes",
+        )(function* () {
+          let discoveries = 0;
+          const { getServiceToken, getServiceUrl } = yield* mockGateway({
+            getServiceUrl: () =>
+              Promise.resolve(
+                ++discoveries === 1
+                  ? "https://first.gateway.test"
+                  : "https://second.gateway.test",
+              ),
+          });
           const urls: Array<string> = [];
           const construct = make.pipe(
             Effect.provideService(
@@ -57,7 +44,7 @@ describe("AiGatewayDecisionClient", () => {
               HttpClient.make((request) =>
                 Effect.sync(() => {
                   urls.push(request.url);
-                  assert.strictEqual(
+                  Assert.strictEquals(
                     request.headers.authorization,
                     "Bearer test-token",
                   );
@@ -80,209 +67,231 @@ describe("AiGatewayDecisionClient", () => {
               urgent: { type: "noul" as const, instructions: "Is it urgent?" },
             },
           };
-          assert.strictEqual(getServiceUrl.mock.calls.length, 0);
+          Assert.strictEquals(Spy.args(getServiceUrl).length, 0);
           const first = yield* construct;
           yield* first.createDecisions(payload);
           yield* first.createDecisions(payload);
           const second = yield* construct;
           yield* second.createDecisions(payload);
-          assert.deepStrictEqual(urls, [
+          Assert.equals(urls, [
             "https://first.gateway.test/alpha/decisions",
             "https://first.gateway.test/alpha/decisions",
             "https://second.gateway.test/alpha/decisions",
           ]);
-          assert.deepStrictEqual(getServiceUrl.mock.calls, [
+          Assert.equals(Spy.args(getServiceUrl), [
             ["ai-gateway"],
             ["ai-gateway"],
           ]);
-          assert.strictEqual(getServiceToken.mock.calls.length, 5);
-        }),
-    );
+          Assert.strictEquals(Spy.args(getServiceToken).length, 5);
+        });
 
-    it.effect("preserves discovery failures without a fallback request", () =>
-      Effect.gen(function* () {
-        const failure = { reason: "Service discovery unavailable" };
-        getServiceToken.mockReset().mockResolvedValue("test-token");
-        getServiceUrl.mockRejectedValue(failure);
-        const result = yield* make.pipe(
-          Effect.provideService(
-            HttpClient.HttpClient,
-            HttpClient.make(() => Effect.die("Unexpected HTTP request")),
-          ),
-          Effect.exit,
-        );
-        assert.deepStrictEqual(result, Exit.die(failure));
-        assert.deepStrictEqual(getServiceUrl.mock.calls, [["ai-gateway"]]);
-        assert.strictEqual(getServiceToken.mock.calls.length, 1);
-      }),
-    );
-
-    it.effect("acquires a token once and authenticates decisions", () =>
-      Effect.gen(function* () {
-        getServiceToken.mockReset().mockResolvedValue("test-token");
-        let requests = 0;
-        const client = yield* make.pipe(
-          Effect.provideService(
-            HttpClient.HttpClient,
-            HttpClient.make((request) =>
-              Effect.sync(() => {
-                requests++;
-                assert.strictEqual(
-                  request.url,
-                  "https://ai-gateway.convex.dev/alpha/decisions",
-                );
-                assert.strictEqual(
-                  request.headers.authorization,
-                  "Bearer test-token",
-                );
-                return HttpClientResponse.fromWeb(
-                  request,
-                  Response.json({
-                    model: "typesafe/jev-1.13",
-                    answers: { urgent: { type: "noul", noul: 0.9 } },
-                    usage: { input_tokens: 10, output_tokens: 1 },
-                  }),
-                );
-              }),
+        yield* Test.test(
+          "preserves discovery failures without a fallback request",
+        )(function* () {
+          const failure = { reason: "Service discovery unavailable" };
+          const { getServiceToken, getServiceUrl } = yield* mockGateway({
+            getServiceUrl: () => Promise.reject(failure),
+          });
+          const result = yield* make.pipe(
+            Effect.provideService(
+              HttpClient.HttpClient,
+              HttpClient.make(() => Effect.die("Unexpected HTTP request")),
             ),
-          ),
-        );
-        const payload = {
-          model: "typesafe/jev-1.13",
-          state: "Help",
-          questions: {
-            urgent: { type: "noul" as const, instructions: "Is it urgent?" },
-          },
-        };
-        yield* client.createDecisions(payload);
-        yield* client.createDecisions(payload);
-        assert.strictEqual(requests, 2);
-        assert.strictEqual(getServiceToken.mock.calls.length, 3);
-        assert.deepStrictEqual(getServiceToken.mock.calls[0], ["ai-gateway"]);
-      }),
-    );
+            Effect.exit,
+          );
+          Assert.equals(result, Exit.die(failure));
+          Assert.equals(Spy.args(getServiceUrl), [["ai-gateway"]]);
+          Assert.strictEquals(Spy.args(getServiceToken).length, 1);
+        });
 
-    it.effect("uses refreshed credentials for subsequent decisions", () =>
-      Effect.gen(function* () {
-        getServiceToken
-          .mockReset()
-          .mockResolvedValueOnce("construction-token")
-          .mockResolvedValueOnce("first-request-token")
-          .mockResolvedValueOnce("refreshed-token");
-        const authorizations: Array<string | undefined> = [];
-        const client = yield* make.pipe(
-          Effect.provideService(
-            HttpClient.HttpClient,
-            HttpClient.make((request) =>
-              Effect.sync(() => {
-                authorizations.push(request.headers.authorization);
-                return HttpClientResponse.fromWeb(
-                  request,
-                  Response.json({
-                    model: "typesafe/jev-1.13",
-                    answers: { urgent: { type: "noul", noul: 0.9 } },
-                    usage: { input_tokens: 10, output_tokens: 1 },
+        yield* Test.test("acquires a token once and authenticates decisions")(
+          function* () {
+            const { getServiceToken } = yield* mockGateway();
+            let requests = 0;
+            const client = yield* make.pipe(
+              Effect.provideService(
+                HttpClient.HttpClient,
+                HttpClient.make((request) =>
+                  Effect.sync(() => {
+                    requests++;
+                    Assert.strictEquals(
+                      request.url,
+                      "https://ai-gateway.convex.dev/alpha/decisions",
+                    );
+                    Assert.strictEquals(
+                      request.headers.authorization,
+                      "Bearer test-token",
+                    );
+                    return HttpClientResponse.fromWeb(
+                      request,
+                      Response.json({
+                        model: "typesafe/jev-1.13",
+                        answers: { urgent: { type: "noul", noul: 0.9 } },
+                        usage: { input_tokens: 10, output_tokens: 1 },
+                      }),
+                    );
                   }),
-                );
-              }),
-            ),
-          ),
-        );
-        const payload = {
-          model: "typesafe/jev-1.13",
-          state: "Help",
-          questions: {
-            urgent: { type: "noul" as const, instructions: "Is it urgent?" },
+                ),
+              ),
+            );
+            const payload = {
+              model: "typesafe/jev-1.13",
+              state: "Help",
+              questions: {
+                urgent: {
+                  type: "noul" as const,
+                  instructions: "Is it urgent?",
+                },
+              },
+            };
+            yield* client.createDecisions(payload);
+            yield* client.createDecisions(payload);
+            Assert.strictEquals(requests, 2);
+            Assert.strictEquals(Spy.args(getServiceToken).length, 3);
+            Assert.equals(Spy.args(getServiceToken)[0], ["ai-gateway"]);
           },
-        };
-
-        yield* client.createDecisions(payload);
-        yield* client.createDecisions(payload);
-
-        assert.deepStrictEqual(authorizations, [
-          "Bearer first-request-token",
-          "Bearer refreshed-token",
-        ]);
-        assert.deepStrictEqual(getServiceToken.mock.calls, [
-          ["ai-gateway"],
-          ["ai-gateway"],
-          ["ai-gateway"],
-        ]);
-      }),
-    );
-
-    it.effect.each([
-      {
-        name: "AiGatewayDisabled",
-        ErrorType: AiGatewayDecisionClient.AiGatewayDisabled,
-      },
-      {
-        name: "AiGatewayUnavailable",
-        ErrorType: AiGatewayDecisionClient.AiGatewayUnavailable,
-      },
-    ])("reports request-time $name as an AI error", ({ ErrorType }) =>
-      Effect.gen(function* () {
-        getServiceToken
-          .mockReset()
-          .mockResolvedValueOnce("construction-token")
-          .mockRejectedValueOnce({ code: ErrorType.make()._tag });
-        const client = yield* make.pipe(
-          Effect.provideService(
-            HttpClient.HttpClient,
-            HttpClient.make(() => Effect.die("Unexpected HTTP request")),
-          ),
         );
-        const error = yield* client
-          .createDecisions({
-            model: "typesafe/jev-1.13",
-            state: "Help",
-            questions: {},
-          })
-          .pipe(Effect.flip);
 
-        assert.strictEqual(error._tag, "AiError");
-        assert.strictEqual(error.reason._tag, "NetworkError");
-        if (error.reason._tag !== "NetworkError") {
-          return;
+        yield* Test.test("uses refreshed credentials for subsequent decisions")(
+          function* () {
+            const tokens = [
+              "construction-token",
+              "first-request-token",
+              "refreshed-token",
+            ];
+            const { getServiceToken } = yield* mockGateway({
+              getServiceToken: () =>
+                Promise.resolve(Assert.present(tokens.shift())),
+            });
+            const authorizations: Array<string | undefined> = [];
+            const client = yield* make.pipe(
+              Effect.provideService(
+                HttpClient.HttpClient,
+                HttpClient.make((request) =>
+                  Effect.sync(() => {
+                    authorizations.push(request.headers.authorization);
+                    return HttpClientResponse.fromWeb(
+                      request,
+                      Response.json({
+                        model: "typesafe/jev-1.13",
+                        answers: { urgent: { type: "noul", noul: 0.9 } },
+                        usage: { input_tokens: 10, output_tokens: 1 },
+                      }),
+                    );
+                  }),
+                ),
+              ),
+            );
+            const payload = {
+              model: "typesafe/jev-1.13",
+              state: "Help",
+              questions: {
+                urgent: {
+                  type: "noul" as const,
+                  instructions: "Is it urgent?",
+                },
+              },
+            };
+
+            yield* client.createDecisions(payload);
+            yield* client.createDecisions(payload);
+
+            Assert.equals(authorizations, [
+              "Bearer first-request-token",
+              "Bearer refreshed-token",
+            ]);
+            Assert.equals(Spy.args(getServiceToken), [
+              ["ai-gateway"],
+              ["ai-gateway"],
+              ["ai-gateway"],
+            ]);
+          },
+        );
+
+        for (const { name, ErrorType } of [
+          {
+            name: "AiGatewayDisabled",
+            ErrorType: AiGatewayDecisionClient.AiGatewayDisabled,
+          },
+          {
+            name: "AiGatewayUnavailable",
+            ErrorType: AiGatewayDecisionClient.AiGatewayUnavailable,
+          },
+        ]) {
+          yield* Test.test(`reports request-time ${name} as an AI error`)(
+            function* () {
+              let requests = 0;
+              const failure = { code: ErrorType.make()._tag };
+              yield* mockGateway({
+                getServiceToken: () =>
+                  ++requests === 1
+                    ? Promise.resolve("construction-token")
+                    : Promise.reject(failure),
+              });
+              const client = yield* make.pipe(
+                Effect.provideService(
+                  HttpClient.HttpClient,
+                  HttpClient.make(() => Effect.die("Unexpected HTTP request")),
+                ),
+              );
+              const error = yield* client
+                .createDecisions({
+                  model: "typesafe/jev-1.13",
+                  state: "Help",
+                  questions: {},
+                })
+                .pipe(Effect.flip);
+
+              Assert.strictEquals(error._tag, "AiError");
+              Assert.strictEquals(error.reason._tag, "NetworkError");
+              if (error.reason._tag !== "NetworkError") {
+                return;
+              }
+              Assert.strictEquals(
+                error.reason.description,
+                ErrorType.make().message,
+              );
+            },
+          );
         }
-        assert.strictEqual(error.reason.description, ErrorType.make().message);
-      }),
-    );
 
-    it.effect.each([
-      {
-        name: "AiGatewayDisabled",
-        ErrorType: AiGatewayDecisionClient.AiGatewayDisabled,
-      },
-      {
-        name: "AiGatewayUnavailable",
-        ErrorType: AiGatewayDecisionClient.AiGatewayUnavailable,
-      },
-    ])("preserves $name before HTTP", ({ ErrorType }) =>
-      Effect.gen(function* () {
-        getServiceToken
-          .mockReset()
-          .mockRejectedValue({ code: ErrorType.make()._tag });
-        const error = yield* make.pipe(
-          Effect.provideService(
-            HttpClient.HttpClient,
-            HttpClient.make(() => Effect.die("Unexpected HTTP request")),
-          ),
-          Effect.flip,
-        );
-        assert.strictEqual(error._tag, ErrorType.make()._tag);
-      }),
-    );
-  });
+        for (const { name, ErrorType } of [
+          {
+            name: "AiGatewayDisabled",
+            ErrorType: AiGatewayDecisionClient.AiGatewayDisabled,
+          },
+          {
+            name: "AiGatewayUnavailable",
+            ErrorType: AiGatewayDecisionClient.AiGatewayUnavailable,
+          },
+        ]) {
+          yield* Test.test(`preserves ${name} before HTTP`)(function* () {
+            const failure = { code: ErrorType.make()._tag };
+            yield* mockGateway({
+              getServiceToken: () => Promise.reject(failure),
+            });
+            const error = yield* make.pipe(
+              Effect.provideService(
+                HttpClient.HttpClient,
+                HttpClient.make(() => Effect.die("Unexpected HTTP request")),
+              ),
+              Effect.flip,
+            );
+            Assert.strictEquals(error._tag, ErrorType.make()._tag);
+          });
+        }
+      });
+    }
 
-  it("shares the existing gateway error types", () => {
-    assert.strictEqual(
-      AiGatewayDecisionClient.AiGatewayDisabled,
-      AiGatewayLanguageClient.AiGatewayDisabled,
-    );
-    assert.strictEqual(
-      AiGatewayDecisionClient.AiGatewayUnavailable,
-      AiGatewayLanguageClient.AiGatewayUnavailable,
-    );
+    yield* Test.fn("shares the existing gateway error types")(() => {
+      Assert.strictEquals(
+        AiGatewayDecisionClient.AiGatewayDisabled,
+        AiGatewayLanguageClient.AiGatewayDisabled,
+      );
+      Assert.strictEquals(
+        AiGatewayDecisionClient.AiGatewayUnavailable,
+        AiGatewayLanguageClient.AiGatewayUnavailable,
+      );
+    });
   });
 });

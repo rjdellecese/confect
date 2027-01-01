@@ -1,7 +1,6 @@
-import { expect, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
-import * as Effect from "effect/Effect";
-import { LintResults, lintFixtures } from "./lintFixtures";
+import { Assert, Test } from "effect/testing";
+import { LintResults, lintFixtures } from "./lintFixtures.ts";
 
 const fixtures = Array.map(
   [
@@ -141,14 +140,18 @@ export * as QueryStream from "./QueryStream";
   }),
 );
 
-layer(lintFixtures("require-query-stream-experimental", fixtures, ["lint"]))(
-  "require-query-stream-experimental",
-  (it) => {
-    it.effect.each(fixtures)("$name", ({ name, missing }) =>
-      Effect.gen(function* () {
+export default Test.root("requireQueryStreamExperimental")(function* () {
+  yield* Test.suite({
+    label: "require-query-stream-experimental",
+    shared: lintFixtures("require-query-stream-experimental", fixtures, [
+      "lint",
+    ]),
+  })(function* () {
+    for (const { name, missing } of fixtures) {
+      yield* Test.test(name)(function* () {
         const results = yield* LintResults;
-        expect(results[name][0].messages).toHaveLength(missing);
-      }),
-    );
-  },
-);
+        Assert.strictEquals(results[name][0].messages.length, missing);
+      });
+    }
+  });
+});

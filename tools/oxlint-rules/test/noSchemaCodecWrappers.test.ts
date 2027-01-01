@@ -1,7 +1,6 @@
-import { expect, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
-import * as Effect from "effect/Effect";
-import { LintResults, lintFixtures } from "./lintFixtures";
+import { Assert, Test } from "effect/testing";
+import { LintResults, lintFixtures } from "./lintFixtures.ts";
 
 const prefix =
   'import * as Schema from "effect/Schema";\nimport * as Result from "effect/Result";\nimport { pipe } from "effect/Function";\n';
@@ -196,19 +195,21 @@ const a = (value) => S.decodeSync(X)(value);`,
   (fixture) => ({ ...fixture, code: prefix + fixture.code + "\n" }),
 );
 
-layer(lintFixtures("no-schema-codec-wrappers", fixtures, ["fix"]))(
-  "no-schema-codec-wrappers",
-  (it) => {
-    it.effect.each(fixtures)("$name", ({ name, code, missing }) =>
-      Effect.gen(function* () {
+export default Test.root("noSchemaCodecWrappers")(function* () {
+  yield* Test.suite({
+    label: "no-schema-codec-wrappers",
+    shared: lintFixtures("no-schema-codec-wrappers", fixtures, ["fix"]),
+  })(function* () {
+    for (const { name, code, missing } of fixtures) {
+      yield* Test.test(name)(function* () {
         const results = yield* LintResults;
         const [fixed] = results[name];
-        expect(fixed.messages).toHaveLength(missing);
+        Assert.strictEquals(fixed.messages.length, missing);
         for (const message of fixed.messages) {
-          expect(message).toMatch(/Use Schema\.(decode|encode)/);
+          Assert.match(message, /Use Schema\.(decode|encode)/);
         }
-        expect(fixed.text).toBe(code);
-      }),
-    );
-  },
-);
+        Assert.strictEquals(fixed.text, code);
+      });
+    }
+  });
+});

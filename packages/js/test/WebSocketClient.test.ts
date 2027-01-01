@@ -1,5 +1,6 @@
+import { expectTypeOf } from "expect-type";
+import { Test } from "effect/testing";
 import * as RuntimeMarker from "./RuntimeMarker";
-import { expectTypeOf, it } from "@effect/vitest";
 import type * as CodecError from "@confect/js/CodecError";
 import * as WebSocketClient from "@confect/js/WebSocketClient";
 import * as Context from "effect/Context";
@@ -88,10 +89,6 @@ const checkFunctionCalls = (client: WebSocketClient.WebSocketClient) => {
   >();
 };
 
-it("preserves generic arguments, results, and error channels", () => {
-  expectTypeOf(checkFunctionCalls).toBeFunction();
-});
-
 const checkAuthCallbacks = (client: WebSocketClient.WebSocketClient) => {
   expectTypeOf(
     client.setAuth(
@@ -135,42 +132,50 @@ const checkAuthCallbacks = (client: WebSocketClient.WebSocketClient) => {
     ),
   ).toBeObject();
 };
-
-it("infers auth callback dependencies and requires handled errors", () => {
-  expectTypeOf(checkAuthCallbacks).toBeFunction();
-});
-
-it("distinguishes WebSocketClientError from an independently declared error with the same shape", () => {
-  class OtherError extends Schema.TaggedError<OtherError>()(
-    "WebSocketClientError",
-    { cause: Schema.Defect() },
-  ) {}
-  const fields = { cause: new Error("connection closed") };
-  expectTypeOf(WebSocketClient.WebSocketClientError).toBeConstructibleWith(
-    fields,
+export default Test.root("WebSocketClient")(function* () {
+  yield* Test.fn("preserves generic arguments, results, and error channels")(
+    () => {
+      expectTypeOf(checkFunctionCalls).toBeFunction();
+    },
   );
-  expectTypeOf(
-    WebSocketClient.WebSocketClientError.make(fields),
-  ).toEqualTypeOf<WebSocketClient.WebSocketClientError>();
-  expectTypeOf<OtherError>().not.toExtend<WebSocketClient.WebSocketClientError>();
-});
 
-it.effect(
-  "recognizes WebSocketClientError by its runtime marker across module copies",
-  () =>
-    Effect.gen(function* () {
-      const copy = yield* RuntimeMarker.reimport(
-        () => import("@confect/js/WebSocketClient"),
-      );
-      yield* RuntimeMarker.verify({
-        original: WebSocketClient.WebSocketClientError,
-        copy: copy.WebSocketClientError,
-        typeId: "~@confect/js/WebSocketClient/WebSocketClientError",
-        fields: { cause: new Error("connection closed") },
-        wire: {
-          _tag: "WebSocketClientError",
-          cause: { name: "Error", message: "connection closed" },
-        },
-      });
-    }),
-);
+  yield* Test.fn(
+    "infers auth callback dependencies and requires handled errors",
+  )(() => {
+    expectTypeOf(checkAuthCallbacks).toBeFunction();
+  });
+
+  yield* Test.fn(
+    "distinguishes WebSocketClientError from an independently declared error with the same shape",
+  )(() => {
+    class OtherError extends Schema.TaggedError<OtherError>()(
+      "WebSocketClientError",
+      { cause: Schema.Defect() },
+    ) {}
+    const fields = { cause: new Error("connection closed") };
+    expectTypeOf(WebSocketClient.WebSocketClientError).toBeConstructibleWith(
+      fields,
+    );
+    expectTypeOf(
+      WebSocketClient.WebSocketClientError.make(fields),
+    ).toEqualTypeOf<WebSocketClient.WebSocketClientError>();
+    expectTypeOf<OtherError>().not.toExtend<WebSocketClient.WebSocketClientError>();
+  });
+
+  yield* Test.test(
+    "recognizes WebSocketClientError by its runtime marker across module copies",
+  )(function* () {
+    const copy =
+      yield* RuntimeMarker.reimport<typeof WebSocketClient>("WebSocketClient");
+    yield* RuntimeMarker.verify({
+      original: WebSocketClient.WebSocketClientError,
+      copy: copy.WebSocketClientError,
+      typeId: "~@confect/js/WebSocketClient/WebSocketClientError",
+      fields: { cause: new Error("connection closed") },
+      wire: {
+        _tag: "WebSocketClientError",
+        cause: { name: "Error", message: "connection closed" },
+      },
+    });
+  });
+});

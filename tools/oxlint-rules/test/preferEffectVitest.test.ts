@@ -1,25 +1,27 @@
-import { describe, expect, it, layer } from "@effect/vitest";
-import * as Effect from "effect/Effect";
 import * as Record from "effect/Record";
-import confectPlugin from "../src/index";
-import { LintResults, lintFixtures } from "./lintFixtures";
+import { Assert, Test } from "effect/testing";
+import confectPlugin from "../src/index.ts";
+import { LintResults, lintFixtures } from "./lintFixtures.ts";
 
 const fixtures = [
   {
-    name: "rewrites a named test import",
+    name: "reports a named test import",
     code: 'import { test as check } from "vitest";',
-    output: 'import { test as check } from "@effect/vitest";',
     reported: 1,
   },
   {
-    name: "rewrites a bare import",
+    name: "reports a bare import",
     code: 'import "vitest";',
-    output: 'import "@effect/vitest";',
     reported: 1,
   },
   {
-    name: "allows imports from @effect/vitest",
+    name: "reports imports from @effect/vitest",
     code: 'import { test } from "@effect/vitest";',
+    reported: 1,
+  },
+  {
+    name: "allows imports from effect/testing",
+    code: 'import { Assert, Test } from "effect/testing";',
     reported: 0,
   },
   {
@@ -33,9 +35,9 @@ const fixtures = [
     reported: 0,
   },
   {
-    name: "allows importing only vi from vitest",
+    name: "reports importing only vi from vitest",
     code: 'import { vi } from "vitest";',
-    reported: 0,
+    reported: 1,
   },
   {
     name: "reports mixed imports without changing them",
@@ -43,42 +45,61 @@ const fixtures = [
     reported: 1,
   },
   {
-    name: "rewrites a namespace import",
+    name: "reports a namespace import",
     code: 'import * as Vitest from "vitest";',
-    output: 'import * as Vitest from "@effect/vitest";',
+    reported: 1,
+  },
+  {
+    name: "rewrites a type assertion import",
+    code: 'import { expectTypeOf } from "vitest";',
+    output: 'import { expectTypeOf } from "expect-type";',
+    reported: 1,
+  },
+  {
+    name: "rewrites a renamed type assertion import",
+    code: 'import { expectTypeOf as check } from "@effect/vitest";',
+    output: 'import { expectTypeOf as check } from "expect-type";',
+    reported: 1,
+  },
+  {
+    name: "does not partially rewrite a type assertion import",
+    code: 'import { expectTypeOf, expect } from "vitest";',
     reported: 1,
   },
 ];
 
-layer(lintFixtures("prefer-effect-vitest", fixtures, ["lint", "fix"]))(
-  "prefer-effect-vitest",
-  (scoped) => {
-    scoped.effect.each(fixtures)("$name", ({ name, code, output, reported }) =>
-      Effect.gen(function* () {
+export default Test.root("preferEffectTesting")(function* () {
+  yield* Test.suite({
+    label: "prefer-effect-testing",
+    shared: lintFixtures("prefer-effect-testing", fixtures, ["lint", "fix"]),
+  })(function* () {
+    for (const { name, code, output, reported } of fixtures) {
+      yield* Test.test(name)(function* () {
         const results = yield* LintResults;
         const [before, fixed] = results[name];
-        expect(before.messages).toHaveLength(reported);
+        Assert.strictEquals(before.messages.length, reported);
         for (const message of before.messages) {
-          expect(message).toContain('"@effect/vitest"');
+          Assert.includes(message, '"effect/testing"');
         }
-        expect(fixed.text).toBe(output ?? code);
-        expect(fixed.messages).toEqual(
+        Assert.strictEquals(fixed.text, output ?? code);
+        Assert.equals(
+          fixed.messages,
           output === undefined ? before.messages : [],
         );
-      }),
-    );
-  },
-);
+      });
+    }
+  });
 
-describe("plugin", () => {
-  it("registers the rule under the confect namespace", () => {
-    expect(confectPlugin.meta.name).toBe("confect");
-    expect(Record.keys(confectPlugin.rules)).toEqual([
-      "effect-module-import-name",
-      "no-schema-codec-wrappers",
-      "prefer-effect-vitest",
-      "prefer-test-each",
-      "require-query-stream-experimental",
-    ]);
+  yield* Test.suite("plugin")(function* () {
+    yield* Test.fn("registers the rule under the confect namespace")(() => {
+      Assert.strictEquals(confectPlugin.meta.name, "confect");
+      Assert.equals(Record.keys(confectPlugin.rules), [
+        "effect-module-import-name",
+        "no-schema-codec-wrappers",
+        "prefer-effect-testing",
+        "prefer-test-each",
+        "require-query-stream-experimental",
+      ]);
+    });
   });
 });

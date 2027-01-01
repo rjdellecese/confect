@@ -1,67 +1,74 @@
-import * as Effect from "effect/Effect";
+import * as Formatter from "effect/Formatter";
+import { Assert, Test } from "effect/testing";
 import * as RuntimeMarker from "./RuntimeMarker";
 import { GroupSpec, Spec } from "@confect/core";
-import { describe, expect, test, it } from "@effect/vitest";
 import * as Option from "effect/Option";
 import * as GroupPath from "@confect/cli/GroupPath";
 
-describe("GroupPath.getGroupSpec", () => {
-  const spec = Spec.fromGroups({
-    users: GroupSpec.make(),
-    posts: GroupSpec.addGroupsAt(GroupSpec.make(), {
-      drafts: GroupSpec.make(),
-      published: GroupSpec.addGroupsAt(GroupSpec.make(), {
-        archived: GroupSpec.make(),
+export default Test.root("GroupPath")(function* () {
+  yield* Test.suite("GroupPath.getGroupSpec")(function* () {
+    const spec = Spec.fromGroups({
+      users: GroupSpec.make(),
+      posts: GroupSpec.addGroupsAt(GroupSpec.make(), {
+        drafts: GroupSpec.make(),
+        published: GroupSpec.addGroupsAt(GroupSpec.make(), {
+          archived: GroupSpec.make(),
+        }),
       }),
-    }),
+    });
+
+    for (const { segments, name } of [
+      { segments: ["users"], name: "users" },
+      { segments: ["posts"], name: "posts" },
+      { segments: ["posts", "drafts"], name: "drafts" },
+      { segments: ["posts", "published"], name: "published" },
+      { segments: ["posts", "published", "archived"], name: "archived" },
+    ] as const) {
+      yield* Test.fn(`looks up ${Formatter.format(segments)}`)(() => {
+        const group = GroupPath.getGroupSpec(spec, GroupPath.make(segments));
+        Assert.equals(
+          Option.map(group, (value) => value.name),
+          Option.some(name),
+        );
+      });
+    }
+
+    for (const { segments } of [
+      { segments: ["missing"] },
+      { segments: ["posts", "missing"] },
+      { segments: ["posts", "missing", "drafts"] },
+      { segments: ["posts", "published", "missing"] },
+    ] as const) {
+      yield* Test.fn(`returns none for ${Formatter.format(segments)}`)(() => {
+        Assert.equals(
+          GroupPath.getGroupSpec(spec, GroupPath.make(segments)),
+          Option.none(),
+        );
+      });
+    }
+
+    yield* Test.fn("returns none for an empty spec")(() => {
+      Assert.equals(
+        GroupPath.getGroupSpec(Spec.fromGroups({}), GroupPath.make(["users"])),
+        Option.none(),
+      );
+    });
   });
 
-  test.each([
-    { segments: ["users"], name: "users" },
-    { segments: ["posts"], name: "posts" },
-    { segments: ["posts", "drafts"], name: "drafts" },
-    { segments: ["posts", "published"], name: "published" },
-    { segments: ["posts", "published", "archived"], name: "archived" },
-  ] as const)("looks up $segments", ({ segments, name }) => {
-    const group = GroupPath.getGroupSpec(spec, GroupPath.make(segments));
-    expect(Option.map(group, (value) => value.name)).toEqual(Option.some(name));
-  });
-
-  test.each([
-    { segments: ["missing"] },
-    { segments: ["posts", "missing"] },
-    { segments: ["posts", "missing", "drafts"] },
-    { segments: ["posts", "published", "missing"] },
-  ] as const)("returns none for $segments", ({ segments }) => {
-    expect(GroupPath.getGroupSpec(spec, GroupPath.make(segments))).toEqual(
-      Option.none(),
-    );
-  });
-
-  test("returns none for an empty spec", () => {
-    expect(
-      GroupPath.getGroupSpec(Spec.fromGroups({}), GroupPath.make(["users"])),
-    ).toEqual(Option.none());
+  yield* Test.test(
+    "recognizes GroupModulePathIsNotATypeScriptFileError by its runtime marker across module copies",
+  )(function* () {
+    const copy = yield* RuntimeMarker.reimport<typeof GroupPath>("GroupPath");
+    yield* RuntimeMarker.verify({
+      original: GroupPath.GroupModulePathIsNotATypeScriptFileError,
+      copy: copy.GroupModulePathIsNotATypeScriptFileError,
+      typeId:
+        "~@confect/cli/GroupPath/GroupModulePathIsNotATypeScriptFileError",
+      fields: { path: "notes.js" },
+      wire: {
+        _tag: "GroupModulePathIsNotATypeScriptFileError",
+        path: "notes.js",
+      },
+    });
   });
 });
-
-it.effect(
-  "recognizes GroupModulePathIsNotATypeScriptFileError by its runtime marker across module copies",
-  () =>
-    Effect.gen(function* () {
-      const copy = yield* RuntimeMarker.reimport(
-        () => import("@confect/cli/GroupPath"),
-      );
-      yield* RuntimeMarker.verify({
-        original: GroupPath.GroupModulePathIsNotATypeScriptFileError,
-        copy: copy.GroupModulePathIsNotATypeScriptFileError,
-        typeId:
-          "~@confect/cli/GroupPath/GroupModulePathIsNotATypeScriptFileError",
-        fields: { path: "notes.js" },
-        wire: {
-          _tag: "GroupModulePathIsNotATypeScriptFileError",
-          path: "notes.js",
-        },
-      });
-    }),
-);

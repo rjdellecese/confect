@@ -29,8 +29,30 @@
       "@confect/cli/*": ["./packages/cli/src/*"],
       "@confect/test": ["./packages/test/src/index.ts"],
       "@confect/test/*": ["./packages/test/src/*"],
-      "~/*": ["./packages/server/test/mock-backend/fixtures/confect/*"]
-    }
+      "~/*": ["./packages/server/test/mock-backend/fixtures/confect/*"],
+      "effect/testing": [
+        "./node_modules/.cache/etest/effect-etest/src/testing/index.d.ts"
+      ],
+      "effect/testing/runner": [
+        "./node_modules/.cache/etest/effect-etest/src/testing/runner/index.d.ts"
+      ],
+      "effect/testing/*": [
+        "./node_modules/.cache/etest/effect-etest/src/testing/*"
+      ],
+      "effect-etest/*": [
+        "./node_modules/.cache/etest/effect-etest/src/*",
+        "./node_modules/effect/dist/*"
+      ],
+      "@effect/testing": [
+        "./node_modules/.cache/etest/@effect/testing/src/index.d.ts"
+      ],
+      "@effect/testing/*": ["./node_modules/.cache/etest/@effect/testing/src/*"]
+    },
+    "allowImportingTsExtensions": true,
+    "rootDirs": [
+      "./node_modules/.cache/etest/effect-etest/src/",
+      "./node_modules/effect/dist"
+    ]
   },
   "include": [
     "*.ts",

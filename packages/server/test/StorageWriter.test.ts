@@ -1,8 +1,7 @@
+import { Assert, Test } from "effect/testing";
 import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
 import type { StorageWriter as ConvexStorageWriter } from "convex/server";
-import { describe, expect, it } from "@effect/vitest";
-import * as Effect from "effect/Effect";
 import * as StorageWriter from "@confect/server/StorageWriter";
 
 const uploadUrl =
@@ -17,18 +16,23 @@ const fakeConvexStorageWriter = {
   store: () => Promise.reject(new Error("Unexpected store call")),
 } satisfies ConvexStorageWriter;
 
-describe("StorageWriter", () => {
-  it.effect("generateUploadUrl decodes the string Convex returns", () =>
-    Effect.gen(function* () {
-      const services = yield* Layer.build(
-        StorageWriter.layer(fakeConvexStorageWriter),
-      );
-      const storageWriter = Context.get(services, StorageWriter.StorageWriter);
+export default Test.root("StorageWriter")(function* () {
+  yield* Test.suite("StorageWriter")(function* () {
+    yield* Test.test("generateUploadUrl decodes the string Convex returns")(
+      function* () {
+        const services = yield* Layer.build(
+          StorageWriter.layer(fakeConvexStorageWriter),
+        );
+        const storageWriter = Context.get(
+          services,
+          StorageWriter.StorageWriter,
+        );
 
-      const url = yield* storageWriter.generateUploadUrl;
+        const url = yield* storageWriter.generateUploadUrl;
 
-      expect(url).toBeInstanceOf(URL);
-      expect(url.href).toBe(uploadUrl);
-    }),
-  );
+        Assert.instanceOf(url, URL);
+        Assert.strictEquals(url.href, uploadUrl);
+      },
+    );
+  });
 });

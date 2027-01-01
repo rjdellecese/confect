@@ -4,6 +4,6 @@
     "allowImportingTsExtensions": true,
     "tsBuildInfoFile": "../../node_modules/.cache/tsrs/oxlint-rules.tsbuildinfo"
   },
-  "include": ["*.ts", "src/**/*", "test/**/*"],
+  "include": ["src/**/*", "test/**/*"],
   "exclude": ["coverage", "node_modules"]
 }

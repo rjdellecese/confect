@@ -1,194 +1,200 @@
-// @vitest-environment node
-import * as Equal from "effect/Equal";
-import { describe, expect, expectTypeOf, test } from "@effect/vitest";
-
 import * as PaginatedQueryResult from "@confect/react/PaginatedQueryResult";
+import { expectTypeOf } from "expect-type";
+import { Assert, Test } from "effect/testing";
 
 const noop = (_numItems: number) => {};
 
-describe("constructors", () => {
-  test("loadingFirstPage sets skipped, empty results, and isLoading", () => {
-    const r = PaginatedQueryResult.loadingFirstPage({ skipped: true });
+export default Test.root("PaginatedQueryResult")(function* () {
+  yield* Test.suite("constructors")(function* () {
+    yield* Test.fn(
+      "loadingFirstPage sets skipped, empty results, and isLoading",
+    )(() => {
+      const r = PaginatedQueryResult.loadingFirstPage({ skipped: true });
 
-    expect(r._tag).toBe("LoadingFirstPage");
-    expect(r.skipped).toBe(true);
-    expect(r.results).toEqual([]);
-    expect(r.isLoading).toBe(true);
-    expect("loadMore" in r).toBe(false);
-    expect(PaginatedQueryResult.isLoadingFirstPage(r)).toBe(true);
-    expect(PaginatedQueryResult.isLoading(r)).toBe(true);
-    expect(PaginatedQueryResult.isFailure(r)).toBe(false);
-  });
-
-  test("loadingMore carries results and isLoading", () => {
-    const r = PaginatedQueryResult.loadingMore({ results: [1, 2] });
-
-    expect(r._tag).toBe("LoadingMore");
-    expect(r.results).toEqual([1, 2]);
-    expect(r.isLoading).toBe(true);
-    expect("loadMore" in r).toBe(false);
-    expect(PaginatedQueryResult.isLoadingMore(r)).toBe(true);
-    expect(PaginatedQueryResult.isLoading(r)).toBe(true);
-  });
-
-  test("canLoadMore carries results and loadMore", () => {
-    const r = PaginatedQueryResult.canLoadMore({
-      results: [1],
-      loadMore: noop,
+      Assert.strictEquals(r._tag, "LoadingFirstPage");
+      Assert.isTrue(r.skipped);
+      Assert.equals(r.results, []);
+      Assert.isTrue(r.isLoading);
+      Assert.isFalse("loadMore" in r);
+      Assert.isTrue(PaginatedQueryResult.isLoadingFirstPage(r));
+      Assert.isTrue(PaginatedQueryResult.isLoading(r));
+      Assert.isFalse(PaginatedQueryResult.isFailure(r));
     });
 
-    expect(r._tag).toBe("CanLoadMore");
-    expect(r.isLoading).toBe(false);
-    expect(r.loadMore).toBe(noop);
-    expect(PaginatedQueryResult.isCanLoadMore(r)).toBe(true);
-    expect(PaginatedQueryResult.isLoading(r)).toBe(false);
-  });
+    yield* Test.fn("loadingMore carries results and isLoading")(() => {
+      const r = PaginatedQueryResult.loadingMore({ results: [1, 2] });
 
-  test("exhausted carries results", () => {
-    const r = PaginatedQueryResult.exhausted({ results: [1] });
-
-    expect(r._tag).toBe("Exhausted");
-    expect(r.isLoading).toBe(false);
-    expect("loadMore" in r).toBe(false);
-    expect(PaginatedQueryResult.isExhausted(r)).toBe(true);
-  });
-
-  test("failure carries the error and the pages loaded before it", () => {
-    const err = new Error("boom");
-    const r = PaginatedQueryResult.failure({ error: err, results: [1, 2] });
-
-    expect(r._tag).toBe("Failure");
-    expect(r.error).toBe(err);
-    expect(r.results).toEqual([1, 2]);
-    expect(PaginatedQueryResult.isFailure(r)).toBe(true);
-  });
-});
-
-describe("isPaginatedQueryResult", () => {
-  test("is true for values from constructors and false otherwise", () => {
-    expect(
-      PaginatedQueryResult.isPaginatedQueryResult(
-        PaginatedQueryResult.failure({ error: "e", results: [] }),
-      ),
-    ).toBe(true);
-    expect(PaginatedQueryResult.isPaginatedQueryResult({})).toBe(false);
-    expect(PaginatedQueryResult.isPaginatedQueryResult(null)).toBe(false);
-  });
-});
-
-describe("Equal", () => {
-  test("loaded variants compare by tag and results, ignoring loadMore identity", () => {
-    const results = [1, 2];
-    const a = PaginatedQueryResult.canLoadMore({ results, loadMore: noop });
-    const b = PaginatedQueryResult.canLoadMore({
-      results,
-      loadMore: (_n) => {},
+      Assert.strictEquals(r._tag, "LoadingMore");
+      Assert.equals(r.results, [1, 2]);
+      Assert.isTrue(r.isLoading);
+      Assert.isFalse("loadMore" in r);
+      Assert.isTrue(PaginatedQueryResult.isLoadingMore(r));
+      Assert.isTrue(PaginatedQueryResult.isLoading(r));
     });
-    const c = PaginatedQueryResult.exhausted({ results });
 
-    expect(Equal.equals(a, b)).toBe(true);
-    expect(Equal.equals(a, c)).toBe(false);
+    yield* Test.fn("canLoadMore carries results and loadMore")(() => {
+      const r = PaginatedQueryResult.canLoadMore({
+        results: [1],
+        loadMore: noop,
+      });
+
+      Assert.strictEquals(r._tag, "CanLoadMore");
+      Assert.isFalse(r.isLoading);
+      Assert.strictEquals(r.loadMore, noop);
+      Assert.isTrue(PaginatedQueryResult.isCanLoadMore(r));
+      Assert.isFalse(PaginatedQueryResult.isLoading(r));
+    });
+
+    yield* Test.fn("exhausted carries results")(() => {
+      const r = PaginatedQueryResult.exhausted({ results: [1] });
+
+      Assert.strictEquals(r._tag, "Exhausted");
+      Assert.isFalse(r.isLoading);
+      Assert.isFalse("loadMore" in r);
+      Assert.isTrue(PaginatedQueryResult.isExhausted(r));
+    });
+
+    yield* Test.fn("failure carries the error and the pages loaded before it")(
+      () => {
+        const err = new Error("boom");
+        const r = PaginatedQueryResult.failure({ error: err, results: [1, 2] });
+
+        Assert.strictEquals(r._tag, "Failure");
+        Assert.strictEquals(r.error, err);
+        Assert.equals(r.results, [1, 2]);
+        Assert.isTrue(PaginatedQueryResult.isFailure(r));
+      },
+    );
   });
 
-  test("failures compare by error and results", () => {
-    const results = [1, 2];
+  yield* Test.suite("isPaginatedQueryResult")(function* () {
+    yield* Test.fn("is true for values from constructors and false otherwise")(
+      () => {
+        Assert.isTrue(
+          PaginatedQueryResult.isPaginatedQueryResult(
+            PaginatedQueryResult.failure({ error: "e", results: [] }),
+          ),
+        );
+        Assert.isFalse(PaginatedQueryResult.isPaginatedQueryResult({}));
+        Assert.isFalse(PaginatedQueryResult.isPaginatedQueryResult(null));
+      },
+    );
+  });
 
-    expect(
-      Equal.equals(
+  yield* Test.suite("Equal")(function* () {
+    yield* Test.fn(
+      "loaded variants compare by tag and results, ignoring loadMore identity",
+    )(() => {
+      const results = [1, 2];
+      const a = PaginatedQueryResult.canLoadMore({ results, loadMore: noop });
+      const b = PaginatedQueryResult.canLoadMore({
+        results,
+        loadMore: (_n) => {},
+      });
+      const c = PaginatedQueryResult.exhausted({ results });
+
+      Assert.equals(a, b);
+      Assert.notEquals<PaginatedQueryResult.PaginatedQueryResult<number>>(a, c);
+    });
+
+    yield* Test.fn("failures compare by error and results")(() => {
+      const results = [1, 2];
+
+      Assert.equals(
         PaginatedQueryResult.failure({ error: "e", results }),
         PaginatedQueryResult.failure({ error: "e", results }),
-      ),
-    ).toBe(true);
-    expect(
-      Equal.equals(
+      );
+      Assert.notEquals(
         PaginatedQueryResult.failure({ error: "e", results }),
         PaginatedQueryResult.failure({ error: "f", results }),
-      ),
-    ).toBe(false);
-    expect(
-      Equal.equals(
+      );
+      Assert.notEquals(
         PaginatedQueryResult.failure({ error: "e", results }),
         PaginatedQueryResult.failure({ error: "e", results: [3] }),
-      ),
-    ).toBe(false);
-  });
+      );
+    });
 
-  test("loadingFirstPage compares by skipped", () => {
-    expect(
-      Equal.equals(
+    yield* Test.fn("loadingFirstPage compares by skipped")(() => {
+      Assert.equals(
         PaginatedQueryResult.loadingFirstPage({ skipped: true }),
         PaginatedQueryResult.loadingFirstPage({ skipped: true }),
-      ),
-    ).toBe(true);
-    expect(
-      Equal.equals(
+      );
+      Assert.notEquals(
         PaginatedQueryResult.loadingFirstPage({ skipped: true }),
         PaginatedQueryResult.loadingFirstPage({ skipped: false }),
-      ),
-    ).toBe(false);
-  });
-});
-
-describe("pipe", () => {
-  test("results are pipeable", () => {
-    const r = PaginatedQueryResult.exhausted({ results: [1] });
-
-    expect(r.pipe(PaginatedQueryResult.isExhausted)).toBe(true);
-  });
-});
-
-describe("match", () => {
-  const handlers = {
-    onLoadingFirstPage: (skipped: boolean) => `loading-first:${skipped}`,
-    onLoadingMore: (results: ReadonlyArray<number>) =>
-      `loading-more:${results.length}`,
-    onCanLoadMore: (
-      results: ReadonlyArray<number>,
-      _loadMore: (n: number) => void,
-    ) => `can-load-more:${results.length}`,
-    onExhausted: (results: ReadonlyArray<number>) =>
-      `exhausted:${results.length}`,
-  };
-
-  test("dispatches to the matching handler", () => {
-    expect(
-      PaginatedQueryResult.match(
-        PaginatedQueryResult.loadingFirstPage<number>({ skipped: false }),
-        handlers,
-      ),
-    ).toBe("loading-first:false");
-    expect(
-      PaginatedQueryResult.match(
-        PaginatedQueryResult.canLoadMore<number>({
-          results: [1, 2],
-          loadMore: noop,
-        }),
-        handlers,
-      ),
-    ).toBe("can-load-more:2");
+      );
+    });
   });
 
-  test("onFailure is required only when the result can fail", () => {
-    const failing: PaginatedQueryResult.PaginatedQueryResult<number, string> =
-      PaginatedQueryResult.failure({ error: "boom", results: [1, 2] });
+  yield* Test.suite("pipe")(function* () {
+    yield* Test.fn("results are pipeable")(() => {
+      const r = PaginatedQueryResult.exhausted({ results: [1] });
 
-    expect(
-      PaginatedQueryResult.match(failing, {
-        ...handlers,
-        onFailure: (error, results) => `failure:${error}:${results.length}`,
-      }),
-    ).toBe("failure:boom:2");
+      Assert.isTrue(r.pipe(PaginatedQueryResult.isExhausted));
+    });
+  });
 
-    const infallible: PaginatedQueryResult.PaginatedQueryResult<number> =
-      PaginatedQueryResult.exhausted({ results: [1] });
+  yield* Test.suite("match")(function* () {
+    const handlers = {
+      onLoadingFirstPage: (skipped: boolean) => `loading-first:${skipped}`,
+      onLoadingMore: (results: ReadonlyArray<number>) =>
+        `loading-more:${results.length}`,
+      onCanLoadMore: (
+        results: ReadonlyArray<number>,
+        _loadMore: (n: number) => void,
+      ) => `can-load-more:${results.length}`,
+      onExhausted: (results: ReadonlyArray<number>) =>
+        `exhausted:${results.length}`,
+    };
 
-    // No onFailure needed when E = never.
-    expect(PaginatedQueryResult.match(infallible, handlers)).toBe(
-      "exhausted:1",
+    yield* Test.fn("dispatches to the matching handler")(() => {
+      Assert.strictEquals(
+        PaginatedQueryResult.match(
+          PaginatedQueryResult.loadingFirstPage<number>({ skipped: false }),
+          handlers,
+        ),
+        "loading-first:false",
+      );
+      Assert.strictEquals(
+        PaginatedQueryResult.match(
+          PaginatedQueryResult.canLoadMore<number>({
+            results: [1, 2],
+            loadMore: noop,
+          }),
+          handlers,
+        ),
+        "can-load-more:2",
+      );
+    });
+
+    yield* Test.fn("onFailure is required only when the result can fail")(
+      () => {
+        const failing: PaginatedQueryResult.PaginatedQueryResult<
+          number,
+          string
+        > = PaginatedQueryResult.failure({ error: "boom", results: [1, 2] });
+
+        Assert.strictEquals(
+          PaginatedQueryResult.match(failing, {
+            ...handlers,
+            onFailure: (error, results) => `failure:${error}:${results.length}`,
+          }),
+          "failure:boom:2",
+        );
+
+        const infallible: PaginatedQueryResult.PaginatedQueryResult<number> =
+          PaginatedQueryResult.exhausted({ results: [1] });
+
+        // No onFailure needed when E = never.
+        Assert.strictEquals(
+          PaginatedQueryResult.match(infallible, handlers),
+          "exhausted:1",
+        );
+
+        expectTypeOf(
+          PaginatedQueryResult.match(infallible, handlers),
+        ).toEqualTypeOf<string>();
+      },
     );
-
-    expectTypeOf(
-      PaginatedQueryResult.match(infallible, handlers),
-    ).toEqualTypeOf<string>();
   });
 });

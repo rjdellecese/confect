@@ -9,14 +9,14 @@
  */
 import { Plugin } from "effect-oxlint";
 import { effectModuleImportName } from "./effectModuleImportName.ts";
-import { preferEffectVitest } from "./preferEffectVitest.ts";
+import { preferEffectTesting } from "./preferEffectTesting.ts";
 import { preferTestEach } from "./preferTestEach.ts";
 import { requireQueryStreamExperimental } from "./requireQueryStreamExperimental.ts";
 import { noSchemaCodecWrappers } from "./noSchemaCodecWrappers.ts";
 
 export {
   effectModuleImportName,
-  preferEffectVitest,
+  preferEffectTesting,
   preferTestEach,
   requireQueryStreamExperimental,
   noSchemaCodecWrappers,
@@ -28,7 +28,7 @@ export default Plugin.define({
   rules: {
     "effect-module-import-name": effectModuleImportName,
     "no-schema-codec-wrappers": noSchemaCodecWrappers,
-    "prefer-effect-vitest": preferEffectVitest,
+    "prefer-effect-testing": preferEffectTesting,
     "prefer-test-each": preferTestEach,
     "require-query-stream-experimental": requireQueryStreamExperimental,
   },

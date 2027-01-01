@@ -1,7 +1,9 @@
+import { expectTypeOf } from "expect-type";
+import * as assert from "node:assert/strict";
+import { Assert, Test } from "effect/testing";
 import { FunctionSpec, Ref } from "@confect/core";
 import * as CodecError from "@confect/js/CodecError";
 import * as WebSocketClient from "@confect/js/WebSocketClient";
-import { assert, expect, expectTypeOf, layer, test } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -107,92 +109,103 @@ type Failure =
   | WebSocketClient.WebSocketClientError
   | CodecError.ArgsEncodingError
   | CodecError.ReturnsDecodingError;
+export default Test.root("Query")(function* () {
+  yield* Test.fn(
+    "Service takes its argument, result, and error types from the ref",
+  )(() => {
+    expectTypeOf<Parameters<typeof ListNotes.get>>().toEqualTypeOf<
+      [args: { readonly folder: string }]
+    >();
+    expectTypeOf<ReturnType<typeof ListNotes.get>>().toEqualTypeOf<
+      Effect.Effect<ReadonlyArray<string>, Failure, ListNotes | Query_.Cache>
+    >();
+    expectTypeOf<typeof ListNotes.layer>().toEqualTypeOf<
+      Layer.Layer<ListNotes, never, WebSocketClient.WebSocketClient>
+    >();
+    expectTypeOf<Query.Error<typeof listRef>>().toEqualTypeOf<Failure>();
+  });
 
-test("Service takes its argument, result, and error types from the ref", () => {
-  expectTypeOf<Parameters<typeof ListNotes.get>>().toEqualTypeOf<
-    [args: { readonly folder: string }]
-  >();
-  expectTypeOf<ReturnType<typeof ListNotes.get>>().toEqualTypeOf<
-    Effect.Effect<ReadonlyArray<string>, Failure, ListNotes | Query_.Cache>
-  >();
-  expectTypeOf<typeof ListNotes.layer>().toEqualTypeOf<
-    Layer.Layer<ListNotes, never, WebSocketClient.WebSocketClient>
-  >();
-  expectTypeOf<Query.Error<typeof listRef>>().toEqualTypeOf<Failure>();
-});
+  yield* Test.fn("Service accepts only public Confect query refs")(() => {
+    expectTypeOf(Query.Service<unknown>())
+      .parameter(1)
+      .toEqualTypeOf<Ref.AnyConfectPublicQuery>();
+  });
 
-test("Service accepts only public Confect query refs", () => {
-  expectTypeOf(Query.Service<unknown>())
-    .parameter(1)
-    .toEqualTypeOf<Ref.AnyConfectPublicQuery>();
-});
-
-test("patch and patchAll preserve the QueryPatch prototype and Effect UI targeting", () => {
-  const inbox = { folder: "inbox" };
-  const patches = [
-    ListNotes.patch(inbox, (notes) => [...notes, "new"]),
-    ListNotes.patchAll((notes, { folder }) => [...notes, folder]),
-  ];
-  for (const patch of patches) {
-    expect(patch.constructor.name).toBe("QueryPatchProto");
-  }
-  expect(Query_.applyPatches(patches, ListNotes, inbox, [])).toEqual([
-    "new",
-    "inbox",
-  ]);
-  expect(
-    Query_.applyPatches(patches, ListNotes, { folder: "archive" }, []),
-  ).toEqual(["archive"]);
-});
-
-test("entry rejects invalid arguments before it can subscribe", () => {
-  const ref = Ref.make(
-    "notes",
-    FunctionSpec.publicQuery({
-      name: "search",
-      args: () => ({ text: Schema.String.check(Schema.isNonEmpty()) }),
-      returns: () => Schema.Array(Schema.String),
-    }),
-  );
-  class Search extends Query.Service<Search>()("notes/search", ref) {}
-  const invalid = { text: "" };
-  expect(Result.isFailure(Schema.encodeResult(ref.args)(invalid))).toBe(true);
-  expect(() => Search.entry(invalid)).toThrow("the args don't encode");
-});
-
-test("Service exposes only retention, not persistence of predictions", () => {
-  expectTypeOf<keyof Query.Options>().toEqualTypeOf<"idleTimeToLive">();
-});
-
-layer(Layer.merge(queries, TestQuery.layer()), { buildPerTest: true })(
-  "Service",
-  (it) => {
-    it.effect("shares one subscription per arguments", () =>
-      Effect.gen(function* () {
-        const client = yield* TestClient.TestClient;
-        yield* client.push(Result.succeed(["a"]));
-
-        const first = yield* ListNotes.get({ folder: "inbox" });
-        const second = yield* ListNotes.get({ folder: "inbox" });
-        const calls = yield* client.calls;
-        yield* ListNotes.get({ folder: "archive" });
-        const open = yield* client.openSubscriptions;
-
-        expect(first).toEqual(["a"]);
-        expect(second).toEqual(["a"]);
-        expect(calls).toEqual([
-          {
-            method: "reactiveQuery",
-            name: "notes:list",
-            args: { folder: "inbox" },
-          },
-        ]);
-        expect(open).toBe(2);
-      }),
+  yield* Test.fn(
+    "patch and patchAll preserve the QueryPatch prototype and Effect UI targeting",
+  )(() => {
+    const inbox = { folder: "inbox" };
+    const patches = [
+      ListNotes.patch(inbox, (notes) => [...notes, "new"]),
+      ListNotes.patchAll((notes, { folder }) => [...notes, folder]),
+    ];
+    for (const patch of patches) {
+      Assert.strictEquals(patch.constructor.name, "QueryPatchProto");
+    }
+    Assert.equals(Query_.applyPatches(patches, ListNotes, inbox, []), [
+      "new",
+      "inbox",
+    ]);
+    Assert.equals(
+      Query_.applyPatches(patches, ListNotes, { folder: "archive" }, []),
+      ["archive"],
     );
+  });
 
-    it.effect("keys subscriptions by arguments JSON cannot hold", () =>
-      Effect.gen(function* () {
+  yield* Test.fn("entry rejects invalid arguments before it can subscribe")(
+    () => {
+      const ref = Ref.make(
+        "notes",
+        FunctionSpec.publicQuery({
+          name: "search",
+          args: () => ({ text: Schema.String.check(Schema.isNonEmpty()) }),
+          returns: () => Schema.Array(Schema.String),
+        }),
+      );
+      class Search extends Query.Service<Search>()("notes/search", ref) {}
+      const invalid = { text: "" };
+      Assert.strictEquals(
+        Result.isFailure(Schema.encodeResult(ref.args)(invalid)),
+        true,
+      );
+      assert.throws(() => Search.entry(invalid), /the args don't encode/);
+    },
+  );
+
+  yield* Test.fn(
+    "Service exposes only retention, not persistence of predictions",
+  )(() => {
+    expectTypeOf<keyof Query.Options>().toEqualTypeOf<"idleTimeToLive">();
+  });
+
+  yield* Test.suite({
+    label: "Service",
+    layer: Layer.merge(queries, TestQuery.layer()),
+  })(function* () {
+    yield* Test.test("shares one subscription per arguments")(function* () {
+      const client = yield* TestClient.TestClient;
+      yield* client.push(Result.succeed(["a"]));
+
+      const first = yield* ListNotes.get({ folder: "inbox" });
+      const second = yield* ListNotes.get({ folder: "inbox" });
+      const calls = yield* client.calls;
+      yield* ListNotes.get({ folder: "archive" });
+      const open = yield* client.openSubscriptions;
+
+      Assert.equals(first, ["a"]);
+      Assert.equals(second, ["a"]);
+      Assert.equals(calls, [
+        {
+          method: "reactiveQuery",
+          name: "notes:list",
+          args: { folder: "inbox" },
+        },
+      ]);
+      Assert.strictEquals(open, 2);
+    });
+
+    yield* Test.test("keys subscriptions by arguments JSON cannot hold")(
+      function* () {
         const client = yield* TestClient.TestClient;
         yield* client.push(Result.succeed(3));
 
@@ -201,7 +214,7 @@ layer(Layer.merge(queries, TestQuery.layer()), { buildPerTest: true })(
         yield* CountNotesAfter.get({ revision: 2n });
         const calls = yield* client.calls;
 
-        expect(calls).toEqual([
+        Assert.equals(calls, [
           {
             method: "reactiveQuery",
             name: "notes:countAfter",
@@ -213,11 +226,11 @@ layer(Layer.merge(queries, TestQuery.layer()), { buildPerTest: true })(
             args: { revision: 2n },
           },
         ]);
-      }),
+      },
     );
 
-    it.effect("keeps string and bigint revisions in distinct entries", () =>
-      Effect.gen(function* () {
+    yield* Test.test("keeps string and bigint revisions in distinct entries")(
+      function* () {
         const client = yield* TestClient.TestClient;
         yield* client.push(Result.succeed(3));
         const text = { revision: "1" };
@@ -234,41 +247,39 @@ layer(Layer.merge(queries, TestQuery.layer()), { buildPerTest: true })(
         const decodedInteger =
           yield* Schema.decodeEffect(codec)(encodedInteger);
 
-        expect(open).toBe(2);
-        expect(encodedText).toEqual(text);
-        expect(encodedInteger).toEqual({
+        Assert.strictEquals(open, 2);
+        Assert.equals(encodedText, text);
+        Assert.equals(encodedInteger, {
           revision: { $integer: "AQAAAAAAAAA=" },
         });
-        expect(decodedText).toEqual(text);
-        expect(decodedInteger).toEqual(integer);
-      }),
+        Assert.equals(decodedText, text);
+        Assert.equals(decodedInteger, integer);
+      },
     );
 
-    it.effect("keys binary arguments by their bytes", () =>
-      Effect.gen(function* () {
-        const client = yield* TestClient.TestClient;
-        yield* client.push(Result.succeed("note"));
-        const args = { digest: new Uint8Array([1, 2]).buffer, version: 3 };
-        const codec = Schema.toCodecJson(FindNote.args);
-        const encoded = yield* Schema.encodeEffect(codec)(args);
-        const decoded = yield* Schema.decodeEffect(codec)(encoded);
+    yield* Test.test("keys binary arguments by their bytes")(function* () {
+      const client = yield* TestClient.TestClient;
+      yield* client.push(Result.succeed("note"));
+      const args = { digest: new Uint8Array([1, 2]).buffer, version: 3 };
+      const codec = Schema.toCodecJson(FindNote.args);
+      const encoded = yield* Schema.encodeEffect(codec)(args);
+      const decoded = yield* Schema.decodeEffect(codec)(encoded);
 
-        yield* FindNote.get(args);
-        yield* FindNote.get(decoded);
-        yield* FindNote.get({
-          digest: new Uint8Array([2, 1]).buffer,
-          version: 3,
-        });
-        const open = yield* client.openSubscriptions;
+      yield* FindNote.get(args);
+      yield* FindNote.get(decoded);
+      yield* FindNote.get({
+        digest: new Uint8Array([2, 1]).buffer,
+        version: 3,
+      });
+      const open = yield* client.openSubscriptions;
 
-        expect(encoded).toEqual({ digest: { $bytes: "AQI=" }, version: "3" });
-        expect(decoded).toEqual(args);
-        expect(open).toBe(2);
-      }),
-    );
+      Assert.equals(encoded, { digest: { $bytes: "AQI=" }, version: "3" });
+      Assert.equals(decoded, args);
+      Assert.strictEquals(open, 2);
+    });
 
-    it.effect("serves later pushes from the open subscription", () =>
-      Effect.gen(function* () {
+    yield* Test.test("serves later pushes from the open subscription")(
+      function* () {
         const client = yield* TestClient.TestClient;
         yield* client.push(Result.succeed(["a"]));
         yield* ListNotes.get({ folder: "inbox" });
@@ -278,77 +289,69 @@ layer(Layer.merge(queries, TestQuery.layer()), { buildPerTest: true })(
         const latest = yield* ListNotes.get({ folder: "inbox" });
         const calls = yield* client.calls;
 
-        expect(latest).toEqual(["a", "b"]);
-        expect(calls).toHaveLength(1);
-      }),
+        Assert.equals(latest, ["a", "b"]);
+        Assert.strictEquals(calls.length, 1);
+      },
     );
 
-    it.effect("fails with the error the ref declares", () =>
-      Effect.gen(function* () {
-        const client = yield* TestClient.TestClient;
-        yield* client.push(Result.fail({ _tag: "NotFound", folder: "inbox" }));
+    yield* Test.test("fails with the error the ref declares")(function* () {
+      const client = yield* TestClient.TestClient;
+      yield* client.push(Result.fail({ _tag: "NotFound", folder: "inbox" }));
 
-        const error = yield* Effect.flip(ListNotes.get({ folder: "inbox" }));
+      const error = yield* Effect.flip(ListNotes.get({ folder: "inbox" }));
 
-        expect(error).toEqual(NotFound.make({ folder: "inbox" }));
-      }),
-    );
+      Assert.equals(error, NotFound.make({ folder: "inbox" }));
+    });
 
-    it.effect("does not retry a failed entry when another watcher joins", () =>
-      Effect.gen(function* () {
-        const client = yield* TestClient.TestClient;
-        const args = { folder: "inbox" };
-        yield* client.push(Result.fail({ _tag: "NotFound", ...args }));
-        const watch = ListNotes.changes(args);
-        const pull = yield* Stream.toPull(
-          watch.pipe(Stream.filter(AsyncResult.isFailure)),
-        );
-        yield* pull;
-        yield* client.push(Result.succeed(["a"]));
-        const joined = yield* Stream.runHead(watch);
-        expect(joined).toMatchObject({
-          _tag: "Some",
-          value: { _tag: "Failure" },
-        });
-        const beforeRetry = yield* client.calls;
-        const notes = yield* ListNotes.get(args);
-        const afterRetry = yield* client.calls;
-        expect(beforeRetry).toHaveLength(1);
-        expect(notes).toEqual(["a"]);
-        expect(afterRetry).toHaveLength(2);
-      }),
-    );
+    yield* Test.test(
+      "does not retry a failed entry when another watcher joins",
+    )(function* () {
+      const client = yield* TestClient.TestClient;
+      const args = { folder: "inbox" };
+      yield* client.push(Result.fail({ _tag: "NotFound", ...args }));
+      const watch = ListNotes.changes(args);
+      const pull = yield* Stream.toPull(
+        watch.pipe(Stream.filter(AsyncResult.isFailure)),
+      );
+      yield* pull;
+      yield* client.push(Result.succeed(["a"]));
+      const joined = yield* Stream.runHead(watch);
+      Assert.isSome(joined);
+      Assert.strictEquals(joined.value._tag, "Failure");
+      const beforeRetry = yield* client.calls;
+      const notes = yield* ListNotes.get(args);
+      const afterRetry = yield* client.calls;
+      Assert.strictEquals(beforeRetry.length, 1);
+      Assert.equals(notes, ["a"]);
+      Assert.strictEquals(afterRetry.length, 2);
+    });
 
-    it.effect("fails with the client's transport error", () =>
-      Effect.gen(function* () {
-        const client = yield* TestClient.TestClient;
-        const transport = WebSocketClient.WebSocketClientError.make({
-          cause: "offline",
-        });
-        yield* client.push(Result.fail(transport));
+    yield* Test.test("fails with the client's transport error")(function* () {
+      const client = yield* TestClient.TestClient;
+      const transport = WebSocketClient.WebSocketClientError.make({
+        cause: "offline",
+      });
+      yield* client.push(Result.fail(transport));
 
-        const error = yield* Effect.flip(ListNotes.get({ folder: "inbox" }));
+      const error = yield* Effect.flip(ListNotes.get({ folder: "inbox" }));
 
-        expect(error).toBe(transport);
-      }),
-    );
+      Assert.strictEquals(error, transport);
+    });
 
-    it.effect(
+    yield* Test.test(
       "fails with a ReturnsDecodingError when a result does not decode",
-      () =>
-        Effect.gen(function* () {
-          const client = yield* TestClient.TestClient;
-          yield* client.push(Result.succeed([1]));
+    )(function* () {
+      const client = yield* TestClient.TestClient;
+      yield* client.push(Result.succeed([1]));
 
-          const error = yield* Effect.flip(ListNotes.get({ folder: "inbox" }));
+      const error = yield* Effect.flip(ListNotes.get({ folder: "inbox" }));
 
-          assert(CodecError.ReturnsDecodingError.is(error));
-          expect(error.functionName).toBe("notes:list");
-        }),
-    );
+      Assert.ok(CodecError.ReturnsDecodingError.is(error));
+      Assert.strictEquals(error.functionName, "notes:list");
+    });
 
-    it.effect("closes the subscription after idleTimeToLive", () =>
-      Effect.gen(function* () {
+    yield* Test.test("closes the subscription after idleTimeToLive")(
+      function* () {
         const client = yield* TestClient.TestClient;
         yield* client.push(Result.succeed(["a"]));
         yield* ListNotesBriefly.get({ folder: "inbox" });
@@ -359,13 +362,13 @@ layer(Layer.merge(queries, TestQuery.layer()), { buildPerTest: true })(
         yield* TestClient.flush;
         const openAfter = yield* client.openSubscriptions;
 
-        expect(openBefore).toBe(1);
-        expect(openAfter).toBe(0);
-      }),
+        Assert.strictEquals(openBefore, 1);
+        Assert.strictEquals(openAfter, 0);
+      },
     );
 
-    it.effect("encodes every failure as JSON for hydration", () =>
-      Effect.gen(function* () {
+    yield* Test.test("encodes every failure as JSON for hydration")(
+      function* () {
         const codec = Schema.toCodecJson(ListNotes.error);
         const notFound = NotFound.make({ folder: "inbox" });
         const decoding = CodecError.ReturnsDecodingError.make({
@@ -382,55 +385,56 @@ layer(Layer.merge(queries, TestQuery.layer()), { buildPerTest: true })(
         const decodedDecoding =
           yield* Schema.decodeEffect(codec)(encodedDecoding);
 
-        expect(encodedNotFound).toEqual({ _tag: "NotFound", folder: "inbox" });
-        expect(decodedNotFound).toEqual(notFound);
-        expect(encodedDecoding).toEqual({
+        Assert.equals(encodedNotFound, { _tag: "NotFound", folder: "inbox" });
+        Assert.equals(decodedNotFound, notFound);
+        Assert.equals(encodedDecoding, {
           _tag: "ReturnsDecodingError",
           functionName: "notes:list",
           cause: { message: decoding.cause.message },
         });
-        assert(CodecError.ReturnsDecodingError.is(decodedDecoding));
-        expect(decodedDecoding.message).toBe(decoding.message);
-      }),
+        Assert.ok(CodecError.ReturnsDecodingError.is(decodedDecoding));
+        Assert.strictEquals(decodedDecoding.message, decoding.message);
+      },
     );
-  },
-);
+  });
 
-layer(queries.pipe(Layer.provideMerge(TestHost.layer())), {
-  buildPerTest: true,
-})("Service in a component", (it) => {
-  it.effect("re-renders a watching component on each push", () =>
-    Effect.gen(function* () {
-      const client = yield* TestClient.TestClient;
-      const play = yield* Play.make(Folder, { folder: "inbox" });
-      yield* play.expect(Locator.tag("p")).toHaveText("loading");
+  yield* Test.suite({
+    label: "Service in a component",
+    layer: queries.pipe(Layer.provideMerge(TestHost.layer())),
+  })(function* () {
+    yield* Test.test("re-renders a watching component on each push")(
+      function* () {
+        const client = yield* TestClient.TestClient;
+        const play = yield* Play.make(Folder, { folder: "inbox" });
+        yield* play.expect(Locator.tag("p")).toHaveText("loading");
 
-      yield* client.push(Result.succeed(["a"]));
-      yield* play.expect(Locator.tag("p")).toHaveText("a");
+        yield* client.push(Result.succeed(["a"]));
+        yield* play.expect(Locator.tag("p")).toHaveText("a");
 
-      yield* client.push(Result.succeed(["a", "b"]));
-      yield* play.expect(Locator.tag("p")).toHaveText("a, b");
-      const open = yield* client.openSubscriptions;
+        yield* client.push(Result.succeed(["a", "b"]));
+        yield* play.expect(Locator.tag("p")).toHaveText("a, b");
+        const open = yield* client.openSubscriptions;
 
-      expect(open).toBe(1);
-    }),
-  );
+        Assert.strictEquals(open, 1);
+      },
+    );
 
-  it.effect("keeps a failure until the entry is requested again", () =>
-    Effect.gen(function* () {
-      const client = yield* TestClient.TestClient;
-      const play = yield* Play.make(Folder, { folder: "inbox" });
-      yield* client.push(Result.fail({ _tag: "NotFound", folder: "inbox" }));
-      yield* play.expect(Locator.tag("p")).toHaveText("failed");
-      const openAfterFailure = yield* client.openSubscriptions;
+    yield* Test.test("keeps a failure until the entry is requested again")(
+      function* () {
+        const client = yield* TestClient.TestClient;
+        const play = yield* Play.make(Folder, { folder: "inbox" });
+        yield* client.push(Result.fail({ _tag: "NotFound", folder: "inbox" }));
+        yield* play.expect(Locator.tag("p")).toHaveText("failed");
+        const openAfterFailure = yield* client.openSubscriptions;
 
-      yield* client.push(Result.succeed(["a"]));
-      yield* TestClient.flush;
-      yield* play.expect(Locator.tag("p")).toHaveText("failed");
+        yield* client.push(Result.succeed(["a"]));
+        yield* TestClient.flush;
+        yield* play.expect(Locator.tag("p")).toHaveText("failed");
 
-      const remounted = yield* Play.make(Folder, { folder: "inbox" });
-      yield* remounted.expect(Locator.tag("p")).toHaveText("a");
-      expect(openAfterFailure).toBe(0);
-    }),
-  );
+        const remounted = yield* Play.make(Folder, { folder: "inbox" });
+        yield* remounted.expect(Locator.tag("p")).toHaveText("a");
+        Assert.strictEquals(openAfterFailure, 0);
+      },
+    );
+  });
 });

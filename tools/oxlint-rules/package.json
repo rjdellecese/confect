@@ -4,11 +4,9 @@
   "version": "0.0.0",
   "devDependencies": {
     "@effect/platform-node": "4.2.2",
-    "@effect/vitest": "4.2.0",
     "effect": "4.2.3",
     "effect-oxlint": "0.5.1",
-    "shx": "0.4.0",
-    "vitest": "5.1.2"
+    "shx": "0.4.0"
   },
   "exports": {
     ".": "./src/index.ts"

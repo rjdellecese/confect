@@ -1,5 +1,7 @@
+import * as assert from "node:assert/strict";
+import { expectTypeOf } from "expect-type";
+import { Assert, Test } from "effect/testing";
 import * as Record from "effect/Record";
-import { assert, describe, expect, expectTypeOf, it } from "@effect/vitest";
 import { FunctionSpec, GroupSpec, MiddlewareSpec, Ref } from "@confect/core";
 import {
   FunctionImpl,
@@ -34,7 +36,7 @@ import * as TestConfect from "./TestConfect";
 
 const expectFailure = <A, E>(result: Result.Result<A, E>): E => {
   const isFailure2 = Result.isFailure(result);
-  assert(isFailure2);
+  Assert.ok(isFailure2);
   return result.failure;
 };
 
@@ -63,36 +65,35 @@ const listNoteTexts = Effect.gen(function* () {
   );
 }).pipe(Effect.orDie);
 
-it.layer(TestConfect.layer, { buildPerTest: true })("middleware", (test) => {
-  describe("provides", () => {
-    test.effect("provides a service to a query handler", () =>
-      Effect.gen(function* () {
-        const c = yield* TestConfect.TestConfect;
-        yield* insertUser("ada");
+export default Test.root("middleware")(function* () {
+  yield* Test.suite({ label: "middleware", layer: TestConfect.layer })(
+    function* () {
+      yield* Test.suite("provides")(function* () {
+        yield* Test.test("provides a service to a query handler")(function* () {
+          const c = yield* TestConfect.TestConfect;
+          yield* insertUser("ada");
 
-        const name = yield* c.query(refs.public.groups.middleware.viewerName);
+          const name = yield* c.query(refs.public.groups.middleware.viewerName);
 
-        expect(name).toBe("ada");
-      }),
-    );
+          Assert.strictEquals(name, "ada");
+        });
 
-    test.effect("provides a service to a mutation handler", () =>
-      Effect.gen(function* () {
-        const c = yield* TestConfect.TestConfect;
-        yield* insertUser("grace");
+        yield* Test.test("provides a service to a mutation handler")(
+          function* () {
+            const c = yield* TestConfect.TestConfect;
+            yield* insertUser("grace");
 
-        const name = yield* c.mutation(
-          refs.public.groups.middleware.viewerNameMutation,
+            const name = yield* c.mutation(
+              refs.public.groups.middleware.viewerNameMutation,
+            );
+
+            Assert.strictEquals(name, "grace");
+          },
         );
 
-        expect(name).toBe("grace");
-      }),
-    );
-
-    test.effect(
-      "provides a service to an action handler via the per-function-type QueryRunner strategy",
-      () =>
-        Effect.gen(function* () {
+        yield* Test.test(
+          "provides a service to an action handler via the per-function-type QueryRunner strategy",
+        )(function* () {
           const c = yield* TestConfect.TestConfect;
           yield* insertUser("alan");
 
@@ -100,76 +101,70 @@ it.layer(TestConfect.layer, { buildPerTest: true })("middleware", (test) => {
             refs.public.groups.middleware.viewerNameAction,
           );
 
-          expect(name).toBe("alan");
-        }),
-    );
-  });
+          Assert.strictEquals(name, "alan");
+        });
+      });
 
-  describe("typed errors", () => {
-    test.effect(
-      "middleware short-circuit surfaces as its typed error on a query",
-      () =>
-        Effect.gen(function* () {
+      yield* Test.suite("typed errors")(function* () {
+        yield* Test.test(
+          "middleware short-circuit surfaces as its typed error on a query",
+        )(function* () {
           const c = yield* TestConfect.TestConfect;
 
           const result = yield* Effect.result(
             c.query(refs.public.groups.middleware.viewerName),
           );
 
-          expect(expectFailure(result)).toBeInstanceOf(NoViewer);
-        }),
-    );
+          Assert.instanceOf(expectFailure(result), NoViewer);
+        });
 
-    test.effect(
-      "middleware short-circuit surfaces as its typed error on an action",
-      () =>
-        Effect.gen(function* () {
+        yield* Test.test(
+          "middleware short-circuit surfaces as its typed error on an action",
+        )(function* () {
           const c = yield* TestConfect.TestConfect;
 
           const result = yield* Effect.result(
             c.action(refs.public.groups.middleware.viewerNameAction),
           );
 
-          expect(expectFailure(result)).toBeInstanceOf(NoViewer);
-        }),
-    );
+          Assert.instanceOf(expectFailure(result), NoViewer);
+        });
 
-    test.effect(
-      "a function's own error and its middleware's error both decode on the client",
-      () =>
-        Effect.gen(function* () {
+        yield* Test.test(
+          "a function's own error and its middleware's error both decode on the client",
+        )(function* () {
           const c = yield* TestConfect.TestConfect;
 
           // No users: the middleware short-circuits.
           const noViewer = yield* Effect.result(
             c.query(refs.public.groups.middleware.firstNoteForViewer),
           );
-          expect(expectFailure(noViewer)).toBeInstanceOf(NoViewer);
+          Assert.instanceOf(expectFailure(noViewer), NoViewer);
 
           // A user but no notes: the handler's own error.
           yield* insertUser("ada");
           const noNotes = yield* Effect.result(
             c.query(refs.public.groups.middleware.firstNoteForViewer),
           );
-          expect(expectFailure(noNotes)).toBeInstanceOf(NoNotes);
-        }),
-    );
+          Assert.instanceOf(expectFailure(noNotes), NoNotes);
+        });
 
-    test("types a covered function's ref error as the union of its own and its middleware's errors", () => {
-      expectTypeOf<
-        Ref.Error<typeof refs.public.groups.middleware.firstNoteForViewer>
-      >().toEqualTypeOf<NoNotes | NoViewer>();
-      expectTypeOf<
-        Ref.Error<typeof refs.public.groups.middleware.viewerName>
-      >().toEqualTypeOf<NoViewer>();
-    });
-  });
+        yield* Test.fn(
+          "types a covered function's ref error as the union of its own and its middleware's errors",
+        )(() => {
+          expectTypeOf<
+            Ref.Error<typeof refs.public.groups.middleware.firstNoteForViewer>
+          >().toEqualTypeOf<NoNotes | NoViewer>();
+          expectTypeOf<
+            Ref.Error<typeof refs.public.groups.middleware.viewerName>
+          >().toEqualTypeOf<NoViewer>();
+        });
+      });
 
-  describe("cross-middleware requires", () => {
-    test.effect(
-      "a middleware consumes a service provided by an earlier middleware",
-      () =>
-        Effect.gen(function* () {
+      yield* Test.suite("cross-middleware requires")(function* () {
+        yield* Test.test(
+          "a middleware consumes a service provided by an earlier middleware",
+        )(function* () {
           const c = yield* TestConfect.TestConfect;
           yield* insertUser("ada");
 
@@ -177,14 +172,12 @@ it.layer(TestConfect.layer, { buildPerTest: true })("middleware", (test) => {
             refs.public.groups.middleware.shoutName,
           );
 
-          expect(shouted).toBe("ADA");
-        }),
-    );
+          Assert.strictEquals(shouted, "ADA");
+        });
 
-    test.effect(
-      "fails with its own typed error using the required service",
-      () =>
-        Effect.gen(function* () {
+        yield* Test.test(
+          "fails with its own typed error using the required service",
+        )(function* () {
           const c = yield* TestConfect.TestConfect;
           yield* insertUser("ab");
 
@@ -192,36 +185,34 @@ it.layer(TestConfect.layer, { buildPerTest: true })("middleware", (test) => {
             c.query(refs.public.groups.middleware.shoutName),
           );
 
-          expect(expectFailure(result)).toBeInstanceOf(NameTooShort);
-        }),
-    );
+          Assert.instanceOf(expectFailure(result), NameTooShort);
+        });
 
-    test.effect(
-      "the providing middleware's short-circuit still runs first",
-      () =>
-        Effect.gen(function* () {
+        yield* Test.test(
+          "the providing middleware's short-circuit still runs first",
+        )(function* () {
           const c = yield* TestConfect.TestConfect;
 
           const result = yield* Effect.result(
             c.query(refs.public.groups.middleware.shoutName),
           );
 
-          expect(expectFailure(result)).toBeInstanceOf(NoViewer);
-        }),
-    );
+          Assert.instanceOf(expectFailure(result), NoViewer);
+        });
 
-    test("joins both middlewares' errors in the covered function's ref union", () => {
-      expectTypeOf<
-        Ref.Error<typeof refs.public.groups.middleware.shoutName>
-      >().toEqualTypeOf<NoViewer | NameTooShort>();
-    });
-  });
+        yield* Test.fn(
+          "joins both middlewares' errors in the covered function's ref union",
+        )(() => {
+          expectTypeOf<
+            Ref.Error<typeof refs.public.groups.middleware.shoutName>
+          >().toEqualTypeOf<NoViewer | NameTooShort>();
+        });
+      });
 
-  describe("ordering and short-circuiting", () => {
-    test.effect(
-      "group middleware run in attachment order, then function-level middleware, then the handler",
-      () =>
-        Effect.gen(function* () {
+      yield* Test.suite("ordering and short-circuiting")(function* () {
+        yield* Test.test(
+          "group middleware run in attachment order, then function-level middleware, then the handler",
+        )(function* () {
           const c = yield* TestConfect.TestConfect;
 
           yield* c.mutation(refs.public.groups.middlewareOrder.record, {
@@ -230,19 +221,17 @@ it.layer(TestConfect.layer, { buildPerTest: true })("middleware", (test) => {
           });
 
           const texts = yield* listNoteTexts;
-          expect(texts).toStrictEqual([
+          assert.deepStrictEqual(texts, [
             "first",
             "second",
             "function",
             "handler",
           ]);
-        }),
-    );
+        });
 
-    test.effect(
-      "an outer middleware's short-circuit skips inner middleware and the handler",
-      () =>
-        Effect.gen(function* () {
+        yield* Test.test(
+          "an outer middleware's short-circuit skips inner middleware and the handler",
+        )(function* () {
           const c = yield* TestConfect.TestConfect;
 
           const result = yield* Effect.result(
@@ -254,20 +243,18 @@ it.layer(TestConfect.layer, { buildPerTest: true })("middleware", (test) => {
 
           const error = expectFailure(result);
           const matchesSchema = Schema.is(GateClosed)(error);
-          assert(matchesSchema);
-          expect(error.reason).toBe("blocked by gate");
+          Assert.ok(matchesSchema);
+          Assert.strictEquals(error.reason, "blocked by gate");
 
           const texts = yield* listNoteTexts;
-          expect(texts).toStrictEqual([]);
-        }),
-    );
-  });
+          assert.deepStrictEqual(texts, []);
+        });
+      });
 
-  describe("function-level middleware", () => {
-    test.effect(
-      "runs inside the group chain and short-circuits with its typed error",
-      () =>
-        Effect.gen(function* () {
+      yield* Test.suite("function-level middleware")(function* () {
+        yield* Test.test(
+          "runs inside the group chain and short-circuits with its typed error",
+        )(function* () {
           const c = yield* TestConfect.TestConfect;
 
           const result = yield* Effect.result(
@@ -277,69 +264,72 @@ it.layer(TestConfect.layer, { buildPerTest: true })("middleware", (test) => {
             }),
           );
 
-          expect(expectFailure(result)).toBeInstanceOf(FunctionGateClosed);
+          Assert.instanceOf(expectFailure(result), FunctionGateClosed);
 
           // The group middleware ran first (the ordering test above observes
           // that), but a failed mutation rolls back its whole transaction—the markers they inserted are rolled back along with it.
           const texts = yield* listNoteTexts;
-          expect(texts).toStrictEqual([]);
-        }),
-    );
+          assert.deepStrictEqual(texts, []);
+        });
 
-    test.effect("does not cover the group's other functions", () =>
-      Effect.gen(function* () {
-        const c = yield* TestConfect.TestConfect;
+        yield* Test.test("does not cover the group's other functions")(
+          function* () {
+            const c = yield* TestConfect.TestConfect;
 
-        yield* c.mutation(refs.public.groups.middlewareOrder.recordPlain);
+            yield* c.mutation(refs.public.groups.middlewareOrder.recordPlain);
 
-        const texts = yield* listNoteTexts;
-        expect(texts).toStrictEqual(["first", "second", "handler"]);
-      }),
-    );
+            const texts = yield* listNoteTexts;
+            assert.deepStrictEqual(texts, ["first", "second", "handler"]);
+          },
+        );
 
-    test("adds its error to the covered function's ref union only", () => {
-      expectTypeOf<
-        Ref.Error<typeof refs.public.groups.middlewareOrder.record>
-      >().toEqualTypeOf<GateClosed | FunctionGateClosed>();
-      expectTypeOf<
-        Ref.Error<typeof refs.public.groups.middlewareOrder.recordPlain>
-      >().toEqualTypeOf<GateClosed>();
-    });
-  });
+        yield* Test.fn(
+          "adds its error to the covered function's ref union only",
+        )(() => {
+          expectTypeOf<
+            Ref.Error<typeof refs.public.groups.middlewareOrder.record>
+          >().toEqualTypeOf<GateClosed | FunctionGateClosed>();
+          expectTypeOf<
+            Ref.Error<typeof refs.public.groups.middlewareOrder.recordPlain>
+          >().toEqualTypeOf<GateClosed>();
+        });
+      });
 
-  describe("per-attachment options", () => {
-    class GroupPolicy extends MiddlewareSpec.MiddlewareSpec<GroupPolicy>()(
-      "GroupPolicy",
-      {
-        options: () => Schema.Struct({ label: Schema.String }),
-        functionTypes: { query: true, mutation: true, action: true },
-      },
-    ) {}
+      yield* Test.suite("per-attachment options")(function* () {
+        class GroupPolicy extends MiddlewareSpec.MiddlewareSpec<GroupPolicy>()(
+          "GroupPolicy",
+          {
+            options: () => Schema.Struct({ label: Schema.String }),
+            functionTypes: { query: true, mutation: true, action: true },
+          },
+        ) {}
 
-    class FunctionPolicy extends MiddlewareSpec.MiddlewareSpec<FunctionPolicy>()(
-      "FunctionPolicy",
-      {
-        options: () => Schema.Struct({ tolerateMissing: Schema.Boolean }),
-        functionTypes: { query: true, mutation: true, action: true },
-      },
-    ) {}
+        class FunctionPolicy extends MiddlewareSpec.MiddlewareSpec<FunctionPolicy>()(
+          "FunctionPolicy",
+          {
+            options: () => Schema.Struct({ tolerateMissing: Schema.Boolean }),
+            functionTypes: { query: true, mutation: true, action: true },
+          },
+        ) {}
 
-    class Observe extends MiddlewareSpec.MiddlewareSpec<Observe>()("Observe", {
-      functionTypes: { query: true, mutation: true, action: true },
-    }) {}
+        class Observe extends MiddlewareSpec.MiddlewareSpec<Observe>()(
+          "Observe",
+          {
+            functionTypes: { query: true, mutation: true, action: true },
+          },
+        ) {}
 
-    class UndefinedPolicy extends MiddlewareSpec.MiddlewareSpec<UndefinedPolicy>()(
-      "UndefinedPolicy",
-      {
-        options: () => Schema.Undefined,
-        functionTypes: { query: true, mutation: true, action: true },
-      },
-    ) {}
+        class UndefinedPolicy extends MiddlewareSpec.MiddlewareSpec<UndefinedPolicy>()(
+          "UndefinedPolicy",
+          {
+            options: () => Schema.Undefined,
+            functionTypes: { query: true, mutation: true, action: true },
+          },
+        ) {}
 
-    test.effect(
-      "passes typed options through both implementation strategies in attachment order",
-      () =>
-        Effect.gen(function* () {
+        yield* Test.test(
+          "passes typed options through both implementation strategies in attachment order",
+        )(function* () {
           const events: globalThis.Array<string> = [];
           const query = FunctionSpec.publicQuery({
             name: "get",
@@ -366,7 +356,7 @@ it.layer(TestConfect.layer, { buildPerTest: true })("middleware", (test) => {
             Layer.provide(
               MiddlewareImpl.make(GroupPolicy, (handler, context) =>
                 Effect.gen(function* () {
-                  expect(context).toEqual({
+                  Assert.equals(context, {
                     options: { label: context.options.label },
                     invocation: {
                       name: "get",
@@ -386,8 +376,8 @@ it.layer(TestConfect.layer, { buildPerTest: true })("middleware", (test) => {
               MiddlewareImpl.makeByFunctionType(FunctionPolicy, {
                 query: (handler, { options, invocation }) =>
                   Effect.gen(function* () {
-                    expect(options.tolerateMissing).toBe(true);
-                    expect(invocation).toEqual({
+                    Assert.strictEquals(options.tolerateMissing, true);
+                    Assert.equals(invocation, {
                       name: "get",
                       functionType: "query",
                       functionVisibility: "public",
@@ -402,10 +392,11 @@ it.layer(TestConfect.layer, { buildPerTest: true })("middleware", (test) => {
             ),
             Layer.provide(
               MiddlewareImpl.make(Observe, (handler, context) => {
-                expect(Record.has<string, unknown>(context, "options")).toBe(
+                Assert.strictEquals(
+                  Record.has<string, unknown>(context, "options"),
                   false,
                 );
-                expect(context).toStrictEqual({
+                assert.deepStrictEqual(context, {
                   invocation: {
                     name: "get",
                     functionType: "query",
@@ -419,8 +410,8 @@ it.layer(TestConfect.layer, { buildPerTest: true })("middleware", (test) => {
             Layer.provide(
               MiddlewareImpl.makeByFunctionType(UndefinedPolicy, {
                 query: (handler, context) => {
-                  expect(Record.has(context, "options")).toBe(true);
-                  expect(context).toStrictEqual({
+                  Assert.strictEquals(Record.has(context, "options"), true);
+                  assert.deepStrictEqual(context, {
                     options: undefined,
                     invocation: {
                       name: "get",
@@ -461,8 +452,8 @@ it.layer(TestConfect.layer, { buildPerTest: true })("middleware", (test) => {
           const queryResult = yield* c.query(Ref.make("options", query), {
             id: "decoded",
           });
-          expect(queryResult).toBe("ok");
-          expect(events).toEqual([
+          Assert.strictEquals(queryResult, "ok");
+          Assert.equals(events, [
             "group",
             "function",
             "inner",
@@ -470,13 +461,11 @@ it.layer(TestConfect.layer, { buildPerTest: true })("middleware", (test) => {
             "inner:after",
             "group:after",
           ]);
-        }),
-    );
+        });
 
-    test.effect(
-      "lets the inner instance shadow the same provided service",
-      () =>
-        Effect.gen(function* () {
+        yield* Test.test(
+          "lets the inner instance shadow the same provided service",
+        )(function* () {
           class Value extends Context.Service<Value, string>()(
             "@confect/server/test/mock-backend/middleware.test/Value",
           ) {}
@@ -530,14 +519,12 @@ it.layer(TestConfect.layer, { buildPerTest: true })("middleware", (test) => {
             Effect.Effect<string, Schema.SchemaError>
           >();
           const queryResult2 = yield* invocation;
-          expect(queryResult2).toBe("inner");
-        }),
-    );
+          Assert.strictEquals(queryResult2, "inner");
+        });
 
-    test.effect(
-      "carries per-attachment options through codegen, execution, and client error decoding",
-      () =>
-        Effect.gen(function* () {
+        yield* Test.test(
+          "carries per-attachment options through codegen, execution, and client error decoding",
+        )(function* () {
           const c = yield* TestConfect.TestConfect;
           yield* c.run(
             Effect.gen(function* () {
@@ -549,31 +536,35 @@ it.layer(TestConfect.layer, { buildPerTest: true })("middleware", (test) => {
           expectTypeOf<Ref.Error<typeof group.shortName>>().toEqualTypeOf<
             NoViewer | NameRejected
           >();
-          expect(group.shortName.middlewareAttachments[2]?.options).toEqual({
+          Assert.equals(group.shortName.middlewareAttachments[2]?.options, {
             minLength: 2,
           });
-          expect(group.longName.middlewareAttachments[2]?.options).toEqual({
+          Assert.equals(group.longName.middlewareAttachments[2]?.options, {
             minLength: 5,
           });
           const queryResult3 = yield* c.query(group.shortName);
-          expect(queryResult3).toBe("ada");
+          Assert.strictEquals(queryResult3, "ada");
           const resultResult = yield* Effect.result(c.query(group.longName));
-          expect(resultResult).toEqual(
+          Assert.equals(
+            resultResult,
             Result.fail(NameRejected.make({ minLength: 5 })),
           );
           const resultResult2 = yield* Effect.result(
             c.mutation(group.mutation),
           );
-          expect(resultResult2).toEqual(
+          Assert.equals(
+            resultResult2,
             Result.fail(NameRejected.make({ minLength: 4 })),
           );
           const resultResult3 = yield* Effect.result(c.action(group.action));
-          expect(resultResult3).toEqual(
+          Assert.equals(
+            resultResult3,
             Result.fail(NameRejected.make({ minLength: 6 })),
           );
           const queryResult4 = yield* c.query(group.shortName);
-          expect(queryResult4).toBe("ada");
-        }),
-    );
-  });
+          Assert.strictEquals(queryResult4, "ada");
+        });
+      });
+    },
+  );
 });

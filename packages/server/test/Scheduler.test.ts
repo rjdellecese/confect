@@ -1,60 +1,64 @@
+import { Assert, Spy, Test } from "effect/testing";
+import { expectTypeOf } from "expect-type";
 import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
 import * as Scheduler from "@confect/server/Scheduler";
-import { describe, expect, expectTypeOf, it } from "@effect/vitest";
 import type { Scheduler as ConvexScheduler } from "convex/server";
 import { GenericId } from "@confect/core/GenericId";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import { vi } from "vitest";
 
 const scheduledFunctionId = GenericId("_scheduled_functions").make(
   "scheduled-function-id",
 );
 
-describe("Scheduler", () => {
-  it.effect("cancel delegates lazily with the scheduled function ID", () => {
-    const cancel = vi
-      .fn<ConvexScheduler["cancel"]>()
-      .mockResolvedValue(undefined);
-    const convexScheduler = {
-      runAfter: () => Promise.resolve(scheduledFunctionId),
-      runAt: () => Promise.resolve(scheduledFunctionId),
-      cancel,
-    } satisfies ConvexScheduler;
+export default Test.root("Scheduler")(function* () {
+  yield* Test.suite("Scheduler")(function* () {
+    yield* Test.test("cancel delegates lazily with the scheduled function ID")(
+      function* () {
+        const cancel = Spy.make<ConvexScheduler["cancel"]>(function (
+          this: unknown,
+        ) {
+          Assert.strictEquals(this, convexScheduler);
+          return Promise.resolve();
+        });
+        const convexScheduler = {
+          runAfter: () => Promise.resolve(scheduledFunctionId),
+          runAt: () => Promise.resolve(scheduledFunctionId),
+          cancel,
+        } satisfies ConvexScheduler;
 
-    return Effect.gen(function* () {
-      const services = yield* Layer.build(Scheduler.layer(convexScheduler));
-      const scheduler = Context.get(services, Scheduler.Scheduler);
-      const cancellation = scheduler.cancel(scheduledFunctionId);
+        const services = yield* Layer.build(Scheduler.layer(convexScheduler));
+        const scheduler = Context.get(services, Scheduler.Scheduler);
+        const cancellation = scheduler.cancel(scheduledFunctionId);
 
-      expectTypeOf(scheduler.cancel)
-        .parameter(0)
-        .toEqualTypeOf<GenericId<"_scheduled_functions">>();
-      expectTypeOf(cancellation).toEqualTypeOf<Effect.Effect<void>>();
-      expect(cancel).not.toHaveBeenCalled();
+        expectTypeOf(scheduler.cancel)
+          .parameter(0)
+          .toEqualTypeOf<GenericId<"_scheduled_functions">>();
+        expectTypeOf(cancellation).toEqualTypeOf<Effect.Effect<void>>();
+        Assert.strictEquals(Spy.calls(cancel).length, 0);
 
-      const cancellationResult = yield* cancellation;
-      expect(cancellationResult).toBeUndefined();
-      expect(cancel).toHaveBeenCalledExactlyOnceWith(scheduledFunctionId);
-      expect(cancel.mock.contexts[0]).toBe(convexScheduler);
-    });
-  });
+        const cancellationResult = yield* cancellation;
+        Assert.isUndefined(cancellationResult);
+        Assert.equals(Spy.args(cancel), [[scheduledFunctionId]]);
+      },
+    );
 
-  it.effect("cancel preserves unexpected Convex failures as defects", () => {
-    const failure = new Error("Convex cancellation failed");
-    const convexScheduler = {
-      runAfter: () => Promise.resolve(scheduledFunctionId),
-      runAt: () => Promise.resolve(scheduledFunctionId),
-      cancel: () => Promise.reject(failure),
-    } satisfies ConvexScheduler;
+    yield* Test.test("cancel preserves unexpected Convex failures as defects")(
+      function* () {
+        const failure = new Error("Convex cancellation failed");
+        const convexScheduler = {
+          runAfter: () => Promise.resolve(scheduledFunctionId),
+          runAt: () => Promise.resolve(scheduledFunctionId),
+          cancel: () => Promise.reject(failure),
+        } satisfies ConvexScheduler;
 
-    return Effect.gen(function* () {
-      const services = yield* Layer.build(Scheduler.layer(convexScheduler));
-      const scheduler = Context.get(services, Scheduler.Scheduler);
-      const exit = yield* Effect.exit(scheduler.cancel(scheduledFunctionId));
+        const services = yield* Layer.build(Scheduler.layer(convexScheduler));
+        const scheduler = Context.get(services, Scheduler.Scheduler);
+        const exit = yield* Effect.exit(scheduler.cancel(scheduledFunctionId));
 
-      expect(exit).toEqual(Exit.die(failure));
-    });
+        Assert.equals(exit, Exit.die(failure));
+      },
+    );
   });
 });

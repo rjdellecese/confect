@@ -1,37 +1,42 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { expect, it, layer } from "@effect/vitest";
-import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
+import { Assert, Test } from "effect/testing";
 import { cleanEnvironment, inspectGraph } from "./checkConsumers";
 import { peerProblemsInBun, runConsumerProbe } from "./fixtures/consumerProbe";
 
-it("isolates configuration, credentials, and workspace executable aliases", () => {
-  const env = cleanEnvironment(
-    "/tmp/consumer",
-    "/usr/bin:/repo/node_modules/.bin:/repo/tools:/opt/bin",
-    ":",
-    "/repo",
-  );
-  expect(env.PATH).toBe("/usr/bin:/opt/bin");
-  expect(env.HOME).toBe("/tmp/consumer/home");
-  expect(env.npm_config_userconfig).toBe("/tmp/consumer/empty.npmrc");
-  expect(env.npm_config_globalconfig).toBe("/tmp/consumer/empty-global.npmrc");
-  expect(env.NODE_PATH).toBeUndefined();
-  expect(env.NODE_OPTIONS).toBeUndefined();
-  expect(env.npm_config_legacy_peer_deps).toBeUndefined();
-  expect(env.npm_config_force).toBeUndefined();
-  expect(env.NPM_TOKEN).toBeUndefined();
-});
+export default Test.root("checkConsumers")(function* () {
+  yield* Test.fn(
+    "isolates configuration, credentials, and workspace executable aliases",
+  )(() => {
+    const env = cleanEnvironment(
+      "/tmp/consumer",
+      "/usr/bin:/repo/node_modules/.bin:/repo/tools:/opt/bin",
+      ":",
+      "/repo",
+    );
+    Assert.strictEquals(env.PATH, "/usr/bin:/opt/bin");
+    Assert.strictEquals(env.HOME, "/tmp/consumer/home");
+    Assert.strictEquals(env.npm_config_userconfig, "/tmp/consumer/empty.npmrc");
+    Assert.strictEquals(
+      env.npm_config_globalconfig,
+      "/tmp/consumer/empty-global.npmrc",
+    );
+    Assert.isUndefined(env.NODE_PATH);
+    Assert.isUndefined(env.NODE_OPTIONS);
+    Assert.isUndefined(env.npm_config_legacy_peer_deps);
+    Assert.isUndefined(env.npm_config_force);
+    Assert.isUndefined(env.NPM_TOKEN);
+  });
 
-layer(NodeServices.layer)("checkConsumers", (test) => {
-  test.effect(
-    "runs an external node_modules package manager without restoring inherited bins or config",
-    () =>
-      Effect.gen(function* () {
+  yield* Test.suite({ label: "checkConsumers", shared: NodeServices.layer })(
+    function* () {
+      yield* Test.test(
+        "runs an external node_modules package manager without restoring inherited bins or config",
+      )(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const root = yield* fs.makeTempDirectoryScoped({
@@ -58,13 +63,17 @@ layer(NodeServices.layer)("checkConsumers", (test) => {
           );
         const executable = yield* executableAt(inheritedPath);
         const env = cleanEnvironment(root, inheritedPath, ":", repository);
-        expect(executable).toBe(tool);
-        expect(env.PATH).toBe("/usr/bin:/bin");
-        expect(env.npm_config_userconfig).toBe(path.join(root, "empty.npmrc"));
-        expect(env.npm_config_globalconfig).toBe(
+        Assert.strictEquals(executable, tool);
+        Assert.strictEquals(env.PATH, "/usr/bin:/bin");
+        Assert.strictEquals(
+          env.npm_config_userconfig,
+          path.join(root, "empty.npmrc"),
+        );
+        Assert.strictEquals(
+          env.npm_config_globalconfig,
           path.join(root, "empty-global.npmrc"),
         );
-        expect(env.PNPM_HOME).toBeUndefined();
+        Assert.isUndefined(env.PNPM_HOME);
         const handle = yield* spawner.spawn(
           ChildProcess.make(executable, ["--version"], {
             cwd: root,
@@ -76,23 +85,21 @@ layer(NodeServices.layer)("checkConsumers", (test) => {
           Stream.decodeText(),
           Stream.mkString,
         );
-        expect(stdout).toBe("isolated-manager");
+        Assert.strictEquals(stdout, "isolated-manager");
         const exitCode = yield* handle.exitCode;
-        expect(Number(exitCode)).toBe(0);
+        Assert.strictEquals(Number(exitCode), 0);
         yield* fs.writeFileString(
           path.join(workspaceBin, "pnpm"),
           "#!/bin/sh\nexit 0\n",
         );
         yield* fs.chmod(path.join(workspaceBin, "pnpm"), 0o755);
         const rejected = yield* executableAt(`${workspaceBin}:${toolBin}`);
-        expect(rejected).toBe("ConsumerGateFailure");
-      }),
-  );
+        Assert.strictEquals(rejected, "ConsumerGateFailure");
+      });
 
-  test.effect(
-    "walks actual package resolution paths, including a nested peer mismatch",
-    () =>
-      Effect.gen(function* () {
+      yield* Test.test(
+        "walks actual package resolution paths, including a nested peer mismatch",
+      )(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const directory = yield* fs.makeTempDirectoryScoped({
@@ -122,9 +129,9 @@ layer(NodeServices.layer)("checkConsumers", (test) => {
           );
         }
         const graph = yield* inspectGraph(directory);
-        expect(graph.packages).toHaveLength(3);
+        Assert.strictEquals(graph.packages.length, 3);
         const problems = yield* peerProblemsInBun({ ...graph, directory });
-        expect(problems).toEqual([
+        Assert.equals(problems, [
           {
             _tag: "InvalidPeer",
             package: "companion",
@@ -133,6 +140,7 @@ layer(NodeServices.layer)("checkConsumers", (test) => {
             actual: "4.0.1",
           },
         ]);
-      }),
+      });
+    },
   );
 });

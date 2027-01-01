@@ -1,27 +1,23 @@
-import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
-import * as Scope from "effect/Scope";
-import type { TestProject } from "vitest/node";
 
-declare module "vitest" {
-  export interface ProvidedContext {
-    readonly installedModules: string;
-  }
-}
+export class Installation extends Context.Service<
+  Installation,
+  { readonly modules: string }
+>()("@confect/cli/test/integration/Installation") {}
 
 /**
  * Installs the built `@confect/core` and `@confect/server`, with `effect` and
- * `convex`, into a temporary `node_modules` once per run for `Project.link`,
- * and removes it after the last suite. Projects live outside the repository, so
+ * `convex`, into a temporary `node_modules` once per suite for `Project.link`,
+ * and removes it after the last test. Projects live outside the repository, so
  * this is everything their imports resolve against.
  */
-export const setup = (project: TestProject) => {
-  const scope = Scope.makeUnsafe();
-  const close = Scope.close(scope, Exit.void);
-  return Effect.gen(function* () {
+export const layer = Layer.effect(
+  Installation,
+  Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const installation = yield* fs.makeTempDirectoryScoped({
@@ -57,12 +53,6 @@ export const setup = (project: TestProject) => {
         ),
       { concurrency: "unbounded", discard: true },
     );
-    project.provide("installedModules", modules);
-  }).pipe(
-    Scope.provide(scope),
-    Effect.onError(() => close),
-    Effect.as(() => Effect.runPromise(close)),
-    Effect.provide(NodeServices.layer),
-    Effect.runPromise,
-  );
-};
+    return { modules };
+  }),
+);

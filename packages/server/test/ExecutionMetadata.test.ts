@@ -1,28 +1,32 @@
+import { Assert, Spy, Test } from "effect/testing";
+import { expectTypeOf } from "expect-type";
 import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
 import { ExecutionMetadata as BarrelExecutionMetadata } from "@confect/server";
 import * as ExecutionMetadata from "@confect/server/ExecutionMetadata";
-import { describe, expect, expectTypeOf, it } from "@effect/vitest";
 import type {
   DeploymentMetadata,
   FunctionMetadata,
   QueryMeta,
 } from "convex/server";
 import * as Effect from "effect/Effect";
-import { vi } from "vitest";
 
-describe("ExecutionMetadata", () => {
-  it("exports the same service through the barrel and leaf module", () => {
-    expect(BarrelExecutionMetadata.ExecutionMetadata).toBe(
-      ExecutionMetadata.ExecutionMetadata,
-    );
-    expectTypeOf<ExecutionMetadata.FunctionMetadata>().toEqualTypeOf<FunctionMetadata>();
-    expectTypeOf<ExecutionMetadata.DeploymentMetadata>().toEqualTypeOf<DeploymentMetadata>();
-  });
+export default Test.root("ExecutionMetadata")(function* () {
+  yield* Test.suite("ExecutionMetadata")(function* () {
+    yield* Test.fn(
+      "exports the same service through the barrel and leaf module",
+    )(() => {
+      Assert.strictEquals(
+        BarrelExecutionMetadata.ExecutionMetadata,
+        ExecutionMetadata.ExecutionMetadata,
+      );
+      expectTypeOf<ExecutionMetadata.FunctionMetadata>().toEqualTypeOf<FunctionMetadata>();
+      expectTypeOf<ExecutionMetadata.DeploymentMetadata>().toEqualTypeOf<DeploymentMetadata>();
+    });
 
-  it.effect(
-    "reads native payloads lazily and freshly with the original receiver",
-    () => {
+    yield* Test.test(
+      "reads native payloads lazily and freshly with the original receiver",
+    )(function* () {
       const firstFunction: FunctionMetadata = {
         name: "messages:list",
         componentPath: "",
@@ -43,14 +47,25 @@ describe("ExecutionMetadata", () => {
         region: "aws-us-east-1",
         class: "d1024",
       };
-      const getFunctionMetadata = vi
-        .fn<QueryMeta["getFunctionMetadata"]>()
-        .mockResolvedValueOnce(firstFunction)
-        .mockResolvedValueOnce(nextFunction);
-      const getDeploymentMetadata = vi
-        .fn<QueryMeta["getDeploymentMetadata"]>()
-        .mockResolvedValueOnce(firstDeployment)
-        .mockResolvedValueOnce(nextDeployment);
+      const getFunctionMetadata: QueryMeta["getFunctionMetadata"] = Spy.make(
+        function (this: unknown) {
+          Assert.strictEquals(this, meta);
+          return Promise.resolve(
+            Spy.calls(getFunctionMetadata).length === 0
+              ? firstFunction
+              : nextFunction,
+          );
+        },
+      );
+      const getDeploymentMetadata: QueryMeta["getDeploymentMetadata"] =
+        Spy.make(function (this: unknown) {
+          Assert.strictEquals(this, meta);
+          return Promise.resolve(
+            Spy.calls(getDeploymentMetadata).length === 0
+              ? firstDeployment
+              : nextDeployment,
+          );
+        });
       const meta = {
         getFunctionMetadata,
         getDeploymentMetadata,
@@ -60,69 +75,63 @@ describe("ExecutionMetadata", () => {
       >;
       const layer = ExecutionMetadata.layer(meta);
 
-      expect(getFunctionMetadata).not.toHaveBeenCalled();
-      expect(getDeploymentMetadata).not.toHaveBeenCalled();
+      Assert.strictEquals(Spy.calls(getFunctionMetadata).length, 0);
+      Assert.strictEquals(Spy.calls(getDeploymentMetadata).length, 0);
 
-      return Effect.gen(function* () {
-        const services = yield* Layer.build(layer);
-        const metadata = Context.get(
-          services,
-          ExecutionMetadata.ExecutionMetadata,
-        );
-        const getFunction = metadata.getFunction();
-        const getDeployment = metadata.getDeployment();
-
-        expectTypeOf(getFunction).toEqualTypeOf<
-          Effect.Effect<FunctionMetadata>
-        >();
-        expectTypeOf(getDeployment).toEqualTypeOf<
-          Effect.Effect<DeploymentMetadata>
-        >();
-        expect(getFunctionMetadata).not.toHaveBeenCalled();
-        expect(getDeploymentMetadata).not.toHaveBeenCalled();
-        const getFunctionResult = yield* getFunction;
-        expect(getFunctionResult).toBe(firstFunction);
-        const getFunctionResult2 = yield* getFunction;
-        expect(getFunctionResult2).toBe(nextFunction);
-        const getDeploymentResult = yield* getDeployment;
-        expect(getDeploymentResult).toBe(firstDeployment);
-        const getDeploymentResult2 = yield* getDeployment;
-        expect(getDeploymentResult2).toBe(nextDeployment);
-        expect(getFunctionMetadata).toHaveBeenCalledTimes(2);
-        expect(getDeploymentMetadata).toHaveBeenCalledTimes(2);
-        expect(getFunctionMetadata.mock.contexts[0]).toBe(meta);
-        expect(getFunctionMetadata.mock.contexts[1]).toBe(meta);
-        expect(getDeploymentMetadata.mock.contexts[0]).toBe(meta);
-        expect(getDeploymentMetadata.mock.contexts[1]).toBe(meta);
-      });
-    },
-  );
-
-  it.effect("preserves rejected native promises as defects", () => {
-    const functionFailure = new Error("Function metadata unavailable");
-    const deploymentFailure = new Error("Deployment metadata unavailable");
-    const meta = {
-      getFunctionMetadata: () => Promise.reject(functionFailure),
-      getDeploymentMetadata: () => Promise.reject(deploymentFailure),
-    } satisfies Pick<
-      QueryMeta,
-      "getFunctionMetadata" | "getDeploymentMetadata"
-    >;
-
-    return Effect.gen(function* () {
-      const services = yield* Layer.build(ExecutionMetadata.layer(meta));
+      const services = yield* Layer.build(layer);
       const metadata = Context.get(
         services,
         ExecutionMetadata.ExecutionMetadata,
       );
-      const pipeResult = yield* metadata
-        .getFunction()
-        .pipe(Effect.catchDefect(Effect.succeed));
-      expect(pipeResult).toBe(functionFailure);
-      const pipeResult2 = yield* metadata
-        .getDeployment()
-        .pipe(Effect.catchDefect(Effect.succeed));
-      expect(pipeResult2).toBe(deploymentFailure);
+      const getFunction = metadata.getFunction();
+      const getDeployment = metadata.getDeployment();
+
+      expectTypeOf(getFunction).toEqualTypeOf<
+        Effect.Effect<FunctionMetadata>
+      >();
+      expectTypeOf(getDeployment).toEqualTypeOf<
+        Effect.Effect<DeploymentMetadata>
+      >();
+      Assert.strictEquals(Spy.calls(getFunctionMetadata).length, 0);
+      Assert.strictEquals(Spy.calls(getDeploymentMetadata).length, 0);
+      const getFunctionResult = yield* getFunction;
+      Assert.strictEquals(getFunctionResult, firstFunction);
+      const getFunctionResult2 = yield* getFunction;
+      Assert.strictEquals(getFunctionResult2, nextFunction);
+      const getDeploymentResult = yield* getDeployment;
+      Assert.strictEquals(getDeploymentResult, firstDeployment);
+      const getDeploymentResult2 = yield* getDeployment;
+      Assert.strictEquals(getDeploymentResult2, nextDeployment);
+      Assert.strictEquals(Spy.calls(getFunctionMetadata).length, 2);
+      Assert.strictEquals(Spy.calls(getDeploymentMetadata).length, 2);
     });
+
+    yield* Test.test("preserves rejected native promises as defects")(
+      function* () {
+        const functionFailure = new Error("Function metadata unavailable");
+        const deploymentFailure = new Error("Deployment metadata unavailable");
+        const meta = {
+          getFunctionMetadata: () => Promise.reject(functionFailure),
+          getDeploymentMetadata: () => Promise.reject(deploymentFailure),
+        } satisfies Pick<
+          QueryMeta,
+          "getFunctionMetadata" | "getDeploymentMetadata"
+        >;
+
+        const services = yield* Layer.build(ExecutionMetadata.layer(meta));
+        const metadata = Context.get(
+          services,
+          ExecutionMetadata.ExecutionMetadata,
+        );
+        const pipeResult = yield* metadata
+          .getFunction()
+          .pipe(Effect.catchDefect(Effect.succeed));
+        Assert.strictEquals(pipeResult, functionFailure);
+        const pipeResult2 = yield* metadata
+          .getDeployment()
+          .pipe(Effect.catchDefect(Effect.succeed));
+        Assert.strictEquals(pipeResult2, deploymentFailure);
+      },
+    );
   });
 });

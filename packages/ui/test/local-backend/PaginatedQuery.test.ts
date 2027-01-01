@@ -1,6 +1,6 @@
 import * as PaginationError from "@confect/core/PaginationError";
 import * as WebSocketClient from "@confect/js/WebSocketClient";
-import { assert, expect, layer } from "@effect/vitest";
+import { Assert, Test, TestServices } from "effect/testing";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Formatter from "effect/Formatter";
@@ -89,7 +89,7 @@ const waitForPage = <R>(
         duration: "20 seconds",
         orElse: () =>
           Effect.sync(() =>
-            assert.fail(
+            Assert.fail(
               `No matching page; last saw ${Formatter.format(lastResult)}`,
             ),
           ),
@@ -143,136 +143,147 @@ const queries = Layer.mergeAll(
   TestQuery.layer(),
 ).pipe(Layer.provideMerge(clientLayer));
 
-layer(LocalBackend.layer, {
-  excludeTestServices: true,
-  timeout: "120 seconds",
-})("PaginatedQuery against Convex", (backendIt) => {
-  backendIt.layer(queries, { buildPerTest: true })((it) => {
-    it.effect("keeps live pages contiguous as items change", () =>
-      Effect.gen(function* () {
-        const caseId = "contiguous";
-        yield* seed(caseId, 10, 20, 30, 40, 50, 60, 70);
-        const firstPager = PaginatedQuery.first;
-        const firstPage = yield* waitForPageItems(
-          Items,
-          caseId,
-          firstPager,
-          [10, 20],
-        );
-        const secondPager = requireNextPager(firstPager, firstPage);
-        yield* waitForPageItems(Items, caseId, secondPager, [30, 40]);
+export default Test.root({ label: "PaginatedQuery", layer: TestServices.live })(
+  function* () {
+    yield* Test.suite({
+      label: "PaginatedQuery against Convex",
+      shared: LocalBackend.layer,
+      layer: queries,
+    })(function* () {
+      yield* Test.test("keeps live pages contiguous as items change")(
+        function* () {
+          const caseId = "contiguous";
+          yield* seed(caseId, 10, 20, 30, 40, 50, 60, 70);
+          const firstPager = PaginatedQuery.first;
+          const firstPage = yield* waitForPageItems(
+            Items,
+            caseId,
+            firstPager,
+            [10, 20],
+          );
+          const secondPager = requireNextPager(firstPager, firstPage);
+          yield* waitForPageItems(Items, caseId, secondPager, [30, 40]);
 
-        yield* insert(caseId, 15, 25, 35, 45);
+          yield* insert(caseId, 15, 25, 35, 45);
 
-        const secondPage = yield* waitForPageItems(
-          Items,
-          caseId,
-          secondPager,
-          [25, 30, 35, 40],
-        );
-        const remainingPages = yield* collectPages(
-          Items,
-          caseId,
-          requireNextPager(secondPager, secondPage),
-        );
-        expect(Array.flatten(remainingPages)).toEqual([45, 50, 60, 70]);
+          const secondPage = yield* waitForPageItems(
+            Items,
+            caseId,
+            secondPager,
+            [25, 30, 35, 40],
+          );
+          const remainingPages = yield* collectPages(
+            Items,
+            caseId,
+            requireNextPager(secondPager, secondPage),
+          );
+          Assert.equals(Array.flatten(remainingPages), [45, 50, 60, 70]);
 
-        const previousPager = Option.getOrThrow(
-          PaginatedQuery.prev(secondPager),
-        );
-        expect(PaginatedQuery.range(previousPager)).toEqual({
-          cursor: Option.none(),
-          endCursor: firstPage.value.continueCursor,
-        });
-        yield* waitForPageItems(Items, caseId, previousPager, [10, 15, 20]);
+          const previousPager = Option.getOrThrow(
+            PaginatedQuery.prev(secondPager),
+          );
+          Assert.equals(PaginatedQuery.range(previousPager), {
+            cursor: Option.none(),
+            endCursor: firstPage.value.continueCursor,
+          });
+          yield* waitForPageItems(Items, caseId, previousPager, [10, 15, 20]);
 
-        yield* remove(caseId, 20);
+          yield* remove(caseId, 20);
 
-        const firstPageAfterRemoval = yield* waitForPageItems(
-          Items,
-          caseId,
-          previousPager,
-          [10, 15],
-        );
-        expect(requireNextPager(previousPager, firstPageAfterRemoval)).toEqual(
-          secondPager,
-        );
-      }),
-    );
+          const firstPageAfterRemoval = yield* waitForPageItems(
+            Items,
+            caseId,
+            previousPager,
+            [10, 15],
+          );
+          Assert.equals(
+            requireNextPager(previousPager, firstPageAfterRemoval),
+            secondPager,
+          );
+        },
+      );
 
-    it.effect("splits a page that grows past twice its size", () =>
-      Effect.gen(function* () {
-        const caseId = "split";
-        const all = [10, 11, 12, 13, 14, 15, 16, 20, 30];
-        yield* seed(caseId, 10, 20, 30);
-        yield* waitForPageItems(Items, caseId, PaginatedQuery.first, [10, 20]);
-
-        yield* insert(caseId, 11, 12, 13, 14, 15, 16);
-
-        const pageAfterSplit = yield* waitForPage(
-          Items,
-          caseId,
-          PaginatedQuery.first,
-          (items) => items.length <= 4 && isPrefixOf(all)(items),
-        );
-        const pages = yield* collectPages(Items, caseId, PaginatedQuery.first);
-        expect(pages[0]).toEqual(pageAfterSplit.value.items);
-        expect(Array.flatten(pages)).toEqual(all);
-      }),
-    );
-
-    it.effect(
-      "splits a page when Convex reads more rows than maximumRowsRead",
-      () =>
-        Effect.gen(function* () {
-          const caseId = "budget";
-          const all = [10, 11, 12, 20, 30];
+      yield* Test.test("splits a page that grows past twice its size")(
+        function* () {
+          const caseId = "split";
+          const all = [10, 11, 12, 13, 14, 15, 16, 20, 30];
           yield* seed(caseId, 10, 20, 30);
           yield* waitForPageItems(
-            BudgetedItems,
+            Items,
             caseId,
             PaginatedQuery.first,
             [10, 20],
           );
 
-          yield* insert(caseId, 11, 12);
+          yield* insert(caseId, 11, 12, 13, 14, 15, 16);
 
-          yield* waitForPage(
-            BudgetedItems,
+          const pageAfterSplit = yield* waitForPage(
+            Items,
             caseId,
             PaginatedQuery.first,
-            (items) => items.length < 4 && isPrefixOf(all)(items),
+            (items) => items.length <= 4 && isPrefixOf(all)(items),
           );
           const pages = yield* collectPages(
-            BudgetedItems,
+            Items,
             caseId,
             PaginatedQuery.first,
           );
-          expect(Array.flatten(pages)).toEqual(all);
-        }),
-    );
+          Assert.equals(pages[0], pageAfterSplit.value.items);
+          Assert.equals(Array.flatten(pages), all);
+        },
+      );
 
-    it.effect("fails a page whose cursor is from another query", () =>
-      Effect.gen(function* () {
-        yield* seed("cursor-source", 1, 2, 3);
-        yield* seed("cursor-target", 1, 2, 3);
-        const sourcePage = yield* waitForPageItems(
-          Items,
-          "cursor-source",
+      yield* Test.test(
+        "splits a page when Convex reads more rows than maximumRowsRead",
+      )(function* () {
+        const caseId = "budget";
+        const all = [10, 11, 12, 20, 30];
+        yield* seed(caseId, 10, 20, 30);
+        yield* waitForPageItems(
+          BudgetedItems,
+          caseId,
           PaginatedQuery.first,
-          [1, 2],
+          [10, 20],
         );
 
-        const error = yield* Items.get({
-          caseId: "cursor-target",
-          paginationOpts: {
-            cursor: sourcePage.value.continueCursor,
-            endCursor: Option.none(),
-          },
-        }).pipe(Effect.flip);
+        yield* insert(caseId, 11, 12);
 
-        expect(PaginationError.InvalidCursor.is(error)).toBe(true);
-      }),
-    );
-  });
-});
+        yield* waitForPage(
+          BudgetedItems,
+          caseId,
+          PaginatedQuery.first,
+          (items) => items.length < 4 && isPrefixOf(all)(items),
+        );
+        const pages = yield* collectPages(
+          BudgetedItems,
+          caseId,
+          PaginatedQuery.first,
+        );
+        Assert.equals(Array.flatten(pages), all);
+      });
+
+      yield* Test.test("fails a page whose cursor is from another query")(
+        function* () {
+          yield* seed("cursor-source", 1, 2, 3);
+          yield* seed("cursor-target", 1, 2, 3);
+          const sourcePage = yield* waitForPageItems(
+            Items,
+            "cursor-source",
+            PaginatedQuery.first,
+            [1, 2],
+          );
+
+          const error = yield* Items.get({
+            caseId: "cursor-target",
+            paginationOpts: {
+              cursor: sourcePage.value.continueCursor,
+              endCursor: Option.none(),
+            },
+          }).pipe(Effect.flip);
+
+          Assert.isTrue(PaginationError.InvalidCursor.is(error));
+        },
+      );
+    });
+  },
+);

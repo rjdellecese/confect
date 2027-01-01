@@ -1,6 +1,6 @@
 import * as Layer from "effect/Layer";
 import { GenericId, Ref } from "@confect/core";
-import { expect, layer } from "@effect/vitest";
+import { Assert, Test } from "effect/testing";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -10,68 +10,75 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as LocalBackend from "confect-local-backend/LocalBackend";
 import refs from "confect-local-backend/refs";
 
-layer(Layer.merge(LocalBackend.layer, FetchHttpClient.layer), {
-  timeout: "120 seconds",
-})("HttpRouter", (it) => {
-  it.effect(
-    "runs filtered vector searches from plain routes and HttpApi endpoints",
-    () =>
-      Effect.gen(function* () {
-        const { client } = yield* LocalBackend.LocalBackend;
-        const caseId = "http-vector-search";
-        const ids = yield* Ref.runWithCodec(
-          refs.public.groups.httpVectors.seed,
-          { caseId },
-          (ref, args) => client.mutation(ref, args),
-        );
-        for (const path of ["/vector-search", "/api/vector-search"]) {
-          for (const filter of [caseId, `${caseId}-missing`, caseId]) {
-            const response = yield* HttpClient.get(
-              `http://127.0.0.1:3211${path}?caseId=${filter}`,
-            );
-            expect(response.status).toBe(200);
-            const matches = yield* response.json.pipe(
-              Effect.flatMap(
-                Schema.decodeUnknownEffect(
-                  Schema.Array(
-                    Schema.Struct({
-                      _id: GenericId.GenericId("httpVectors"),
-                      _score: Schema.Finite,
-                    }),
-                  ),
+export default Test.root("http")(function* () {
+  yield* Test.suite({
+    label: "HttpRouter",
+    shared: Layer.merge(LocalBackend.layer, FetchHttpClient.layer),
+  })(function* () {
+    yield* Test.test(
+      "runs filtered vector searches from plain routes and HttpApi endpoints",
+    )(function* () {
+      const { client } = yield* LocalBackend.LocalBackend;
+      const caseId = "http-vector-search";
+      const ids = yield* Ref.runWithCodec(
+        refs.public.groups.httpVectors.seed,
+        { caseId },
+        (ref, args) => client.mutation(ref, args),
+      );
+      for (const path of ["/vector-search", "/api/vector-search"]) {
+        for (const filter of [caseId, `${caseId}-missing`, caseId]) {
+          const response = yield* HttpClient.get(
+            `http://127.0.0.1:3211${path}?caseId=${filter}`,
+          );
+          Assert.strictEquals(response.status, 200);
+          const matches = yield* response.json.pipe(
+            Effect.flatMap(
+              Schema.decodeUnknownEffect(
+                Schema.Array(
+                  Schema.Struct({
+                    _id: GenericId.GenericId("httpVectors"),
+                    _score: Schema.Finite,
+                  }),
                 ),
               ),
+            ),
+          );
+          if (filter !== caseId) {
+            Assert.equals(matches, []);
+          } else {
+            Assert.equals(
+              Array.map(matches, (match) => match._id),
+              ids,
             );
-            if (filter !== caseId) {
-              expect(matches).toEqual([]);
-            } else {
-              expect(Array.map(matches, (match) => match._id)).toEqual(ids);
-              expect(matches[0]?._score).toBeCloseTo(1);
-              expect(matches[1]?._score).toBeCloseTo(0);
-            }
+            Assert.lessThan(Math.abs(matches[0]?._score - 1), 0.005);
+            Assert.lessThan(Math.abs(matches[1]?._score - 0), 0.005);
           }
         }
-      }),
-  );
+      }
+    });
 
-  it.effect("streams a 100 MiB response through the Effect router", () =>
-    Effect.gen(function* () {
-      const response = yield* HttpClient.get(
-        "http://127.0.0.1:3211/large-stream",
-      );
+    yield* Test.test("streams a 100 MiB response through the Effect router")(
+      function* () {
+        const response = yield* HttpClient.get(
+          "http://127.0.0.1:3211/large-stream",
+        );
 
-      expect(response.status).toBe(200);
-      expect(response.headers["content-type"]).toBe("application/octet-stream");
-      const bytes = yield* response.stream.pipe(
-        Stream.runFold(
-          () => 0,
-          (total, chunk) => {
-            expect(chunk.every((byte) => byte === 120)).toBe(true);
-            return total + chunk.byteLength;
-          },
-        ),
-      );
-      expect(bytes).toBe(100 * 1024 * 1024);
-    }),
-  );
+        Assert.strictEquals(response.status, 200);
+        Assert.strictEquals(
+          response.headers["content-type"],
+          "application/octet-stream",
+        );
+        const bytes = yield* response.stream.pipe(
+          Stream.runFold(
+            () => 0,
+            (total, chunk) => {
+              Assert.isTrue(chunk.every((byte) => byte === 120));
+              return total + chunk.byteLength;
+            },
+          ),
+        );
+        Assert.strictEquals(bytes, 100 * 1024 * 1024);
+      },
+    );
+  });
 });

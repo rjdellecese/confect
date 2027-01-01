@@ -344,7 +344,7 @@ export default {
             ],
             patterns: [
               {
-                group: ["@effect/*", "!@effect/vitest", "!@effect/tsgo/**"],
+                group: ["@effect/*", "!@effect/testing", "!@effect/tsgo/**"],
                 message:
                   'Import @effect/* modules from their submodule path so they tree-shake, e.g. `import * as Path from "@effect/platform/Path"`.',
                 allowTypeImports: true,
@@ -381,7 +381,7 @@ export default {
             ],
             patterns: [
               {
-                group: ["@effect/*", "!@effect/vitest"],
+                group: ["@effect/*"],
                 message:
                   'Import @effect/* modules from their submodule path so they tree-shake, e.g. `import * as Path from "@effect/platform/Path"`.',
                 allowTypeImports: true,
@@ -394,32 +394,7 @@ export default {
     {
       files: ["**/*.test.{ts,tsx,mts,cts}"],
       rules: {
-        "vitest/no-standalone-expect": [
-          "error",
-          {
-            additionalTestBlockFunctions: [
-              "it",
-              "it.effect",
-              "it.live",
-              "Effect.gen",
-              "Effect.sync",
-              "Effect.fnUntraced",
-            ],
-          },
-        ],
-        "vitest/expect-expect": [
-          "error",
-          {
-            assertFunctionNames: [
-              "expect",
-              "expectTypeOf",
-              "assert",
-              "assertType",
-              "Testing.expectNoDiagnostics",
-            ],
-          },
-        ],
-        "confect/prefer-effect-vitest": "error",
+        "confect/prefer-effect-testing": "error",
         "confect/prefer-test-each": "error",
       },
     },

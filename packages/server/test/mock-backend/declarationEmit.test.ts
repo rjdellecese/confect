@@ -1,5 +1,6 @@
+import { createRequire } from "node:module";
+import { Assert, Test, TestSnapshot } from "effect/testing";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { assert, expect, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -69,10 +70,9 @@ const emitDeclarations = Effect.gen(function* () {
 
   yield* fs.writeFileString(configPath, config);
 
-  const fromFileUrlResult = yield* path.fromFileUrl(
-    new URL(import.meta.resolve("@effect/tsgo/package.json")),
+  const effectTsgo = path.dirname(
+    createRequire(import.meta.url).resolve("@effect/tsgo/package.json"),
   );
-  const effectTsgo = path.dirname(fromFileUrlResult);
 
   const compiler = yield* spawner.spawn(
     ChildProcess.make(process.execPath, [
@@ -90,8 +90,8 @@ const emitDeclarations = Effect.gen(function* () {
     Stream.mkString,
   );
   const exitCode = yield* compiler.exitCode;
-  assert.strictEqual(exitCode, 0, diagnostics);
-  expect(diagnostics).toBe("");
+  Assert.strictEquals(exitCode, 0, diagnostics);
+  Assert.strictEquals(diagnostics, "");
 
   const declarationPath = (entry: string) =>
     path.join(
@@ -117,47 +117,55 @@ const TestLayer = emitDeclarations.pipe(
   Layer.provide(NodeServices.layer),
 );
 
-layer(TestLayer, { timeout: "120 seconds" })("declaration emit", (it) => {
-  it.effect("emits the bound server builders and literal table names", () =>
-    Effect.gen(function* () {
-      const declarations = yield* DeclarationEmit;
-      expect(declarations["server.ts"]).toContain(
-        "declare const FunctionImpl:",
-      );
-      expect(declarations["server.ts"]).toContain(
-        "declare const MiddlewareImpl:",
-      );
-      expect(declarations["tableNames.ts"]).toContain(
-        'readonly ["commitLog", "events", "notes", "parcels", "tags", "users"]',
-      );
-    }),
-  );
-  it.effect("services.d.ts prints public types by name", () =>
-    Effect.gen(function* () {
-      const declarations = yield* DeclarationEmit;
-      expect(declarations["services.ts"]).toMatchSnapshot(
-        "generated service types",
-      );
-    }),
-  );
-
-  it.effect(
-    "docs.d.ts emits non-object (union) document types without error",
-    () =>
-      Effect.gen(function* () {
+export default Test.root("declarationEmit")(function* () {
+  yield* Test.suite({
+    label: "declaration emit",
+    shared: TestLayer,
+    timeout: "120 seconds",
+  })(function* () {
+    yield* Test.test("emits the bound server builders and literal table names")(
+      function* () {
         const declarations = yield* DeclarationEmit;
-        expect(declarations["docs.ts"]).toContain(
-          'export type EventsDoc = Document.Document<typeof schemaDefinition, "events">;',
+        Assert.includes(
+          declarations["server.ts"],
+          "declare const FunctionImpl:",
         );
-      }),
-  );
+        Assert.includes(
+          declarations["server.ts"],
+          "declare const MiddlewareImpl:",
+        );
+        Assert.includes(
+          declarations["tableNames.ts"],
+          'readonly ["commitLog", "events", "notes", "parcels", "tags", "users"]',
+        );
+      },
+    );
+    yield* Test.test("services.d.ts prints public types by name")(function* () {
+      const declarations = yield* DeclarationEmit;
+      yield* TestSnapshot.check(declarations["services.ts"], {
+        file: "services.d.ts.snap",
+      });
+    });
 
-  it.effect.each(["refs.ts", "schema.ts", "spec.ts"])(
-    "%s emits a declaration without TS7056",
-    (entry) =>
-      Effect.gen(function* () {
-        const declarations = yield* DeclarationEmit;
-        expect(declarations[entry]).toMatchSnapshot("generated declaration");
-      }),
-  );
+    yield* Test.test(
+      "docs.d.ts emits non-object (union) document types without error",
+    )(function* () {
+      const declarations = yield* DeclarationEmit;
+      Assert.includes(
+        declarations["docs.ts"],
+        'export type EventsDoc = Document.Document<typeof schemaDefinition, "events">;',
+      );
+    });
+
+    for (const entry of ["refs.ts", "schema.ts", "spec.ts"]) {
+      yield* Test.test(`${entry} emits a declaration without TS7056`)(
+        function* () {
+          const declarations = yield* DeclarationEmit;
+          yield* TestSnapshot.check(declarations[entry], {
+            file: String.replace(/\.ts$/, ".d.ts.snap")(entry),
+          });
+        },
+      );
+    }
+  });
 });

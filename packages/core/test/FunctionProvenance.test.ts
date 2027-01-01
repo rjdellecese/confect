@@ -1,107 +1,120 @@
-import { describe, expect, expectTypeOf, it } from "@effect/vitest";
+import { expectTypeOf } from "expect-type";
+import { Assert, Spy, Test } from "effect/testing";
+
 import * as FunctionProvenance from "@confect/core/FunctionProvenance";
 import * as Schema from "effect/Schema";
-import { vi } from "vitest";
+export default Test.root("FunctionProvenance")(function* () {
+  yield* Test.suite("Confect")(function* () {
+    yield* Test.fn(
+      "keeps schema callbacks lazy and preserves exact schema types",
+    )(() => {
+      const fields = { count: Schema.FiniteFromString };
+      const args = Spy.make<() => typeof fields>(() => fields);
+      const returns = Spy.make<() => typeof Schema.String>(() => Schema.String);
+      const error = Spy.make<() => typeof Schema.Boolean>(() => Schema.Boolean);
+      const provenance = FunctionProvenance.Confect(args, returns, error);
 
-describe("Confect", () => {
-  it("keeps schema callbacks lazy and preserves exact schema types", () => {
-    const fields = { count: Schema.FiniteFromString };
-    const args = vi.fn<() => typeof fields>(() => fields);
-    const returns = vi.fn<() => typeof Schema.String>(() => Schema.String);
-    const error = vi.fn<() => typeof Schema.Boolean>(() => Schema.Boolean);
-    const provenance = FunctionProvenance.Confect(args, returns, error);
+      expectTypeOf(provenance).toEqualTypeOf<
+        FunctionProvenance.Confect<
+          typeof fields,
+          typeof Schema.String,
+          typeof Schema.Boolean,
+          FunctionProvenance.Standard
+        >
+      >();
+      Assert.strictEquals(Spy.calls(args).length, 0);
+      Assert.strictEquals(Spy.calls(returns).length, 0);
+      Assert.strictEquals(Spy.calls(error).length, 0);
+      Assert.strictEquals("error" in provenance, true);
+      Assert.strictEquals(Spy.calls(error).length, 0);
+      Assert.strictEquals(provenance.args.fields, fields);
+      Assert.strictEquals(provenance.args, provenance.args);
+      Assert.strictEquals(provenance.returns, Schema.String);
+      Assert.strictEquals(provenance.returns, Schema.String);
+      Assert.strictEquals(provenance.error, Schema.Boolean);
+      Assert.strictEquals(provenance.error, Schema.Boolean);
+      Assert.strictEquals(Spy.calls(args).length, 1);
+      Assert.strictEquals(Spy.calls(returns).length, 1);
+      Assert.strictEquals(Spy.calls(error).length, 1);
+    });
 
-    expectTypeOf(provenance).toEqualTypeOf<
-      FunctionProvenance.Confect<
-        typeof fields,
-        typeof Schema.String,
-        typeof Schema.Boolean,
-        FunctionProvenance.Standard
-      >
-    >();
-    expect(args).not.toHaveBeenCalled();
-    expect(returns).not.toHaveBeenCalled();
-    expect(error).not.toHaveBeenCalled();
-    expect("error" in provenance).toBe(true);
-    expect(error).not.toHaveBeenCalled();
-    expect(provenance.args.fields).toBe(fields);
-    expect(provenance.args).toBe(provenance.args);
-    expect(provenance.returns).toBe(Schema.String);
-    expect(provenance.returns).toBe(Schema.String);
-    expect(provenance.error).toBe(Schema.Boolean);
-    expect(provenance.error).toBe(Schema.Boolean);
-    expect(args).toHaveBeenCalledTimes(1);
-    expect(returns).toHaveBeenCalledTimes(1);
-    expect(error).toHaveBeenCalledTimes(1);
+    yield* Test.fn(
+      "does not install an error getter when no error callback is supplied",
+    )(() => {
+      const fields = {};
+      const provenance = FunctionProvenance.Confect(
+        () => fields,
+        () => Schema.String,
+      );
+
+      expectTypeOf(provenance).toEqualTypeOf<
+        FunctionProvenance.Confect<
+          typeof fields,
+          typeof Schema.String,
+          never,
+          FunctionProvenance.Standard
+        >
+      >();
+      Assert.strictEquals("error" in provenance, false);
+    });
   });
 
-  it("does not install an error getter when no error callback is supplied", () => {
-    const fields = {};
-    const provenance = FunctionProvenance.Confect(
-      () => fields,
-      () => Schema.String,
+  yield* Test.suite("ConfectPaginated")(function* () {
+    yield* Test.fn(
+      "keeps schema callbacks and composed schemas lazy and memoized",
+    )(() => {
+      const fields = { count: Schema.FiniteFromString };
+      const userArgs = Spy.make<() => typeof fields>(() => fields);
+      const item = Spy.make<() => typeof Schema.FiniteFromString>(
+        () => Schema.FiniteFromString,
+      );
+      const error = Spy.make<() => typeof Schema.Boolean>(() => Schema.Boolean);
+      const provenance = FunctionProvenance.ConfectPaginated(
+        userArgs,
+        item,
+        error,
+      );
+
+      expectTypeOf(provenance).toEqualTypeOf<
+        FunctionProvenance.ConfectPaginated<
+          typeof fields,
+          typeof Schema.FiniteFromString,
+          typeof Schema.Boolean
+        >
+      >();
+      Assert.strictEquals(Spy.calls(userArgs).length, 0);
+      Assert.strictEquals(Spy.calls(item).length, 0);
+      Assert.strictEquals(Spy.calls(error).length, 0);
+      Assert.strictEquals("error" in provenance, true);
+      Assert.strictEquals(Spy.calls(error).length, 0);
+      Assert.strictEquals(provenance.kind.userArgs.fields, fields);
+      Assert.strictEquals(provenance.kind.item, Schema.FiniteFromString);
+      Assert.strictEquals(provenance.kind.page, provenance.kind.page);
+      Assert.strictEquals(provenance.args, provenance.args);
+      Assert.strictEquals(provenance.returns, provenance.returns);
+      Assert.strictEquals(provenance.error, Schema.Boolean);
+      Assert.strictEquals(provenance.error, Schema.Boolean);
+      Assert.strictEquals(Spy.calls(userArgs).length, 1);
+      Assert.strictEquals(Spy.calls(item).length, 1);
+      Assert.strictEquals(Spy.calls(error).length, 1);
+    });
+
+    yield* Test.fn("preserves the no-error type and absent error property")(
+      () => {
+        const fields = {};
+        const provenance = FunctionProvenance.ConfectPaginated(
+          () => fields,
+          () => Schema.String,
+        );
+
+        expectTypeOf(provenance).toEqualTypeOf<
+          FunctionProvenance.ConfectPaginated<
+            typeof fields,
+            typeof Schema.String
+          >
+        >();
+        Assert.strictEquals("error" in provenance, false);
+      },
     );
-
-    expectTypeOf(provenance).toEqualTypeOf<
-      FunctionProvenance.Confect<
-        typeof fields,
-        typeof Schema.String,
-        never,
-        FunctionProvenance.Standard
-      >
-    >();
-    expect("error" in provenance).toBe(false);
-  });
-});
-
-describe("ConfectPaginated", () => {
-  it("keeps schema callbacks and composed schemas lazy and memoized", () => {
-    const fields = { count: Schema.FiniteFromString };
-    const userArgs = vi.fn<() => typeof fields>(() => fields);
-    const item = vi.fn<() => typeof Schema.FiniteFromString>(
-      () => Schema.FiniteFromString,
-    );
-    const error = vi.fn<() => typeof Schema.Boolean>(() => Schema.Boolean);
-    const provenance = FunctionProvenance.ConfectPaginated(
-      userArgs,
-      item,
-      error,
-    );
-
-    expectTypeOf(provenance).toEqualTypeOf<
-      FunctionProvenance.ConfectPaginated<
-        typeof fields,
-        typeof Schema.FiniteFromString,
-        typeof Schema.Boolean
-      >
-    >();
-    expect(userArgs).not.toHaveBeenCalled();
-    expect(item).not.toHaveBeenCalled();
-    expect(error).not.toHaveBeenCalled();
-    expect("error" in provenance).toBe(true);
-    expect(error).not.toHaveBeenCalled();
-    expect(provenance.kind.userArgs.fields).toBe(fields);
-    expect(provenance.kind.item).toBe(Schema.FiniteFromString);
-    expect(provenance.kind.page).toBe(provenance.kind.page);
-    expect(provenance.args).toBe(provenance.args);
-    expect(provenance.returns).toBe(provenance.returns);
-    expect(provenance.error).toBe(Schema.Boolean);
-    expect(provenance.error).toBe(Schema.Boolean);
-    expect(userArgs).toHaveBeenCalledTimes(1);
-    expect(item).toHaveBeenCalledTimes(1);
-    expect(error).toHaveBeenCalledTimes(1);
-  });
-
-  it("preserves the no-error type and absent error property", () => {
-    const fields = {};
-    const provenance = FunctionProvenance.ConfectPaginated(
-      () => fields,
-      () => Schema.String,
-    );
-
-    expectTypeOf(provenance).toEqualTypeOf<
-      FunctionProvenance.ConfectPaginated<typeof fields, typeof Schema.String>
-    >();
-    expect("error" in provenance).toBe(false);
   });
 });

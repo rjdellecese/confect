@@ -4,8 +4,8 @@ Use this when writing Effect tests, tests involving time, retry, schedules, conc
 
 ## Defaults
 
-- Use `it.effect` by default.
-- Use `it.live` only when real time or live runtime services are the behavior under test.
+- Export a `Test.root` from `effect/testing`. Yield `Test.test` for Effect workflows and `Test.fn` for plain callbacks.
+- Use `layer: TestServices.live` only when real time or live runtime services are the behavior under test.
 - Use test layers and `ConfigProvider` rather than global mutation.
 - Use `TestClock.setTime` / `TestClock.adjust` for sleeps, schedules, retries, leases, and timeouts.
 - Fork sleeping effects before advancing `TestClock`.
@@ -13,13 +13,15 @@ Use this when writing Effect tests, tests involving time, retry, schedules, conc
 - Assert typed failures, rollback, interruption, finalization, retry bounds, idempotency, concurrency laws, and malformed persistence where relevant.
 
 ```ts
-it.effect("finds a user", () =>
-  Effect.gen(function* () {
-    const users = yield* UserRepo.Service;
-    const result = yield* users.find(UserId.make("u1"));
-    expect(Option.isSome(result)).toBe(true);
-  }).pipe(Effect.provide(UserRepo.testLayer)),
-);
+export default Test.root("Users")(function* () {
+  yield* Test.test({ label: "finds a user", layer: UserRepo.testLayer })(
+    function* () {
+      const users = yield* UserRepo.Service;
+      const result = yield* users.find(UserId.make("u1"));
+      Assert.isSome(result);
+    },
+  );
+});
 ```
 
 ## Synchronization Instead Of Sleeps
@@ -31,8 +33,8 @@ it.effect("finds a user", () =>
 - Use explicit test hooks when the production boundary can expose a deterministic synchronization point.
 
 ```ts
-it.effect("publishes exactly once", () =>
-  Effect.gen(function* () {
+export default Test.root("Worker")(function* () {
+  yield* Test.test("publishes exactly once")(function* () {
     const published = yield* Queue.unbounded<Message>();
     const ready = yield* Deferred.make<void>();
 
@@ -46,9 +48,9 @@ it.effect("publishes exactly once", () =>
     yield* Deferred.await(ready);
     const message = yield* Queue.take(published);
 
-    expect(message).toEqual(expectedMessage);
-  }),
-);
+    Assert.equals(message, expectedMessage);
+  });
+});
 ```
 
 ## First-Class App Test Stubs

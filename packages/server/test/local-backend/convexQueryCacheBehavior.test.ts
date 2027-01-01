@@ -8,7 +8,7 @@
  */
 
 import { Ref } from "@confect/core";
-import { assert, expect, layer } from "@effect/vitest";
+import { Assert, Test, TestServices } from "effect/testing";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import refs from "confect-local-backend/refs";
@@ -19,63 +19,65 @@ type CacheQuery =
   | (typeof cacheControl)[keyof typeof cacheControl]
   | (typeof cacheStubbed)[keyof typeof cacheStubbed];
 
-layer(LocalBackend.layer, {
-  timeout: "120 seconds",
-  excludeTestServices: true,
-})("Convex query cache behavior", (it) => {
-  it.effect(
-    "evicts explicit clock and snapshot reads but retains time-independent queries",
-    () =>
-      Effect.gen(function* () {
-        const { client } = yield* LocalBackend.LocalBackend;
-        const read = (ref: CacheQuery) =>
-          Effect.promise(() => client.query(Ref.getFunctionReference(ref), {}));
-        const snapshots = Effect.all(
-          {
-            native: read(cacheControl.snapshot),
-            confect: read(cacheStubbed.confectWithSnapshot),
-            noTime: read(cacheStubbed.confectNoTime),
-          },
-          { concurrency: 1 },
-        );
-        const initialSnapshots = yield* snapshots;
-        yield* Effect.promise(() =>
-          client.mutation(Ref.getFunctionReference(transactions.seed), {
-            caseId: "snapshot-cache",
-            count: 1,
-          }),
-        );
+export default Test.root({
+  label: "convexQueryCacheBehavior",
+  layer: TestServices.live,
+})(function* () {
+  yield* Test.suite({
+    label: "Convex query cache behavior",
+    shared: LocalBackend.layer,
+  })(function* () {
+    yield* Test.test({
+      label:
+        "evicts explicit clock and snapshot reads but retains time-independent queries",
+      timeout: "30 seconds",
+    })(function* () {
+      const { client } = yield* LocalBackend.LocalBackend;
+      const read = (ref: CacheQuery) =>
+        Effect.promise(() => client.query(Ref.getFunctionReference(ref), {}));
+      const snapshots = Effect.all(
+        {
+          native: read(cacheControl.snapshot),
+          confect: read(cacheStubbed.confectWithSnapshot),
+          noTime: read(cacheStubbed.confectNoTime),
+        },
+        { concurrency: 1 },
+      );
+      const initialSnapshots = yield* snapshots;
+      yield* Effect.promise(() =>
+        client.mutation(Ref.getFunctionReference(transactions.seed), {
+          caseId: "snapshot-cache",
+          count: 1,
+        }),
+      );
 
-        const cacheProbes = Effect.all(
-          {
-            nativeTime: read(cacheControl.control),
-            rawTime: read(cacheStubbed.confectWithRawDateNow),
-            clock: read(cacheStubbed.confectWithClock),
-            span: read(cacheStubbed.confectWithSpan),
-            log: read(cacheStubbed.confectWithLog),
-          },
-          { concurrency: 1 },
-        );
-        const before = yield* cacheProbes;
-        yield* LocalBackend.maxCacheAge.pipe(
-          Duration.sum(Duration.seconds(1)),
-          Effect.sleep,
-        );
-        const after = yield* cacheProbes;
-        const afterSnapshots = yield* snapshots;
+      const cacheProbes = Effect.all(
+        {
+          nativeTime: read(cacheControl.control),
+          rawTime: read(cacheStubbed.confectWithRawDateNow),
+          clock: read(cacheStubbed.confectWithClock),
+          span: read(cacheStubbed.confectWithSpan),
+          log: read(cacheStubbed.confectWithLog),
+        },
+        { concurrency: 1 },
+      );
+      const before = yield* cacheProbes;
+      yield* LocalBackend.maxCacheAge.pipe(
+        Duration.sum(Duration.seconds(1)),
+        Effect.sleep,
+      );
+      const after = yield* cacheProbes;
+      const afterSnapshots = yield* snapshots;
 
-        for (const key of ["nativeTime", "rawTime", "clock"] as const) {
-          assert.notStrictEqual(after[key], before[key], key);
-        }
-        for (const key of ["span", "log"] as const) {
-          assert.strictEqual(after[key], before[key], key);
-        }
-        expect(afterSnapshots.native).toBeGreaterThan(initialSnapshots.native);
-        expect(afterSnapshots.confect).toBeGreaterThan(
-          initialSnapshots.confect,
-        );
-        expect(afterSnapshots.noTime).toBe(initialSnapshots.noTime);
-      }),
-    30_000,
-  );
+      for (const key of ["nativeTime", "rawTime", "clock"] as const) {
+        Assert.notStrictEquals(after[key], before[key], key);
+      }
+      for (const key of ["span", "log"] as const) {
+        Assert.strictEquals(after[key], before[key], key);
+      }
+      Assert.isTrue(afterSnapshots.native > initialSnapshots.native);
+      Assert.isTrue(afterSnapshots.confect > initialSnapshots.confect);
+      Assert.strictEquals(afterSnapshots.noTime, initialSnapshots.noTime);
+    });
+  });
 });

@@ -1,10 +1,10 @@
-import { assert } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as String from "effect/String";
 import * as ChildProcess from "effect/process/ChildProcess";
+import { Assert } from "effect/testing";
 import { PeerGraph } from "./peerProblems";
 
 export const runConsumerProbe = Effect.fnUntraced(function* (
@@ -20,7 +20,7 @@ export const runConsumerProbe = Effect.fnUntraced(function* (
     [child.all.pipe(Stream.decodeText(), Stream.mkString), child.exitCode],
     { concurrency: "unbounded" },
   );
-  assert.strictEqual(exitCode, 0, output);
+  Assert.strictEquals<number>(exitCode, 0, output);
   return String.trim(output);
 }, Effect.scoped);
 

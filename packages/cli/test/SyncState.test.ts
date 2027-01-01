@@ -1,4 +1,4 @@
-import { assert, expect, it } from "@effect/vitest";
+import { Assert, Test } from "effect/testing";
 import * as SyncState from "@confect/cli/SyncState";
 import * as EntryPoint from "@confect/cli/EntryPoint";
 import { ImplModulePath } from "@confect/cli/ImplModulePath";
@@ -13,339 +13,407 @@ const validated = (phase: SyncState.Phase, pending: SyncState.Pending) => {
   return SyncState.Operation.$is("Generate")(operation) ? [] : operation.paths;
 };
 
-it("requires deployment notification only for bootstrap and recovery", () => {
-  const snapshot = Result.getOrThrow(GenerationSnapshot.fromLoadedLeaves([]));
-  expect(
-    SyncState.needsDeploymentNotification(SyncState.Phase.Bootstrapping()),
-  ).toBe(true);
-  expect(
-    SyncState.needsDeploymentNotification(SyncState.Phase.NeedsFullSync()),
-  ).toBe(true);
-  expect(
-    SyncState.needsDeploymentNotification(
-      SyncState.Phase.Incremental({
+export default Test.root("SyncState")(function* () {
+  yield* Test.fn(
+    "requires deployment notification only for bootstrap and recovery",
+  )(() => {
+    const snapshot = Result.getOrThrow(GenerationSnapshot.fromLoadedLeaves([]));
+    Assert.strictEquals(
+      SyncState.needsDeploymentNotification(SyncState.Phase.Bootstrapping()),
+      true,
+    );
+    Assert.strictEquals(
+      SyncState.needsDeploymentNotification(SyncState.Phase.NeedsFullSync()),
+      true,
+    );
+    Assert.strictEquals(
+      SyncState.needsDeploymentNotification(
+        SyncState.Phase.Incremental({
+          snapshot,
+          failed: [
+            EntryPoint.Kind.Impl({
+              relativePath: ImplModulePath.make("notes.impl.ts"),
+            }),
+          ],
+        }),
+      ),
+      true,
+    );
+    Assert.strictEquals(
+      SyncState.needsDeploymentNotification(
+        SyncState.transition(SyncState.Outcome.Succeeded({ snapshot })),
+      ),
+      false,
+    );
+  });
+
+  yield* Test.fn(
+    "transitions successful operations to incremental work with no failed implementations",
+  )(() => {
+    const snapshot = Result.getOrThrow(GenerationSnapshot.fromLoadedLeaves([]));
+    const next = SyncState.transition(
+      SyncState.Outcome.Succeeded({ snapshot }),
+    );
+    Assert.ok(SyncState.Phase.$is("Incremental")(next));
+    Assert.strictEquals(next.snapshot, snapshot);
+    Assert.equals(next.failed, []);
+  });
+
+  yield* Test.fn(
+    "preserves snapshot and failed paths after implementation validation fails",
+  )(() => {
+    const snapshot = Result.getOrThrow(GenerationSnapshot.fromLoadedLeaves([]));
+    const first = ImplModulePath.make("first.impl.ts");
+    const second = ImplModulePath.make("second.impl.ts");
+    const next = SyncState.transition(
+      SyncState.Outcome.ValidationFailed({
         snapshot,
-        failed: [
-          EntryPoint.Kind.Impl({
-            relativePath: ImplModulePath.make("notes.impl.ts"),
-          }),
-        ],
+        paths: [first, second],
       }),
-    ),
-  ).toBe(true);
-  expect(
-    SyncState.needsDeploymentNotification(
-      SyncState.transition(SyncState.Outcome.Succeeded({ snapshot })),
-    ),
-  ).toBe(false);
-});
+    );
+    Assert.ok(SyncState.Phase.$is("Incremental")(next));
+    Assert.strictEquals(next.snapshot, snapshot);
+    Assert.equals(next.failed, [
+      EntryPoint.Kind.Impl({ relativePath: first }),
+      EntryPoint.Kind.Impl({ relativePath: second }),
+    ]);
+  });
 
-it("transitions successful operations to incremental work with no failed implementations", () => {
-  const snapshot = Result.getOrThrow(GenerationSnapshot.fromLoadedLeaves([]));
-  const next = SyncState.transition(SyncState.Outcome.Succeeded({ snapshot }));
-  assert(SyncState.Phase.$is("Incremental")(next));
-  expect(next.snapshot).toBe(snapshot);
-  expect(next.failed).toEqual([]);
-});
-
-it("preserves snapshot and failed paths after implementation validation fails", () => {
-  const snapshot = Result.getOrThrow(GenerationSnapshot.fromLoadedLeaves([]));
-  const first = ImplModulePath.make("first.impl.ts");
-  const second = ImplModulePath.make("second.impl.ts");
-  const next = SyncState.transition(
-    SyncState.Outcome.ValidationFailed({
-      snapshot,
-      paths: [first, second],
-    }),
-  );
-  assert(SyncState.Phase.$is("Incremental")(next));
-  expect(next.snapshot).toBe(snapshot);
-  expect(next.failed).toEqual([
-    EntryPoint.Kind.Impl({ relativePath: first }),
-    EntryPoint.Kind.Impl({ relativePath: second }),
-  ]);
-});
-
-it.each([
-  SyncState.Outcome.GenerationFailed(),
-  SyncState.Outcome.ReconciliationFailed(),
-])("requires full synchronization after $_tag", (outcome) => {
-  expect(SyncState.transition(outcome)).toEqual(
-    SyncState.Phase.NeedsFullSync(),
-  );
-});
-
-it("automatically retries only failed bootstrap generation", () => {
-  const snapshot = Result.getOrThrow(GenerationSnapshot.fromLoadedLeaves([]));
-  const outcomes = [
-    SyncState.Outcome.Succeeded({ snapshot }),
+  for (const outcome of [
+    SyncState.Outcome.GenerationFailed(),
     SyncState.Outcome.ReconciliationFailed(),
-    SyncState.Outcome.ValidationFailed({
-      snapshot,
-      paths: [ImplModulePath.make("notes.impl.ts")],
-    }),
-  ];
-  const bootstrapping = SyncState.Phase.Bootstrapping();
-  expect(
-    SyncState.shouldRetry(bootstrapping, SyncState.Outcome.GenerationFailed()),
-  ).toBe(true);
-  for (const outcome of outcomes) {
-    expect(SyncState.shouldRetry(bootstrapping, outcome)).toBe(false);
+  ]) {
+    yield* Test.fn(`requires full synchronization after ${outcome._tag}`)(
+      () => {
+        Assert.equals(
+          SyncState.transition(outcome),
+          SyncState.Phase.NeedsFullSync(),
+        );
+      },
+    );
   }
-  for (const phase of [
-    SyncState.Phase.NeedsFullSync(),
-    SyncState.Phase.Incremental({
+
+  yield* Test.fn("automatically retries only failed bootstrap generation")(
+    () => {
+      const snapshot = Result.getOrThrow(
+        GenerationSnapshot.fromLoadedLeaves([]),
+      );
+      const outcomes = [
+        SyncState.Outcome.Succeeded({ snapshot }),
+        SyncState.Outcome.ReconciliationFailed(),
+        SyncState.Outcome.ValidationFailed({
+          snapshot,
+          paths: [ImplModulePath.make("notes.impl.ts")],
+        }),
+      ];
+      const bootstrapping = SyncState.Phase.Bootstrapping();
+      Assert.strictEquals(
+        SyncState.shouldRetry(
+          bootstrapping,
+          SyncState.Outcome.GenerationFailed(),
+        ),
+        true,
+      );
+      for (const outcome of outcomes) {
+        Assert.strictEquals(
+          SyncState.shouldRetry(bootstrapping, outcome),
+          false,
+        );
+      }
+      for (const phase of [
+        SyncState.Phase.NeedsFullSync(),
+        SyncState.Phase.Incremental({
+          snapshot,
+          failed: [],
+        }),
+      ]) {
+        for (const outcome of [
+          ...outcomes,
+          SyncState.Outcome.GenerationFailed(),
+        ]) {
+          Assert.strictEquals(SyncState.shouldRetry(phase, outcome), false);
+        }
+      }
+    },
+  );
+
+  for (const entry of [EntryPoint.Kind.Config()]) {
+    yield* Test.fn(`requests full generation for ${entry._tag} entries`)(() => {
+      const optional = SyncState.add(SyncState.empty, [
+        EntryPoint.Kind.Http({ relativePath: "http.ts" }),
+        EntryPoint.Kind.Crons({ relativePath: "crons.ts" }),
+        EntryPoint.Kind.Auth({ relativePath: "auth.ts" }),
+      ]);
+      const pending = SyncState.add(optional, [entry]);
+      Assert.strictEquals(pending.work._tag, "Full");
+      Assert.equals(pending.optional, HashSet.make("Http", "Crons", "Auth"));
+      Assert.strictEquals(optional.work._tag, "None");
+      Assert.strictEquals(SyncState.isDirty(optional), true);
+      Assert.strictEquals(SyncState.isDirty(SyncState.empty), false);
+    });
+  }
+
+  for (const relativePath of [
+    "dependencies.ts",
+    "dependencies.query.ts",
+    "dependencies.mutation.ts",
+    "dependencies.action.ts",
+    "dependencies.nodeAction.ts",
+  ] as const) {
+    yield* Test.fn(
+      `reconciles the root dependencies entry ${relativePath} without requesting generation or optional outputs`,
+    )(() => {
+      const rootDependencies = EntryPoint.Kind.RootDependencies({
+        relativePath,
+      });
+      const pending = SyncState.add(SyncState.empty, [rootDependencies]);
+      Assert.strictEquals(pending.work._tag, "Reconcile");
+      Assert.strictEquals(HashSet.size(pending.optional), 0);
+      Assert.strictEquals(SyncState.isDirty(pending), true);
+      const implementation = ImplModulePath.make("notes.impl.ts");
+      const coalesced = SyncState.add(pending, [
+        EntryPoint.Kind.Impl({ relativePath: implementation }),
+        rootDependencies,
+      ]);
+      Assert.equals(
+        coalesced.work,
+        SyncState.Work.Impls({ paths: [implementation] }),
+      );
+      Assert.strictEquals(
+        SyncState.add(SyncState.full(SyncState.empty), [rootDependencies]).work
+          ._tag,
+        "Full",
+      );
+    });
+  }
+
+  yield* Test.fn(
+    "coalesces implementation work without mutating earlier requests",
+  )(() => {
+    const first = ImplModulePath.make("first.impl.ts");
+    const second = ImplModulePath.make("second.impl.ts");
+    const pending = SyncState.add(SyncState.empty, [
+      EntryPoint.Kind.Impl({ relativePath: first }),
+    ]);
+    const next = SyncState.add(pending, [
+      EntryPoint.Kind.Impl({ relativePath: first }),
+      EntryPoint.Kind.Impl({ relativePath: second }),
+    ]);
+    Assert.ok(pending.work._tag === "Impls");
+    Assert.ok(next.work._tag === "Impls");
+    Assert.equals(pending.work.paths, [first]);
+    Assert.strictEquals(next.work.paths.length, 2);
+    Assert.containsAll(next.work.paths, [first, second]);
+    Assert.strictEquals(SyncState.empty.work._tag, "None");
+  });
+
+  yield* Test.fn(
+    "reconciles recovered observations without losing required generation or failed implementations",
+  )(() => {
+    const pending = SyncState.reconcile(SyncState.empty);
+    Assert.strictEquals(pending.work._tag, "Reconcile");
+    Assert.strictEquals(SyncState.isDirty(pending), true);
+    Assert.equals(SyncState.add(pending, []), pending);
+    Assert.strictEquals(SyncState.empty.work._tag, "None");
+    for (const phase of [
+      SyncState.Phase.Bootstrapping(),
+      SyncState.Phase.NeedsFullSync(),
+    ]) {
+      Assert.strictEquals(SyncState.plan(phase, pending)._tag, "Generate");
+    }
+    const snapshot = Result.getOrThrow(GenerationSnapshot.fromLoadedLeaves([]));
+    const phase = SyncState.Phase.Incremental({
       snapshot,
       failed: [],
-    }),
-  ]) {
-    for (const outcome of [...outcomes, SyncState.Outcome.GenerationFailed()]) {
-      expect(SyncState.shouldRetry(phase, outcome)).toBe(false);
-    }
-  }
-});
-
-it.each([EntryPoint.Kind.Config()])(
-  "requests full generation for $_tag entries",
-  (entry) => {
-    const optional = SyncState.add(SyncState.empty, [
-      EntryPoint.Kind.Http({ relativePath: "http.ts" }),
-      EntryPoint.Kind.Crons({ relativePath: "crons.ts" }),
-      EntryPoint.Kind.Auth({ relativePath: "auth.ts" }),
-    ]);
-    const pending = SyncState.add(optional, [entry]);
-    expect(pending.work._tag).toBe("Full");
-    expect(pending.optional).toEqual(HashSet.make("Http", "Crons", "Auth"));
-    expect(optional.work._tag).toBe("None");
-    expect(SyncState.isDirty(optional)).toBe(true);
-    expect(SyncState.isDirty(SyncState.empty)).toBe(false);
-  },
-);
-
-it.each([
-  "dependencies.ts",
-  "dependencies.query.ts",
-  "dependencies.mutation.ts",
-  "dependencies.action.ts",
-  "dependencies.nodeAction.ts",
-] as const)(
-  "reconciles the root dependencies entry %s without requesting generation or optional outputs",
-  (relativePath) => {
-    const rootDependencies = EntryPoint.Kind.RootDependencies({ relativePath });
-    const pending = SyncState.add(SyncState.empty, [rootDependencies]);
-    expect(pending.work._tag).toBe("Reconcile");
-    expect(HashSet.size(pending.optional)).toBe(0);
-    expect(SyncState.isDirty(pending)).toBe(true);
-    const implementation = ImplModulePath.make("notes.impl.ts");
-    const coalesced = SyncState.add(pending, [
-      EntryPoint.Kind.Impl({ relativePath: implementation }),
-      rootDependencies,
-    ]);
-    expect(coalesced.work).toEqual(
-      SyncState.Work.Impls({ paths: [implementation] }),
+    });
+    Assert.equals(
+      SyncState.plan(phase, pending),
+      SyncState.Operation.Validate({ snapshot, paths: [] }),
     );
-    expect(
-      SyncState.add(SyncState.full(SyncState.empty), [rootDependencies]).work
-        ._tag,
-    ).toBe("Full");
-  },
-);
-
-it("coalesces implementation work without mutating earlier requests", () => {
-  const first = ImplModulePath.make("first.impl.ts");
-  const second = ImplModulePath.make("second.impl.ts");
-  const pending = SyncState.add(SyncState.empty, [
-    EntryPoint.Kind.Impl({ relativePath: first }),
-  ]);
-  const next = SyncState.add(pending, [
-    EntryPoint.Kind.Impl({ relativePath: first }),
-    EntryPoint.Kind.Impl({ relativePath: second }),
-  ]);
-  assert(pending.work._tag === "Impls");
-  assert(next.work._tag === "Impls");
-  expect(pending.work.paths).toEqual([first]);
-  expect(next.work.paths).toHaveLength(2);
-  expect(next.work.paths).toEqual(expect.arrayContaining([first, second]));
-  expect(SyncState.empty.work._tag).toBe("None");
-});
-
-it("reconciles recovered observations without losing required generation or failed implementations", () => {
-  const pending = SyncState.reconcile(SyncState.empty);
-  expect(pending.work._tag).toBe("Reconcile");
-  expect(SyncState.isDirty(pending)).toBe(true);
-  expect(SyncState.add(pending, [])).toEqual(pending);
-  expect(SyncState.empty.work._tag).toBe("None");
-  for (const phase of [
-    SyncState.Phase.Bootstrapping(),
-    SyncState.Phase.NeedsFullSync(),
-  ]) {
-    expect(SyncState.plan(phase, pending)._tag).toBe("Generate");
-  }
-  const snapshot = Result.getOrThrow(GenerationSnapshot.fromLoadedLeaves([]));
-  const phase = SyncState.Phase.Incremental({
-    snapshot,
-    failed: [],
-  });
-  expect(SyncState.plan(phase, pending)).toEqual(
-    SyncState.Operation.Validate({ snapshot, paths: [] }),
-  );
-  const failed = ImplModulePath.make("failed.impl.ts");
-  expect(
-    validated(
-      SyncState.Phase.Incremental({
-        snapshot,
-        failed: [EntryPoint.Kind.Impl({ relativePath: failed })],
-      }),
-      pending,
-    ),
-  ).toEqual([failed]);
-  for (const work of [
-    SyncState.full(SyncState.empty),
-    SyncState.add(SyncState.empty, [
-      EntryPoint.Kind.Impl({ relativePath: failed }),
-    ]),
-    SyncState.add(SyncState.empty, [
-      EntryPoint.Kind.Spec({
-        relativePath: SpecModulePath.make("notes.spec.ts"),
-      }),
-    ]),
-  ]) {
-    expect(SyncState.reconcile(work)).toEqual(work);
-  }
-  const optional = EntryPoint.Kind.Http({ relativePath: "http.ts" });
-  expect(SyncState.add(pending, [optional]).work._tag).toBe("Reconcile");
-  expect(HashSet.has(SyncState.add(pending, [optional]).optional, "Http")).toBe(
-    true,
-  );
-  expect(
-    SyncState.add(pending, [EntryPoint.Kind.Impl({ relativePath: failed })])
-      .work._tag,
-  ).toBe("Impls");
-});
-
-it("full work subsumes impl work but preserves independent optional cleanup", () => {
-  const pending = SyncState.add(SyncState.empty, [
-    EntryPoint.Kind.Http({ relativePath: "http.ts" }),
-    EntryPoint.Kind.Impl({
-      relativePath: ImplModulePath.make("notes.impl.ts"),
-    }),
-  ]);
-  const full = SyncState.add(pending, [EntryPoint.Kind.Config()]);
-  expect(full.work._tag).toBe("Full");
-  expect(HashSet.has(full.optional, "Http")).toBe(true);
-  expect(
-    SyncState.add(full, [
-      EntryPoint.Kind.Impl({
-        relativePath: ImplModulePath.make("other.impl.ts"),
-      }),
-    ]).work._tag,
-  ).toBe("Full");
-  expect(pending.work._tag).toBe("Impls");
-});
-
-it("requires full generation until bootstrap or full-sync recovery succeeds", () => {
-  expect(
-    SyncState.Operation.$is("Generate")(
-      SyncState.plan(SyncState.Phase.Bootstrapping(), SyncState.empty),
-    ),
-  ).toBe(true);
-  expect(
-    SyncState.Operation.$is("Generate")(
-      SyncState.plan(SyncState.Phase.NeedsFullSync(), SyncState.empty),
-    ),
-  ).toBe(true);
-  const incremental = SyncState.Phase.Incremental({
-    failed: [],
-    snapshot: Result.getOrThrow(GenerationSnapshot.fromLoadedLeaves([])),
-  });
-  expect(SyncState.plan(incremental, SyncState.empty)._tag).toBe("Validate");
-  expect(
-    SyncState.Operation.$is("Generate")(
-      SyncState.plan(incremental, SyncState.full(SyncState.empty)),
-    ),
-  ).toBe(true);
-});
-
-it("revalidates failed implementations alongside new work", () => {
-  const first = ImplModulePath.make("first.impl.ts");
-  const second = ImplModulePath.make("second.impl.ts");
-  const phase = SyncState.Phase.Incremental({
-    failed: [EntryPoint.Kind.Impl({ relativePath: first })],
-    snapshot: Result.getOrThrow(GenerationSnapshot.fromLoadedLeaves([])),
-  });
-  const pending = SyncState.add(SyncState.empty, [
-    EntryPoint.Kind.Impl({ relativePath: second }),
-  ]);
-  expect(validated(phase, pending)).toEqual(
-    expect.arrayContaining([first, second]),
-  );
-  expect(validated(phase, SyncState.empty)).toEqual([first]);
-  expect(
-    SyncState.isDirty(
+    const failed = ImplModulePath.make("failed.impl.ts");
+    Assert.equals(
+      validated(
+        SyncState.Phase.Incremental({
+          snapshot,
+          failed: [EntryPoint.Kind.Impl({ relativePath: failed })],
+        }),
+        pending,
+      ),
+      [failed],
+    );
+    for (const work of [
+      SyncState.full(SyncState.empty),
       SyncState.add(SyncState.empty, [
-        EntryPoint.Kind.Auth({ relativePath: "auth.ts" }),
+        EntryPoint.Kind.Impl({ relativePath: failed }),
       ]),
-    ),
-  ).toBe(true);
-});
+      SyncState.add(SyncState.empty, [
+        EntryPoint.Kind.Spec({
+          relativePath: SpecModulePath.make("notes.spec.ts"),
+        }),
+      ]),
+    ]) {
+      Assert.equals(SyncState.reconcile(work), work);
+    }
+    const optional = EntryPoint.Kind.Http({ relativePath: "http.ts" });
+    Assert.strictEquals(
+      SyncState.add(pending, [optional]).work._tag,
+      "Reconcile",
+    );
+    Assert.strictEquals(
+      HashSet.has(SyncState.add(pending, [optional]).optional, "Http"),
+      true,
+    );
+    Assert.strictEquals(
+      SyncState.add(pending, [EntryPoint.Kind.Impl({ relativePath: failed })])
+        .work._tag,
+      "Impls",
+    );
+  });
 
-it("coalesces dependency-aware declarations and impls without mutating previous work", () => {
-  const spec = EntryPoint.Kind.Spec({
-    relativePath: SpecModulePath.make("notes.spec.ts"),
+  yield* Test.fn(
+    "full work subsumes impl work but preserves independent optional cleanup",
+  )(() => {
+    const pending = SyncState.add(SyncState.empty, [
+      EntryPoint.Kind.Http({ relativePath: "http.ts" }),
+      EntryPoint.Kind.Impl({
+        relativePath: ImplModulePath.make("notes.impl.ts"),
+      }),
+    ]);
+    const full = SyncState.add(pending, [EntryPoint.Kind.Config()]);
+    Assert.strictEquals(full.work._tag, "Full");
+    Assert.strictEquals(HashSet.has(full.optional, "Http"), true);
+    Assert.strictEquals(
+      SyncState.add(full, [
+        EntryPoint.Kind.Impl({
+          relativePath: ImplModulePath.make("other.impl.ts"),
+        }),
+      ]).work._tag,
+      "Full",
+    );
+    Assert.strictEquals(pending.work._tag, "Impls");
   });
-  const table = EntryPoint.Kind.Table({
-    relativePath: TableModulePath.make("tables/notes.ts"),
-  });
-  const impl = ImplModulePath.make("notes.impl.ts");
-  const first = SyncState.add(SyncState.empty, [spec]);
-  const pending = SyncState.add(first, [
-    spec,
-    table,
-    EntryPoint.Kind.Impl({ relativePath: impl }),
-    EntryPoint.Kind.Http({ relativePath: "http.ts" }),
-  ]);
-  assert(SyncState.Work.$is("Declarations")(first.work));
-  assert(SyncState.Work.$is("Declarations")(pending.work));
-  expect(first.work.entries).toEqual([spec]);
-  expect(pending.work.entries).toHaveLength(2);
-  expect(pending.work.entries).toEqual(expect.arrayContaining([spec, table]));
-  expect(pending.work.paths).toEqual([impl]);
-  expect(HashSet.has(pending.optional, "Http")).toBe(true);
-  const ready = SyncState.Phase.Incremental({
-    failed: [],
-    snapshot: Result.getOrThrow(GenerationSnapshot.fromLoadedLeaves([])),
-  });
-  const operation = SyncState.plan(ready, pending);
-  assert(SyncState.Operation.$is("Update")(operation));
-  expect(operation.declarations).toEqual(pending.work.entries);
-  expect(operation.snapshot).toBe(ready.snapshot);
-  expect(operation.paths).toEqual([impl]);
-  expect(validated(ready, pending)).toEqual([impl]);
-  expect(SyncState.full(pending).work._tag).toBe("Full");
-  expect(SyncState.add(SyncState.full(pending), [spec]).work._tag).toBe("Full");
-  expect(SyncState.add(pending, [], true).work._tag).toBe("Full");
-});
 
-it("keeps the snapshot after a failed update and retries its declarations with later work", () => {
-  const snapshot = Result.getOrThrow(GenerationSnapshot.fromLoadedLeaves([]));
-  const spec = EntryPoint.Kind.Spec({
-    relativePath: SpecModulePath.make("notes.spec.ts"),
+  yield* Test.fn(
+    "requires full generation until bootstrap or full-sync recovery succeeds",
+  )(() => {
+    Assert.strictEquals(
+      SyncState.Operation.$is("Generate")(
+        SyncState.plan(SyncState.Phase.Bootstrapping(), SyncState.empty),
+      ),
+      true,
+    );
+    Assert.strictEquals(
+      SyncState.Operation.$is("Generate")(
+        SyncState.plan(SyncState.Phase.NeedsFullSync(), SyncState.empty),
+      ),
+      true,
+    );
+    const incremental = SyncState.Phase.Incremental({
+      failed: [],
+      snapshot: Result.getOrThrow(GenerationSnapshot.fromLoadedLeaves([])),
+    });
+    Assert.strictEquals(
+      SyncState.plan(incremental, SyncState.empty)._tag,
+      "Validate",
+    );
+    Assert.strictEquals(
+      SyncState.Operation.$is("Generate")(
+        SyncState.plan(incremental, SyncState.full(SyncState.empty)),
+      ),
+      true,
+    );
   });
-  const impl = ImplModulePath.make("notes.impl.ts");
-  const next = SyncState.transition(
-    SyncState.Outcome.UpdateFailed({
-      snapshot,
-      declarations: [spec],
-      paths: [impl],
-    }),
+
+  yield* Test.fn("revalidates failed implementations alongside new work")(
+    () => {
+      const first = ImplModulePath.make("first.impl.ts");
+      const second = ImplModulePath.make("second.impl.ts");
+      const phase = SyncState.Phase.Incremental({
+        failed: [EntryPoint.Kind.Impl({ relativePath: first })],
+        snapshot: Result.getOrThrow(GenerationSnapshot.fromLoadedLeaves([])),
+      });
+      const pending = SyncState.add(SyncState.empty, [
+        EntryPoint.Kind.Impl({ relativePath: second }),
+      ]);
+      Assert.containsAll(validated(phase, pending), [first, second]);
+      Assert.equals(validated(phase, SyncState.empty), [first]);
+      Assert.strictEquals(
+        SyncState.isDirty(
+          SyncState.add(SyncState.empty, [
+            EntryPoint.Kind.Auth({ relativePath: "auth.ts" }),
+          ]),
+        ),
+        true,
+      );
+    },
   );
-  assert(SyncState.Phase.$is("Incremental")(next));
-  expect(SyncState.needsDeploymentNotification(next)).toBe(true);
-  expect(SyncState.plan(next, SyncState.empty)).toEqual(
-    SyncState.Operation.Update({
-      snapshot,
-      declarations: [spec],
-      paths: [impl],
-    }),
-  );
+
+  yield* Test.fn(
+    "coalesces dependency-aware declarations and impls without mutating previous work",
+  )(() => {
+    const spec = EntryPoint.Kind.Spec({
+      relativePath: SpecModulePath.make("notes.spec.ts"),
+    });
+    const table = EntryPoint.Kind.Table({
+      relativePath: TableModulePath.make("tables/notes.ts"),
+    });
+    const impl = ImplModulePath.make("notes.impl.ts");
+    const first = SyncState.add(SyncState.empty, [spec]);
+    const pending = SyncState.add(first, [
+      spec,
+      table,
+      EntryPoint.Kind.Impl({ relativePath: impl }),
+      EntryPoint.Kind.Http({ relativePath: "http.ts" }),
+    ]);
+    Assert.ok(SyncState.Work.$is("Declarations")(first.work));
+    Assert.ok(SyncState.Work.$is("Declarations")(pending.work));
+    Assert.equals(first.work.entries, [spec]);
+    Assert.strictEquals(pending.work.entries.length, 2);
+    Assert.containsAll(pending.work.entries, [spec, table]);
+    Assert.equals(pending.work.paths, [impl]);
+    Assert.strictEquals(HashSet.has(pending.optional, "Http"), true);
+    const ready = SyncState.Phase.Incremental({
+      failed: [],
+      snapshot: Result.getOrThrow(GenerationSnapshot.fromLoadedLeaves([])),
+    });
+    const operation = SyncState.plan(ready, pending);
+    Assert.ok(SyncState.Operation.$is("Update")(operation));
+    Assert.equals(operation.declarations, pending.work.entries);
+    Assert.strictEquals(operation.snapshot, ready.snapshot);
+    Assert.equals(operation.paths, [impl]);
+    Assert.equals(validated(ready, pending), [impl]);
+    Assert.strictEquals(SyncState.full(pending).work._tag, "Full");
+    Assert.strictEquals(
+      SyncState.add(SyncState.full(pending), [spec]).work._tag,
+      "Full",
+    );
+    Assert.strictEquals(SyncState.add(pending, [], true).work._tag, "Full");
+  });
+
+  yield* Test.fn(
+    "keeps the snapshot after a failed update and retries its declarations with later work",
+  )(() => {
+    const snapshot = Result.getOrThrow(GenerationSnapshot.fromLoadedLeaves([]));
+    const spec = EntryPoint.Kind.Spec({
+      relativePath: SpecModulePath.make("notes.spec.ts"),
+    });
+    const impl = ImplModulePath.make("notes.impl.ts");
+    const next = SyncState.transition(
+      SyncState.Outcome.UpdateFailed({
+        snapshot,
+        declarations: [spec],
+        paths: [impl],
+      }),
+    );
+    Assert.ok(SyncState.Phase.$is("Incremental")(next));
+    Assert.strictEquals(SyncState.needsDeploymentNotification(next), true);
+    Assert.equals(
+      SyncState.plan(next, SyncState.empty),
+      SyncState.Operation.Update({
+        snapshot,
+        declarations: [spec],
+        paths: [impl],
+      }),
+    );
+  });
 });

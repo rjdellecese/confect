@@ -1,7 +1,9 @@
+import * as Formatter from "effect/Formatter";
+import { Assert, Test } from "effect/testing";
 import { pipe } from "effect/Function";
 import * as Option from "effect/Option";
 import * as String from "effect/String";
-import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 import * as Bundler from "@confect/cli/Bundler";
 import * as Schema from "effect/Schema";
 import type { LeafModule } from "@confect/cli/LeafModule";
@@ -10,7 +12,6 @@ import { assemblyNodesFromLeaves } from "@confect/cli/SpecAssemblyNode";
 import * as templates from "@confect/cli/templates";
 import { FunctionSpec, GroupSpec, Refs, Spec } from "@confect/core";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { assert, expect, it, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -28,13 +29,14 @@ const compile = Effect.fnUntraced(function* (
   ...args: Array<string>
 ) {
   const spawner = yield* ChildProcessSpawner;
+  const path = yield* Path.Path;
   const compiler = yield* spawner.spawn(
     ChildProcess.make(process.execPath, [
-      fileURLToPath(
-        new URL(
-          "dist/effect-tsgo.cjs",
-          import.meta.resolve("@effect/tsgo/package.json"),
+      path.resolve(
+        path.dirname(
+          createRequire(import.meta.url).resolve("@effect/tsgo/package.json"),
         ),
+        "dist/effect-tsgo.cjs",
       ),
       "tsrs",
       "-p",
@@ -44,7 +46,7 @@ const compile = Effect.fnUntraced(function* (
   );
   const output = yield* compiler.all.pipe(Stream.decodeText(), Stream.mkString);
   const status = yield* compiler.exitCode;
-  assert.strictEqual(status, 0, output);
+  Assert.strictEquals(status, 0, output);
 });
 
 const leafAt = (pathSegments: [string, ...Array<string>]): LeafModule => {
@@ -58,20 +60,41 @@ const leafAt = (pathSegments: [string, ...Array<string>]): LeafModule => {
   };
 };
 
-it.effect(
-  "exports the mutation-only signing service in generated services",
-  () =>
-    Effect.gen(function* () {
-      const code = yield* templates.services({ schemaImportPath: "./schema" });
-      expect(code).toContain("MutationAuth as MutationAuth_");
-      expect(code).toContain(
-        "export const MutationAuth = MutationAuth_.MutationAuth;",
-      );
-      expect(code).toContain(
-        "export type MutationAuth = typeof MutationAuth.Identifier;",
-      );
-    }),
-);
+const rootDependencyLines = (code: string) =>
+  Array.filter(String.split(code, "\n"), (line) =>
+    /^import \w+Dependencies from /i.test(line),
+  );
+
+const registryFor = (
+  spec: GroupSpec.AnyWithProps,
+  rootDependenciesImportPaths: RootDependencies.Paths,
+) =>
+  templates.registeredFunctionsForGroup({
+    spec,
+    tableNamesImportPath: "../tableNames",
+    specImportPath: "../../notes.spec",
+    implImportPath: "../../notes.impl",
+    rootDependenciesImportPaths,
+  });
+
+const lookupRef = (
+  refs: unknown,
+  path: ReadonlyArray<string>,
+): Record.ReadonlyRecord<string, unknown> => {
+  const ref = Array.reduce(path, refs, (parent, segment) => {
+    Assert.ok(Predicate.isObject(parent));
+    return parent[segment];
+  });
+  Assert.ok(Predicate.isObject(ref));
+  return ref;
+};
+
+const names = (prefix: string, count: number) =>
+  Array.makeBy(
+    count,
+    (index) =>
+      `${prefix}${pipe(globalThis.String(index + 1), String.padStart(3, "0"))}`,
+  );
 
 const registrationDoc = `/**
  * Registration tree consumed by the generated Convex entry point. Implement
@@ -92,29 +115,30 @@ const noRootDependencies: RootDependencies.Paths = {
   nodeAction: Option.none(),
 };
 
-const rootDependencyLines = (code: string) =>
-  Array.filter(String.split(code, "\n"), (line) =>
-    /^import \w+Dependencies from /i.test(line),
-  );
-
-const registryFor = (
-  spec: GroupSpec.AnyWithProps,
-  rootDependenciesImportPaths: RootDependencies.Paths,
-) =>
-  templates.registeredFunctionsForGroup({
-    spec,
-    tableNamesImportPath: "../tableNames",
-    specImportPath: "../../notes.spec",
-    implImportPath: "../../notes.impl",
-    rootDependenciesImportPaths,
+export default Test.root("templates")(function* () {
+  yield* Test.test(
+    "exports the mutation-only signing service in generated services",
+  )(function* () {
+    const code = yield* templates.services({ schemaImportPath: "./schema" });
+    Assert.includes(code, "MutationAuth as MutationAuth_");
+    Assert.includes(
+      code,
+      "export const MutationAuth = MutationAuth_.MutationAuth;",
+    );
+    Assert.includes(
+      code,
+      "export type MutationAuth = typeof MutationAuth.Identifier;",
+    );
   });
 
-it("emits the server builders unchanged without root dependencies", () => {
-  expect(
-    templates.serverBuilders({
-      rootDependenciesImportPaths: noRootDependencies,
-    }),
-  ).toBe(`import * as FunctionImpl_ from "@confect/server/FunctionImpl";
+  yield* Test.fn(
+    "emits the server builders unchanged without root dependencies",
+  )(() => {
+    Assert.strictEquals(
+      templates.serverBuilders({
+        rootDependenciesImportPaths: noRootDependencies,
+      }),
+      `import * as FunctionImpl_ from "@confect/server/FunctionImpl";
 import * as MiddlewareImpl_ from "@confect/server/MiddlewareImpl";
 import type schema from "./schema";
 
@@ -143,18 +167,22 @@ export const FunctionImpl = FunctionImpl_.builder<typeof schema>();
  * @category constructors
  */
 export const MiddlewareImpl = MiddlewareImpl_.builder<typeof schema>();
-`);
-});
-
-it("binds the group builders to the root dependencies through a type-only import", () => {
-  const code = templates.serverBuilders({
-    rootDependenciesImportPaths: {
-      ...noRootDependencies,
-      all: Option.some("../dependencies"),
-    },
+`,
+    );
   });
-  expect(code)
-    .toBe(`import * as FunctionImpl_ from "@confect/server/FunctionImpl";
+
+  yield* Test.fn(
+    "binds the group builders to the root dependencies through a type-only import",
+  )(() => {
+    const code = templates.serverBuilders({
+      rootDependenciesImportPaths: {
+        ...noRootDependencies,
+        all: Option.some("../dependencies"),
+      },
+    });
+    Assert.strictEquals(
+      code,
+      `import * as FunctionImpl_ from "@confect/server/FunctionImpl";
 import * as GroupImpl_ from "@confect/server/GroupImpl";
 import * as MiddlewareImpl_ from "@confect/server/MiddlewareImpl";
 import type rootDependencies from "../dependencies";
@@ -187,188 +215,204 @@ export const FunctionImpl = FunctionImpl_.builder<typeof schema>();
  * @category constructors
  */
 export const MiddlewareImpl = MiddlewareImpl_.builder<typeof schema>();
-`);
-  expect(code).not.toContain("export * as GroupImpl from");
-});
-
-it("binds the function builder to each function type's root dependencies through type-only imports", () => {
-  const withoutAll = templates.serverBuilders({
-    rootDependenciesImportPaths: {
-      ...noRootDependencies,
-      query: Option.some("../dependencies.query"),
-      nodeAction: Option.some("../dependencies.nodeAction"),
-    },
+`,
+    );
+    Assert.notIncludes(code, "export * as GroupImpl from");
   });
-  expect(withoutAll)
-    .toContain(`import * as MiddlewareImpl_ from "@confect/server/MiddlewareImpl";
+
+  yield* Test.fn(
+    "binds the function builder to each function type's root dependencies through type-only imports",
+  )(() => {
+    const withoutAll = templates.serverBuilders({
+      rootDependenciesImportPaths: {
+        ...noRootDependencies,
+        query: Option.some("../dependencies.query"),
+        nodeAction: Option.some("../dependencies.nodeAction"),
+      },
+    });
+    Assert.includes(
+      withoutAll,
+      `import * as MiddlewareImpl_ from "@confect/server/MiddlewareImpl";
 import type queryDependencies from "../dependencies.query";
 import type nodeActionDependencies from "../dependencies.nodeAction";
 import type * as Layer from "effect/Layer";
 import type schema from "./schema";
-`);
-  expect(withoutAll).toContain(
-    "export const GroupImpl = GroupImpl_.builder<Layer.Layer<never>, { readonly query: typeof queryDependencies; readonly nodeAction: typeof nodeActionDependencies; }>();",
-  );
-  expect(withoutAll)
-    .toContain(` * the services of the root dependencies: those every function in the group gets from
- * \`confect/dependencies.query.ts\` or \`confect/dependencies.nodeAction.ts\`.`);
-  expect(withoutAll).toContain(
-    "export const FunctionImpl = FunctionImpl_.builder<typeof schema, { readonly query: typeof queryDependencies; readonly nodeAction: typeof nodeActionDependencies; }>();",
-  );
+`,
+    );
+    Assert.includes(
+      withoutAll,
+      "export const GroupImpl = GroupImpl_.builder<Layer.Layer<never>, { readonly query: typeof queryDependencies; readonly nodeAction: typeof nodeActionDependencies; }>();",
+    );
+    Assert.includes(
+      withoutAll,
+      ` * the services of the root dependencies: those every function in the group gets from
+ * \`confect/dependencies.query.ts\` or \`confect/dependencies.nodeAction.ts\`.`,
+    );
+    Assert.includes(
+      withoutAll,
+      "export const FunctionImpl = FunctionImpl_.builder<typeof schema, { readonly query: typeof queryDependencies; readonly nodeAction: typeof nodeActionDependencies; }>();",
+    );
 
-  const withEvery = templates.serverBuilders({
-    rootDependenciesImportPaths: {
-      all: Option.some("../dependencies"),
-      query: Option.some("../dependencies.query"),
-      mutation: Option.some("../dependencies.mutation"),
-      action: Option.some("../dependencies.action"),
-      nodeAction: Option.some("../dependencies.nodeAction"),
-    },
-  });
-  expect(withEvery)
-    .toContain(`import type rootDependencies from "../dependencies";
+    const withEvery = templates.serverBuilders({
+      rootDependenciesImportPaths: {
+        all: Option.some("../dependencies"),
+        query: Option.some("../dependencies.query"),
+        mutation: Option.some("../dependencies.mutation"),
+        action: Option.some("../dependencies.action"),
+        nodeAction: Option.some("../dependencies.nodeAction"),
+      },
+    });
+    Assert.includes(
+      withEvery,
+      `import type rootDependencies from "../dependencies";
 import type queryDependencies from "../dependencies.query";
 import type mutationDependencies from "../dependencies.mutation";
 import type actionDependencies from "../dependencies.action";
 import type nodeActionDependencies from "../dependencies.nodeAction";
 import type schema from "./schema";
-`);
-  expect(withEvery).toContain(
-    "export const GroupImpl = GroupImpl_.builder<typeof rootDependencies, { readonly query: typeof queryDependencies; readonly mutation: typeof mutationDependencies; readonly action: typeof actionDependencies; readonly nodeAction: typeof nodeActionDependencies; }>();",
-  );
-  expect(withEvery).toContain(
-    "export const FunctionImpl = FunctionImpl_.builder<typeof schema, { readonly query: typeof queryDependencies; readonly mutation: typeof mutationDependencies; readonly action: typeof actionDependencies; readonly nodeAction: typeof nodeActionDependencies; }>();",
-  );
-  expect(withEvery).not.toMatch(
-    /^import (?!type |\* as \w+_ from "@confect\/server\/)/m,
-  );
-});
+`,
+    );
+    Assert.includes(
+      withEvery,
+      "export const GroupImpl = GroupImpl_.builder<typeof rootDependencies, { readonly query: typeof queryDependencies; readonly mutation: typeof mutationDependencies; readonly action: typeof actionDependencies; readonly nodeAction: typeof nodeActionDependencies; }>();",
+    );
+    Assert.includes(
+      withEvery,
+      "export const FunctionImpl = FunctionImpl_.builder<typeof schema, { readonly query: typeof queryDependencies; readonly mutation: typeof mutationDependencies; readonly action: typeof actionDependencies; readonly nodeAction: typeof nodeActionDependencies; }>();",
+    );
+    Assert.notMatch(
+      withEvery,
+      /^import (?!type |\* as \w+_ from "@confect\/server\/)/m,
+    );
+  });
 
-it.effect(
-  "imports into a registry only the root dependencies for its runtime and its function types",
-  () =>
-    Effect.gen(function* () {
-      const every: RootDependencies.Paths = {
-        all: Option.some("../../dependencies"),
-        query: Option.some("../../dependencies.query"),
-        mutation: Option.some("../../dependencies.mutation"),
-        action: Option.some("../../dependencies.action"),
-        nodeAction: Option.some("../../dependencies.nodeAction"),
-      };
-      const query = FunctionSpec.publicQuery({
-        name: "get",
-        returns: () => Schema.String,
-      });
-      const mutation = FunctionSpec.publicMutation({
-        name: "set",
-        returns: () => Schema.String,
-      });
-      const action = FunctionSpec.publicAction({
-        name: "run",
-        returns: () => Schema.String,
-      });
-      const nodeAction = FunctionSpec.publicNodeAction({
-        name: "run",
-        returns: () => Schema.String,
-      });
+  yield* Test.test(
+    "imports into a registry only the root dependencies for its runtime and its function types",
+  )(function* () {
+    const every: RootDependencies.Paths = {
+      all: Option.some("../../dependencies"),
+      query: Option.some("../../dependencies.query"),
+      mutation: Option.some("../../dependencies.mutation"),
+      action: Option.some("../../dependencies.action"),
+      nodeAction: Option.some("../../dependencies.nodeAction"),
+    };
+    const query = FunctionSpec.publicQuery({
+      name: "get",
+      returns: () => Schema.String,
+    });
+    const mutation = FunctionSpec.publicMutation({
+      name: "set",
+      returns: () => Schema.String,
+    });
+    const action = FunctionSpec.publicAction({
+      name: "run",
+      returns: () => Schema.String,
+    });
+    const nodeAction = FunctionSpec.publicNodeAction({
+      name: "run",
+      returns: () => Schema.String,
+    });
 
-      const convex = yield* registryFor(
-        GroupSpec.make()
-          .addFunction(query)
-          .addFunction(mutation)
-          .addFunction(action),
-        every,
-      );
-      expect(rootDependencyLines(convex)).toEqual([
-        'import rootDependencies from "../../dependencies";',
-        'import queryDependencies from "../../dependencies.query";',
-        'import mutationDependencies from "../../dependencies.mutation";',
-        'import actionDependencies from "../../dependencies.action";',
-      ]);
-      expect(convex).toContain(
-        "(tableNames, groupLayer, { all: rootDependencies, query: queryDependencies, mutation: mutationDependencies, action: actionDependencies });",
-      );
-      expect(convex).not.toContain("nodeAction");
+    const convex = yield* registryFor(
+      GroupSpec.make()
+        .addFunction(query)
+        .addFunction(mutation)
+        .addFunction(action),
+      every,
+    );
+    Assert.equals(rootDependencyLines(convex), [
+      'import rootDependencies from "../../dependencies";',
+      'import queryDependencies from "../../dependencies.query";',
+      'import mutationDependencies from "../../dependencies.mutation";',
+      'import actionDependencies from "../../dependencies.action";',
+    ]);
+    Assert.includes(
+      convex,
+      "(tableNames, groupLayer, { all: rootDependencies, query: queryDependencies, mutation: mutationDependencies, action: actionDependencies });",
+    );
+    Assert.notIncludes(convex, "nodeAction");
 
-      const actionsOnly = yield* registryFor(
-        GroupSpec.make().addFunction(action),
-        every,
-      );
-      expect(rootDependencyLines(actionsOnly)).toEqual([
-        'import rootDependencies from "../../dependencies";',
-        'import actionDependencies from "../../dependencies.action";',
-      ]);
-      expect(actionsOnly).toContain(
-        "([], groupLayer, { all: rootDependencies, action: actionDependencies });",
-      );
+    const actionsOnly = yield* registryFor(
+      GroupSpec.make().addFunction(action),
+      every,
+    );
+    Assert.equals(rootDependencyLines(actionsOnly), [
+      'import rootDependencies from "../../dependencies";',
+      'import actionDependencies from "../../dependencies.action";',
+    ]);
+    Assert.includes(
+      actionsOnly,
+      "([], groupLayer, { all: rootDependencies, action: actionDependencies });",
+    );
 
-      const node = yield* registryFor(
-        GroupSpec.makeNode().addFunction(nodeAction),
-        every,
-      );
-      expect(rootDependencyLines(node)).toEqual([
-        'import rootDependencies from "../../dependencies";',
-        'import nodeActionDependencies from "../../dependencies.nodeAction";',
-      ]);
-      expect(node).toContain(
-        "(groupLayer, { all: rootDependencies, nodeAction: nodeActionDependencies });",
-      );
-      expect(node).not.toContain("dependencies.action");
+    const node = yield* registryFor(
+      GroupSpec.makeNode().addFunction(nodeAction),
+      every,
+    );
+    Assert.equals(rootDependencyLines(node), [
+      'import rootDependencies from "../../dependencies";',
+      'import nodeActionDependencies from "../../dependencies.nodeAction";',
+    ]);
+    Assert.includes(
+      node,
+      "(groupLayer, { all: rootDependencies, nodeAction: nodeActionDependencies });",
+    );
+    Assert.notIncludes(node, "dependencies.action");
 
-      const withoutAll = yield* registryFor(
-        GroupSpec.make().addFunction(query),
-        { ...every, all: Option.none() },
-      );
-      expect(rootDependencyLines(withoutAll)).toEqual([
-        'import queryDependencies from "../../dependencies.query";',
-      ]);
-      expect(withoutAll).toContain(
-        "(tableNames, groupLayer, { query: queryDependencies });",
-      );
+    const withoutAll = yield* registryFor(GroupSpec.make().addFunction(query), {
+      ...every,
+      all: Option.none(),
+    });
+    Assert.equals(rootDependencyLines(withoutAll), [
+      'import queryDependencies from "../../dependencies.query";',
+    ]);
+    Assert.includes(
+      withoutAll,
+      "(tableNames, groupLayer, { query: queryDependencies });",
+    );
 
-      const unused = yield* registryFor(GroupSpec.make().addFunction(query), {
-        ...noRootDependencies,
-        mutation: Option.some("../../dependencies.mutation"),
-        nodeAction: Option.some("../../dependencies.nodeAction"),
-      });
-      expect(rootDependencyLines(unused)).toEqual([]);
-      expect(unused).toContain("(tableNames, groupLayer);");
+    const unused = yield* registryFor(GroupSpec.make().addFunction(query), {
+      ...noRootDependencies,
+      mutation: Option.some("../../dependencies.mutation"),
+      nodeAction: Option.some("../../dependencies.nodeAction"),
+    });
+    Assert.equals(rootDependencyLines(unused), []);
+    Assert.includes(unused, "(tableNames, groupLayer);");
 
-      const emptyNode = yield* registryFor(GroupSpec.makeNode(), {
-        ...noRootDependencies,
-        nodeAction: Option.some("../../dependencies.nodeAction"),
-      });
-      expect(rootDependencyLines(emptyNode)).toEqual([]);
-      expect(emptyNode).toContain("(groupLayer);");
-    }),
-);
+    const emptyNode = yield* registryFor(GroupSpec.makeNode(), {
+      ...noRootDependencies,
+      nodeAction: Option.some("../../dependencies.nodeAction"),
+    });
+    Assert.equals(rootDependencyLines(emptyNode), []);
+    Assert.includes(emptyNode, "(groupLayer);");
+  });
 
-it.effect.each([
-  {
-    variant: "Node",
-    spec: GroupSpec.makeNode(),
-    imports: 'import { RegisteredNodeFunction } from "@confect/server/node";',
-    registration: (rootDependenciesArgument: string) =>
-      `${registrationDoc}
+  for (const { variant, spec, imports, registration } of [
+    {
+      variant: "Node",
+      spec: GroupSpec.makeNode(),
+      imports: 'import { RegisteredNodeFunction } from "@confect/server/node";',
+      registration: (rootDependenciesArgument: string) =>
+        `${registrationDoc}
 export default RegisteredNodeFunction.buildForGroup<${specType}>(groupLayer${rootDependenciesArgument});`,
-  },
-  {
-    variant: "non-forwarding",
-    spec: GroupSpec.make(),
-    imports: 'import { RegisteredFunctions } from "@confect/server";',
-    registration: (rootDependenciesArgument: string) =>
-      `${registrationDoc}
+    },
+    {
+      variant: "non-forwarding",
+      spec: GroupSpec.make(),
+      imports: 'import { RegisteredFunctions } from "@confect/server";',
+      registration: (rootDependenciesArgument: string) =>
+        `${registrationDoc}
 export default RegisteredFunctions.buildForGroup<${specType}>([], groupLayer${rootDependenciesArgument});`,
-  },
-  {
-    variant: "forwarding",
-    spec: GroupSpec.make().addFunction(
-      FunctionSpec.publicQuery({ name: "get", returns: () => Schema.String }),
-    ),
-    imports: `import { ConvexFunctionDefinitions, RegisteredConvexFunction, type RegisteredFunctions } from "@confect/server";
+    },
+    {
+      variant: "forwarding",
+      spec: GroupSpec.make().addFunction(
+        FunctionSpec.publicQuery({ name: "get", returns: () => Schema.String }),
+      ),
+      imports: `import { ConvexFunctionDefinitions, RegisteredConvexFunction, type RegisteredFunctions } from "@confect/server";
 import tableNames from "../tableNames";`,
-    registration: (rootDependenciesArgument: string) =>
-      `const forward = <Ctx, Args, Returns>(handler: (ctx: Ctx, args: Args) => Promise<Returns>) => (ctx: Ctx, args: Args) => handler(ctx, args);
+      registration: (rootDependenciesArgument: string) =>
+        `const forward = <Ctx, Args, Returns>(handler: (ctx: Ctx, args: Args) => Promise<Returns>) => (ctx: Ctx, args: Args) => handler(ctx, args);
 
 const definitions = ConvexFunctionDefinitions.buildForGroup<${specType}>(tableNames, groupLayer${rootDependenciesArgument});
 
@@ -376,34 +420,40 @@ ${registrationDoc}
 export default {
 ["get"]: RegisteredConvexFunction.register({ ...definitions["get"], handler: forward(definitions["get"].handler) }),
 } as RegisteredFunctions.FromGroupSpec<${specType}>;`,
-  },
-])(
-  "passes the root dependencies to the $variant registry only when the application has them",
-  ({ spec, imports, registration }) =>
-    Effect.gen(function* () {
+    },
+  ]) {
+    yield* Test.test(
+      `passes the root dependencies to the ${variant} registry only when the application has them`,
+    )(function* () {
       const without = yield* registryFor(spec, noRootDependencies);
-      expect(without).toBe(`${imports}
+      Assert.strictEquals(
+        without,
+        `${imports}
 import groupLayer from "../../notes.impl";
 
 ${registration("")}
-`);
+`,
+      );
       const withRootDependencies = yield* registryFor(spec, {
         ...noRootDependencies,
         all: Option.some("../../dependencies"),
       });
-      expect(withRootDependencies).toBe(`${imports}
+      Assert.strictEquals(
+        withRootDependencies,
+        `${imports}
 import groupLayer from "../../notes.impl";
 import rootDependencies from "../../dependencies";
 
 ${registration(", { all: rootDependencies }")}
-`);
-    }),
-);
+`,
+      );
+    });
+  }
 
-it.effect.each([false, true])(
-  "keeps handler forwarding local only for isolate groups (useNode=%s)",
-  (useNode) =>
-    Effect.gen(function* () {
+  for (const useNode of [false, true]) {
+    yield* Test.test(
+      `keeps handler forwarding local only for isolate groups (useNode=${useNode})`,
+    )(function* () {
       const code = yield* templates.registeredFunctionsForGroup({
         spec: useNode
           ? GroupSpec.makeNode()
@@ -418,234 +468,223 @@ it.effect.each([false, true])(
         implImportPath: "../../notes.impl",
         rootDependenciesImportPaths: noRootDependencies,
       });
-      expect(code).toContain('import groupLayer from "../../notes.impl";');
-      expect(code).toContain('typeof import("../../notes.spec")["default"]');
+      Assert.includes(code, 'import groupLayer from "../../notes.impl";');
+      Assert.includes(code, 'typeof import("../../notes.spec")["default"]');
       if (useNode) {
-        expect(code).toContain("RegisteredNodeFunction.buildForGroup");
-        expect(code).not.toContain(
+        Assert.includes(code, "RegisteredNodeFunction.buildForGroup");
+        Assert.notIncludes(
+          code,
           "=> (ctx: Ctx, args: Args) => handler(ctx, args)",
         );
       } else {
-        expect(code).toContain(
+        Assert.includes(
+          code,
           'as RegisteredFunctions.FromGroupSpec<typeof import("../../notes.spec")["default"]>',
         );
-        expect(code).toContain(
+        Assert.includes(
+          code,
           "=> (ctx: Ctx, args: Args) => handler(ctx, args)",
         );
-        expect(code).toContain(
+        Assert.includes(
+          code,
           'RegisteredConvexFunction.register({ ...definitions["get"], handler: forward(definitions["get"].handler) })',
         );
-        expect(code).not.toContain("forwardHandlers");
-        expect(code).not.toContain("Match");
-        expect(code).not.toContain("Record");
-        expect(code).not.toContain("queryGeneric");
-        expect(code).not.toContain('from "convex/server"');
-        expect(code).not.toContain("const register =");
-        expect(code).not.toContain("RegisteredNodeFunction");
+        Assert.notIncludes(code, "forwardHandlers");
+        Assert.notIncludes(code, "Match");
+        Assert.notIncludes(code, "Record");
+        Assert.notIncludes(code, "queryGeneric");
+        Assert.notIncludes(code, 'from "convex/server"');
+        Assert.notIncludes(code, "const register =");
+        Assert.notIncludes(code, "RegisteredNodeFunction");
       }
-    }),
-);
+    });
+  }
 
-it.effect(
-  "emits nested direct bindings without evaluating schemas or wrapping native handlers",
-  () =>
-    Effect.gen(function* () {
-      let evaluations = 0;
-      const native = queryGeneric(() => "native");
-      const spec = GroupSpec.addGroupsAt(GroupSpec.make(), {
-        _tag: GroupSpec.make()
-          .addFunction(
-            FunctionSpec.internalMutation({
-              name: "set",
-              returns: () => {
-                evaluations++;
-                return Schema.String;
-              },
-            }),
-          )
-          .addFunction(
-            FunctionSpec.convexPublicQuery<typeof native>()("native"),
-          ),
-      });
-      const code = yield* templates.registeredFunctionsForGroup({
-        spec,
-        tableNamesImportPath: "../tableNames",
-        specImportPath: "../../notes.spec",
-        implImportPath: "../../notes.impl",
-        rootDependenciesImportPaths: noRootDependencies,
-      });
-      expect(evaluations).toBe(0);
-      expect(code).toContain('["_tag"]: {');
-      expect(code).toContain(
-        '["set"]: RegisteredConvexFunction.register({ ...definitions["_tag"]["set"], handler: forward(definitions["_tag"]["set"].handler) })',
-      );
-      expect(code).toContain(
-        '["native"]: definitions["_tag"]["native"].handler',
-      );
-      expect(code).not.toContain('forward(definitions["_tag"]["native"]');
-      expect(code).not.toContain("effect/");
-    }),
-);
-
-it.effect.each([
-  GroupSpec.make(),
-  GroupSpec.make().addFunction(
-    FunctionSpec.convexPublicQuery<ReturnType<typeof queryGeneric>>()("native"),
-  ),
-])(
-  "uses the fixed builder when there are no Confect handlers to forward",
-  (spec) =>
-    Effect.gen(function* () {
-      const code = yield* templates.registeredFunctionsForGroup({
-        spec,
-        tableNamesImportPath: "../tableNames",
-        specImportPath: "../../notes.spec",
-        implImportPath: "../../notes.impl",
-        rootDependenciesImportPaths: noRootDependencies,
-      });
-      expect(code).toContain("RegisteredFunctions.buildForGroup<");
-      expect(code).not.toContain("const forward");
-      expect(code).not.toContain("RegisteredConvexFunction");
-    }),
-);
-
-const lookupRef = (
-  refs: unknown,
-  path: ReadonlyArray<string>,
-): Record.ReadonlyRecord<string, unknown> => {
-  const ref = Array.reduce(path, refs, (parent, segment) => {
-    assert(Predicate.isObject(parent));
-    return parent[segment];
+  yield* Test.test(
+    "emits nested direct bindings without evaluating schemas or wrapping native handlers",
+  )(function* () {
+    let evaluations = 0;
+    const native = queryGeneric(() => "native");
+    const spec = GroupSpec.addGroupsAt(GroupSpec.make(), {
+      _tag: GroupSpec.make()
+        .addFunction(
+          FunctionSpec.internalMutation({
+            name: "set",
+            returns: () => {
+              evaluations++;
+              return Schema.String;
+            },
+          }),
+        )
+        .addFunction(FunctionSpec.convexPublicQuery<typeof native>()("native")),
+    });
+    const code = yield* templates.registeredFunctionsForGroup({
+      spec,
+      tableNamesImportPath: "../tableNames",
+      specImportPath: "../../notes.spec",
+      implImportPath: "../../notes.impl",
+      rootDependenciesImportPaths: noRootDependencies,
+    });
+    Assert.strictEquals(evaluations, 0);
+    Assert.includes(code, '["_tag"]: {');
+    Assert.includes(
+      code,
+      '["set"]: RegisteredConvexFunction.register({ ...definitions["_tag"]["set"], handler: forward(definitions["_tag"]["set"].handler) })',
+    );
+    Assert.includes(code, '["native"]: definitions["_tag"]["native"].handler');
+    Assert.notIncludes(code, 'forward(definitions["_tag"]["native"]');
+    Assert.notIncludes(code, "effect/");
   });
-  assert(Predicate.isObject(ref));
-  return ref;
-};
 
-const names = (prefix: string, count: number) =>
-  Array.makeBy(
-    count,
-    (index) =>
-      `${prefix}${pipe(globalThis.String(index + 1), String.padStart(3, "0"))}`,
-  );
+  for (const [kind, spec] of [
+    ["empty", GroupSpec.make()],
+    [
+      "native",
+      GroupSpec.make().addFunction(
+        FunctionSpec.convexPublicQuery<ReturnType<typeof queryGeneric>>()(
+          "native",
+        ),
+      ),
+    ],
+  ] as const) {
+    yield* Test.test(
+      `uses the fixed builder when there are no Confect handlers to forward (${kind})`,
+    )(function* () {
+      const code = yield* templates.registeredFunctionsForGroup({
+        spec,
+        tableNamesImportPath: "../tableNames",
+        specImportPath: "../../notes.spec",
+        implImportPath: "../../notes.impl",
+        rootDependenciesImportPaths: noRootDependencies,
+      });
+      Assert.includes(code, "RegisteredFunctions.buildForGroup<");
+      Assert.notIncludes(code, "const forward");
+      Assert.notIncludes(code, "RegisteredConvexFunction");
+    });
+  }
 
-layer(NodeServices.layer)("registeredFunctionsForGroup", (test) => {
-  test.effect(
-    "compiles registries whose filenames match generated bindings",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        const root = yield* fs.makeTempDirectoryScoped({
-          directory: import.meta.dirname,
-          prefix: "registry-alias-",
-        });
-        for (const { kind, spec, source } of [
-          {
-            kind: "Confect",
-            spec: GroupSpec.make().addFunction(
-              FunctionSpec.publicQuery({
-                name: "get",
-                returns: () => Schema.String,
-              }),
-            ),
-            source: `import { FunctionSpec, GroupSpec } from "@confect/core";
+  yield* Test.suite({
+    label: "registeredFunctionsForGroup",
+    shared: NodeServices.layer,
+  })(function* () {
+    yield* Test.test({
+      label: "compiles registries whose filenames match generated bindings",
+      timeout: 30_000,
+    })(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped({
+        directory: import.meta.dirname,
+        prefix: "registry-alias-",
+      });
+      for (const { kind, spec, source } of [
+        {
+          kind: "Confect",
+          spec: GroupSpec.make().addFunction(
+            FunctionSpec.publicQuery({
+              name: "get",
+              returns: () => Schema.String,
+            }),
+          ),
+          source: `import { FunctionSpec, GroupSpec } from "@confect/core";
 import * as Schema from "effect/Schema";
 export default GroupSpec.make().addFunction(FunctionSpec.publicQuery({ name: "get", returns: () => Schema.String }));`,
-          },
-          {
-            kind: "native",
-            spec: GroupSpec.make().addFunction(
-              FunctionSpec.convexPublicQuery<ReturnType<typeof queryGeneric>>()(
-                "get",
-              ),
+        },
+        {
+          kind: "native",
+          spec: GroupSpec.make().addFunction(
+            FunctionSpec.convexPublicQuery<ReturnType<typeof queryGeneric>>()(
+              "get",
             ),
-            source: `import { FunctionSpec, GroupSpec } from "@confect/core";
+          ),
+          source: `import { FunctionSpec, GroupSpec } from "@confect/core";
 import { queryGeneric } from "convex/server";
 export default GroupSpec.make().addFunction(FunctionSpec.convexPublicQuery<ReturnType<typeof queryGeneric>>()("get"));`,
-          },
-          {
-            kind: "Node",
-            spec: GroupSpec.makeNode(),
-            source: `import { GroupSpec } from "@confect/core";
+        },
+        {
+          kind: "Node",
+          spec: GroupSpec.makeNode(),
+          source: `import { GroupSpec } from "@confect/core";
 export default GroupSpec.makeNode();`,
-          },
-        ]) {
-          const directory = path.join(root, kind);
-          yield* fs.makeDirectory(directory);
-          yield* fs.writeFileString(
-            path.join(directory, "tableNames.ts"),
-            templates.tableNames([]),
-          );
-          yield* fs.writeFileString(
-            path.join(directory, "dependencies.ts"),
-            `import * as Context from "effect/Context";
+        },
+      ]) {
+        const directory = path.join(root, kind);
+        yield* fs.makeDirectory(directory);
+        yield* fs.writeFileString(
+          path.join(directory, "tableNames.ts"),
+          templates.tableNames([]),
+        );
+        yield* fs.writeFileString(
+          path.join(directory, "dependencies.ts"),
+          `import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
 export class Greeting extends Context.Service<Greeting, string>()("Greeting") {}
 export default Layer.succeed(Greeting, "hello");`,
-          );
-          yield* Effect.forEach(
-            [
-              "notes",
-              "rootDependencies",
-              "forward",
-              "definitions",
-              "ConvexFunctionDefinitions",
-              "RegisteredConvexFunction",
-              "RegisteredFunctions",
-              "RegisteredNodeFunction",
-              "databaseSchema",
-              "tableNames",
-              "groupLayer",
-            ],
-            (name) =>
-              Effect.gen(function* () {
-                yield* fs.writeFileString(
-                  path.join(directory, `${name}.spec.ts`),
-                  source,
-                );
-                yield* fs.writeFileString(
-                  path.join(directory, `${name}.impl.ts`),
-                  `import type * as GroupImpl from "@confect/server/GroupImpl";
+        );
+        yield* Effect.forEach(
+          [
+            "notes",
+            "rootDependencies",
+            "forward",
+            "definitions",
+            "ConvexFunctionDefinitions",
+            "RegisteredConvexFunction",
+            "RegisteredFunctions",
+            "RegisteredNodeFunction",
+            "databaseSchema",
+            "tableNames",
+            "groupLayer",
+          ],
+          (name) =>
+            Effect.gen(function* () {
+              yield* fs.writeFileString(
+                path.join(directory, `${name}.spec.ts`),
+                source,
+              );
+              yield* fs.writeFileString(
+                path.join(directory, `${name}.impl.ts`),
+                `import type * as GroupImpl from "@confect/server/GroupImpl";
 import type * as Layer from "effect/Layer";
 declare const implementation: Layer.Layer<GroupImpl.GroupImpl<"Finalized">>;
 export default implementation;`,
-                );
-                const contents = yield* templates.registeredFunctionsForGroup({
+              );
+              const contents = yield* templates.registeredFunctionsForGroup({
+                spec,
+                tableNamesImportPath: "./tableNames",
+                specImportPath: `./${name}.spec`,
+                implImportPath: `./${name}.impl`,
+                rootDependenciesImportPaths: noRootDependencies,
+              });
+              Assert.includes(
+                contents,
+                `import groupLayer from "./${name}.impl";`,
+              );
+              yield* fs.writeFileString(
+                path.join(directory, `${name}.registry.ts`),
+                contents,
+              );
+              const withRootDependencies =
+                yield* templates.registeredFunctionsForGroup({
                   spec,
                   tableNamesImportPath: "./tableNames",
                   specImportPath: `./${name}.spec`,
                   implImportPath: `./${name}.impl`,
-                  rootDependenciesImportPaths: noRootDependencies,
+                  rootDependenciesImportPaths: {
+                    ...noRootDependencies,
+                    all: Option.some("./dependencies"),
+                  },
                 });
-                expect(contents).toContain(
-                  `import groupLayer from "./${name}.impl";`,
-                );
-                yield* fs.writeFileString(
-                  path.join(directory, `${name}.registry.ts`),
-                  contents,
-                );
-                const withRootDependencies =
-                  yield* templates.registeredFunctionsForGroup({
-                    spec,
-                    tableNamesImportPath: "./tableNames",
-                    specImportPath: `./${name}.spec`,
-                    implImportPath: `./${name}.impl`,
-                    rootDependenciesImportPaths: {
-                      ...noRootDependencies,
-                      all: Option.some("./dependencies"),
-                    },
-                  });
-                yield* fs.writeFileString(
-                  path.join(directory, `${name}.rootRegistry.ts`),
-                  withRootDependencies,
-                );
-              }),
-            { concurrency: 1 },
-          );
-        }
-        yield* fs.writeFileString(
-          path.join(root, "tsconfig.json"),
-          `{
+              yield* fs.writeFileString(
+                path.join(directory, `${name}.rootRegistry.ts`),
+                withRootDependencies,
+              );
+            }),
+          { concurrency: 1 },
+        );
+      }
+      yield* fs.writeFileString(
+        path.join(root, "tsconfig.json"),
+        `{
             "compilerOptions": {
               "strict": true,
               "noEmit": true,
@@ -660,18 +699,17 @@ export default implementation;`,
             },
             "include": ["*/*.ts"]
           }`,
-        );
-        yield* compile(root);
-      }).pipe(Effect.scoped),
-    { timeout: 30_000 },
-  );
-});
+      );
+      yield* compile(root);
+    });
+  });
 
-layer(NodeServices.layer)("serverBuilders", (test) => {
-  test.effect(
-    "accepts a group that leaves only root dependencies unprovided",
-    () =>
-      Effect.gen(function* () {
+  yield* Test.suite({ label: "serverBuilders", shared: NodeServices.layer })(
+    function* () {
+      yield* Test.test({
+        label: "accepts a group that leaves only root dependencies unprovided",
+        timeout: 30_000,
+      })(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const directory = yield* fs.makeTempDirectoryScoped({
@@ -781,16 +819,15 @@ export default GroupImpl.make(notesSpec).pipe(
           }`,
         );
         yield* compile(directory);
-      }).pipe(Effect.scoped),
-    { timeout: 30_000 },
+      });
+    },
   );
-});
 
-layer(NodeServices.layer)("schema boundaries", (test) => {
-  test.effect(
-    "constructs application validators only in the deployment schema",
-    () =>
-      Effect.gen(function* () {
+  yield* Test.suite({ label: "schema boundaries", shared: NodeServices.layer })(
+    function* () {
+      yield* Test.test(
+        "constructs application validators only in the deployment schema",
+      )(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const directory = yield* fs
@@ -846,45 +883,50 @@ export { reads } from "./reads";
         const runtime = yield* Bundler.bundle(
           path.join(directory, "runtime.ts"),
         );
-        assert(Predicate.isObject(runtime.module));
-        expect(runtime.module.reads).toEqual({ fields: 0 });
-        expect(Record.keys(runtime.metafile.inputs)).not.toContain(
+        Assert.ok(Predicate.isObject(runtime.module));
+        Assert.equals(runtime.module.reads, { fields: 0 });
+        Assert.notContains(
+          Record.keys(runtime.metafile.inputs),
           path.join(directory, "convexSchema.ts"),
         );
         const { notes } = runtime.module;
-        assert(Predicate.hasProperty(notes, "Fields"));
+        Assert.ok(Predicate.hasProperty(notes, "Fields"));
         const fields = notes.Fields;
-        expect(notes.Fields).toBe(fields);
-        expect(runtime.module.reads).toEqual({ fields: 1 });
+        Assert.strictEquals(notes.Fields, fields);
+        Assert.equals(runtime.module.reads, { fields: 1 });
 
         const deploy = yield* Bundler.bundle(path.join(directory, "deploy.ts"));
-        expect(deploySource).toContain(
+        Assert.includes(
+          deploySource,
           'import { Table as Table_ } from "@confect/server";',
         );
-        assert(Predicate.isObject(deploy.module));
-        expect(deploy.module.reads).toEqual({ fields: 1 });
-        expect(Record.keys(deploy.metafile.inputs)).toContain(
+        Assert.ok(Predicate.isObject(deploy.module));
+        Assert.equals(deploy.module.reads, { fields: 1 });
+        Assert.contains(
+          Record.keys(deploy.metafile.inputs),
           path.join(directory, "convexSchema.ts"),
         );
-        expect(Record.keys(deploy.metafile.inputs)).not.toContain(
+        Assert.notContains(
+          Record.keys(deploy.metafile.inputs),
           path.join(directory, "schema.ts"),
         );
-        assert(Predicate.isObject(deploy.module.default));
-        assert(Predicate.isObject(deploy.module.default.tables));
-        expect(Record.keys(deploy.module.default.tables)).toEqual(["notes"]);
-      }).pipe(Effect.scoped),
+        Assert.ok(Predicate.isObject(deploy.module.default));
+        Assert.ok(Predicate.isObject(deploy.module.default.tables));
+        Assert.equals(Record.keys(deploy.module.default.tables), ["notes"]);
+      });
+    },
   );
-});
 
-layer(NodeServices.layer)("id", (test) => {
-  test.effect.each([
-    { tableNames: [], moduleResolution: "Bundler" },
-    { tableNames: ["notes", "users"], moduleResolution: "Bundler" },
-    { tableNames: ["notes", "users"], moduleResolution: "NodeNext" },
-  ])(
-    "exports matching ID types and schemas for $tableNames and system tables with $moduleResolution resolution",
-    ({ tableNames, moduleResolution }) =>
-      Effect.gen(function* () {
+  yield* Test.suite({ label: "id", shared: NodeServices.layer })(function* () {
+    for (const { tableNames, moduleResolution } of [
+      { tableNames: [], moduleResolution: "Bundler" },
+      { tableNames: ["notes", "users"], moduleResolution: "Bundler" },
+      { tableNames: ["notes", "users"], moduleResolution: "NodeNext" },
+    ]) {
+      yield* Test.test({
+        label: `exports matching ID types and schemas for ${Formatter.format(tableNames)} and system tables with ${moduleResolution} resolution`,
+        timeout: 30_000,
+      })(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const directory = yield* fs.makeTempDirectoryScoped({
@@ -900,13 +942,14 @@ layer(NodeServices.layer)("id", (test) => {
           path.join(directory, "tableNames.ts"),
           templates.tableNames(tableNames),
         );
-        expect(contents).toContain(
+        Assert.includes(
+          contents,
           'import type { SystemTableNames } from "convex/server";',
         );
         yield* fs.writeFileString(path.join(directory, "id.ts"), contents);
         yield* fs.writeFileString(
           path.join(directory, "consumer.ts"),
-          `import { expectTypeOf } from "vitest";
+          `import { expectTypeOf } from "expect-type";
 import type { GenericId } from "convex/values";
 import type { SystemTableNames } from "convex/server";
 import { Id } from "./id.js";
@@ -959,52 +1002,53 @@ export const plainString: Id<"_storage"> = "not-an-id";
           }`,
         );
         yield* compile(directory);
-      }).pipe(Effect.scoped),
-    { timeout: 30_000 },
-  );
-});
+      });
+    }
+  });
 
-layer(NodeServices.layer)("assembledSpec", (test) => {
-  interface GroupSnapshot {
-    readonly path: ReadonlyArray<string>;
-    readonly name: string;
-    readonly runtime: GroupSpec.AnyWithProps["runtime"];
-    readonly functions: ReadonlyArray<{
-      readonly name: string;
-      readonly runtimeAndFunctionType: FunctionSpec.RuntimeAndFunctionType<FunctionSpec.AnyWithProps>;
-      readonly visibility: FunctionSpec.FunctionVisibility<FunctionSpec.AnyWithProps>;
-    }>;
-  }
+  yield* Test.suite({ label: "assembledSpec", shared: NodeServices.layer })(
+    function* () {
+      interface GroupSnapshot {
+        readonly path: ReadonlyArray<string>;
+        readonly name: string;
+        readonly runtime: GroupSpec.AnyWithProps["runtime"];
+        readonly functions: ReadonlyArray<{
+          readonly name: string;
+          readonly runtimeAndFunctionType: FunctionSpec.RuntimeAndFunctionType<FunctionSpec.AnyWithProps>;
+          readonly visibility: FunctionSpec.FunctionVisibility<FunctionSpec.AnyWithProps>;
+        }>;
+      }
 
-  const groupSnapshots = (
-    groups: Record.ReadonlyRecord<string, GroupSpec.AnyWithProps>,
-    parentPath: ReadonlyArray<string> = [],
-  ): ReadonlyArray<GroupSnapshot> =>
-    Array.flatMap(Record.toEntries(groups), ([name, group]) => {
-      const path = Array.append(parentPath, name);
-      const snapshot: GroupSnapshot = {
-        path,
-        name: group.name,
-        runtime: group.runtime,
-        functions: Array.map(Record.values(group.functions), (fn) => ({
-          name: fn.name,
-          runtimeAndFunctionType: fn.runtimeAndFunctionType,
-          visibility: fn.functionVisibility,
-        })),
-      };
-      return Array.prepend(groupSnapshots(group.groups, path), snapshot);
-    });
+      const groupSnapshots = (
+        groups: Record.ReadonlyRecord<string, GroupSpec.AnyWithProps>,
+        parentPath: ReadonlyArray<string> = [],
+      ): ReadonlyArray<GroupSnapshot> =>
+        Array.flatMap(Record.toEntries(groups), ([name, group]) => {
+          const path = Array.append(parentPath, name);
+          const snapshot: GroupSnapshot = {
+            path,
+            name: group.name,
+            runtime: group.runtime,
+            functions: Array.map(Record.values(group.functions), (fn) => ({
+              name: fn.name,
+              runtimeAndFunctionType: fn.runtimeAndFunctionType,
+              visibility: fn.functionVisibility,
+            })),
+          };
+          return Array.prepend(groupSnapshots(group.groups, path), snapshot);
+        });
 
-  const sortSnapshots = Array.sortBy<ReadonlyArray<GroupSnapshot>>(
-    Order.mapInput(Order.String, (group: GroupSnapshot) =>
-      Array.join(group.path, "/"),
-    ),
-  );
+      const sortSnapshots = Array.sortBy<ReadonlyArray<GroupSnapshot>>(
+        Order.mapInput(Order.String, (group: GroupSnapshot) =>
+          Array.join(group.path, "/"),
+        ),
+      );
 
-  test.effect(
-    "emits precise declarations at scale with both optional property modes",
-    () =>
-      Effect.gen(function* () {
+      yield* Test.test({
+        label:
+          "emits precise declarations at scale with both optional property modes",
+        timeout: 60_000,
+      })(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const directory = yield* fs.makeTempDirectoryScoped({
@@ -1081,7 +1125,7 @@ export const nodeGroup = () => GroupSpec.makeNode().addFunction(
           specSource,
         );
         const consumer = `import { Refs, Spec } from "@confect/core";
-import { expectTypeOf } from "vitest";
+import { expectTypeOf } from "expect-type";
 import spec from "./_generated/spec";
 
 const refs = Refs.make(spec);
@@ -1153,21 +1197,26 @@ const wrongArgs: typeof deep["~Args"] = { id: 1 };
           const declaration = yield* fs.readFileString(
             path.join(directory, "declarations", "_generated", "spec.d.ts"),
           );
-          expect(declaration).toContain("declare const spec:");
-          expect(declaration).toContain(
+          Assert.includes(declaration, "declare const spec:");
+          Assert.includes(
+            declaration,
             `GroupSpec_.NamedAt<typeof ${lastRoot}Spec, "${lastRoot}">`,
           );
-          expect(declaration).toContain(
+          Assert.includes(
+            declaration,
             `typeof nested_${lastChild}_level3_level4_${lastDeep}Spec`,
           );
-          expect(
-            Option.getOrNull(pipe(declaration, String.match(/typeof /g))),
-          ).toHaveLength(leaves.length);
-          expect(declaration).not.toContain("effect/Schema");
-          expect(String.split(declaration, "\n").length).toBeLessThan(
+          Assert.strictEquals(
+            Option.getOrThrow(pipe(declaration, String.match(/typeof /g)))
+              .length,
+            leaves.length,
+          );
+          Assert.notIncludes(declaration, "effect/Schema");
+          Assert.lessThan(
+            String.split(declaration, "\n").length,
             leaves.length * 2 + 10,
           );
-          expect(declaration.length).toBeLessThan(leaves.length * 240);
+          Assert.lessThan(declaration.length, leaves.length * 240);
           yield* fs.writeFileString(
             path.join(directory, "consumer.ts"),
             pipe(
@@ -1193,13 +1242,16 @@ export { schemaReads } from "./schemaReads";
 `,
         );
         const bundled = yield* Bundler.bundle(runtimeEntry);
-        assert(Predicate.isObject(bundled.module));
+        Assert.ok(Predicate.isObject(bundled.module));
         const assembled = bundled.module.default;
-        assert(Spec.isSpec(assembled));
+        Assert.ok(Spec.isSpec(assembled));
         const groups = Spec.groups(assembled);
-        expect(Record.has(groups, "__proto__")).toBe(true);
-        expect(Record.has(groups.nested.groups, "__proto__")).toBe(true);
-        expect(bundled.module.schemaReads).toEqual({
+        Assert.strictEquals(Record.has(groups, "__proto__"), true);
+        Assert.strictEquals(
+          Record.has(groups.nested.groups, "__proto__"),
+          true,
+        );
+        Assert.equals(bundled.module.schemaReads, {
           args: 0,
           returns: 0,
           error: 0,
@@ -1229,12 +1281,13 @@ export { schemaReads } from "./schemaReads";
             functions: [],
           } satisfies GroupSnapshot,
         );
-        expect(sortSnapshots(groupSnapshots(groups))).toEqual(
+        Assert.equals(
+          sortSnapshots(groupSnapshots(groups)),
           sortSnapshots(expectedGroups),
         );
 
         const refs = Refs.make(assembled);
-        expect(bundled.module.schemaReads).toEqual({
+        Assert.equals(bundled.module.schemaReads, {
           args: 0,
           returns: 0,
           error: 0,
@@ -1244,26 +1297,27 @@ export { schemaReads } from "./schemaReads";
             refs[leaf.groupPathDot === "jobs" ? "internal" : "public"],
             Array.append(leaf.pathSegments, "get"),
           );
-          expect(ref.convexFunctionName).toBe(
+          Assert.strictEquals(
+            ref.convexFunctionName,
             `${Array.join(leaf.pathSegments, "/")}:get`,
           );
-          expect(ref._tag).toBe("Confect");
+          Assert.strictEquals(ref._tag, "Confect");
         }
-        expect(bundled.module.schemaReads).toEqual({
+        Assert.equals(bundled.module.schemaReads, {
           args: 0,
           returns: 0,
           error: 0,
         });
         const nodeRef = lookupRef(refs.internal, ["jobs", "get"]);
-        expect(nodeRef.args).toBe(nodeRef.args);
-        expect(nodeRef.returns).toBe(nodeRef.returns);
-        expect(nodeRef.error).toBe(nodeRef.error);
-        expect(bundled.module.schemaReads).toEqual({
+        Assert.strictEquals(nodeRef.args, nodeRef.args);
+        Assert.strictEquals(nodeRef.returns, nodeRef.returns);
+        Assert.strictEquals(nodeRef.error, nodeRef.error);
+        Assert.equals(bundled.module.schemaReads, {
           args: 1,
           returns: 1,
           error: 1,
         });
-      }).pipe(Effect.scoped),
-    { timeout: 60_000 },
+      });
+    },
   );
 });

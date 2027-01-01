@@ -24,7 +24,6 @@ minimumReleaseAgeExclude:
   - "@effect/ai-openrouter@4.2.0"
   - "@effect/platform-bun@4.2.0"
   - "@effect/platform-node-shared@4.2.0"
-  - "@effect/vitest@4.2.0"
   - "@effect/tsgo-darwin-arm64@0.67.1"
   - "@effect/tsgo-darwin-x64@0.67.1"
   - "@effect/tsgo-linux-arm64@0.67.1"
@@ -36,6 +35,7 @@ minimumReleaseAgeExclude:
   - tsrs@0.21.0-ts7.1.0-beta
 
 overrides:
+  "@effect/platform-node>@effect/platform-node-shared": 4.2.2
   convex: 1.51.2
   effect: 4.2.3
   react: 19.3.1

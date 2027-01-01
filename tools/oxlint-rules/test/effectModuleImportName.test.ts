@@ -1,6 +1,5 @@
-import { expect, layer } from "@effect/vitest";
-import * as Effect from "effect/Effect";
-import { LintResults, lintFixtures } from "./lintFixtures";
+import { Assert, Test } from "effect/testing";
+import { LintResults, lintFixtures } from "./lintFixtures.ts";
 
 const fixtures = [
   {
@@ -94,22 +93,28 @@ const fixtures = [
   },
 ];
 
-layer(lintFixtures("effect-module-import-name", fixtures, ["lint", "fix"]))(
-  "effect-module-import-name",
-  (it) => {
-    it.effect.each(fixtures)("$name", ({ name, code, output, reported }) =>
-      Effect.gen(function* () {
+export default Test.root("effectModuleImportName")(function* () {
+  yield* Test.suite({
+    label: "effect-module-import-name",
+    shared: lintFixtures("effect-module-import-name", fixtures, [
+      "lint",
+      "fix",
+    ]),
+  })(function* () {
+    for (const { name, code, output, reported } of fixtures) {
+      yield* Test.test(name)(function* () {
         const results = yield* LintResults;
         const [before, fixed] = results[name];
-        expect(before.messages).toHaveLength(reported);
+        Assert.strictEquals(before.messages.length, reported);
         for (const message of before.messages) {
-          expect(message).toContain("the module's own name");
+          Assert.includes(message, "the module's own name");
         }
-        expect(fixed.text).toBe(output ?? code);
-        expect(fixed.messages).toEqual(
+        Assert.strictEquals(fixed.text, output ?? code);
+        Assert.equals(
+          fixed.messages,
           output === undefined ? before.messages : [],
         );
-      }),
-    );
-  },
-);
+      });
+    }
+  });
+});

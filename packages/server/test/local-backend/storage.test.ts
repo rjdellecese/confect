@@ -7,7 +7,8 @@
 
 import { Ref } from "@confect/core";
 import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";
-import { expect, layer } from "@effect/vitest";
+import { rejects } from "node:assert/strict";
+import { Assert, Test } from "effect/testing";
 import { GenericId } from "@confect/core/GenericId";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -22,189 +23,198 @@ const UploadResponse = Schema.fromJsonString(
   Schema.Struct({ storageId: GenericId("_storage") }),
 );
 
-layer(Layer.mergeAll(LocalBackend.layer, NodeHttpClient.layerUndici), {
-  timeout: "120 seconds",
-})("Storage services inside the Convex isolate", (it) => {
-  it.effect(
-    "stores and reads Blobs in mutations with MIME and SHA256 validation",
-    () =>
-      Effect.gen(function* () {
-        const { client } = yield* LocalBackend.LocalBackend;
-        const storage = refs.public.groups.storage;
-        for (const type of ["text/plain;charset=utf-8", ""]) {
-          const stored = yield* Effect.promise(() =>
-            client.mutation(Ref.getFunctionReference(storage.storeMutation), {
-              text: "abc",
-              type,
-              sha256: "ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0=",
-            }),
-          );
-          expect(stored).toEqual({
-            storageId: expect.any(String),
+export default Test.root("storage")(function* () {
+  yield* Test.suite({
+    label: "Storage services inside the Convex isolate",
+    shared: Layer.mergeAll(LocalBackend.layer, NodeHttpClient.layerUndici),
+  })(function* () {
+    yield* Test.test(
+      "stores and reads Blobs in mutations with MIME and SHA256 validation",
+    )(function* () {
+      const { client } = yield* LocalBackend.LocalBackend;
+      const storage = refs.public.groups.storage;
+      for (const type of ["text/plain;charset=utf-8", ""]) {
+        const stored = yield* Effect.promise(() =>
+          client.mutation(Ref.getFunctionReference(storage.storeMutation), {
             text: "abc",
             type,
-            size: 3,
-          });
-          const read = yield* Effect.promise(() =>
-            client.mutation(Ref.getFunctionReference(storage.getMutation), {
-              storageId: stored.storageId,
-            }),
-          );
-          expect(read).toEqual(stored);
-          const actionRead = yield* Effect.promise(() =>
-            client.action(Ref.getFunctionReference(storage.get), {
-              storageId: stored.storageId,
-            }),
-          );
-          expect(actionRead).toBe("abc");
-          const deleted = yield* Effect.promise(() =>
-            client.mutation(Ref.getFunctionReference(storage.deleteAndGet), {
-              storageId: stored.storageId,
-            }),
-          );
-          expect(deleted).toEqual({
-            id: stored.storageId,
-            tag: "BlobNotFoundError",
-          });
-          yield* Effect.promise(() =>
-            expect(
-              client.mutation(Ref.getFunctionReference(storage.getMutation), {
-                storageId: stored.storageId,
-              }),
-            ).rejects.toThrow(/BlobNotFoundError/),
-          );
-          const missing = yield* Effect.promise(() =>
-            client.mutation(Ref.getFunctionReference(storage.limitedFiles), {
-              storageIds: [stored.storageId],
-              sizes: [],
-              limits: {
-                filesRead: 0,
-                fileReadBytes: 0,
-                filesWritten: 0,
-                fileWriteBytes: 0,
-              },
-            }),
-          );
-          expect(missing.failures).toHaveLength(1);
-          expect(missing.failures[0]).toContain("BlobNotFoundError");
-          expect(missing.metrics).toEqual({
-            filesRead: 0,
-            fileReadBytes: 0,
-            filesWritten: 0,
-            fileWriteBytes: 0,
-          });
-        }
-        yield* Effect.promise(() =>
-          expect(
-            client.mutation(Ref.getFunctionReference(storage.storeMutation), {
-              text: "abc",
-              type: "text/plain",
-              sha256: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-            }),
-          ).rejects.toThrow(/sha256 mismatch/i),
-        );
-      }),
-  );
-
-  it.effect(
-    "restores the parent's pending file after nested rollback and retains read usage",
-    () =>
-      Effect.gen(function* () {
-        const { client } = yield* LocalBackend.LocalBackend;
-        const storage = refs.public.groups.storage;
-        const readId = yield* Effect.promise(() =>
-          client.action(Ref.getFunctionReference(storage.store), {
-            text: "existing",
+            sha256: "ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0=",
           }),
         );
-        const result = yield* Effect.promise(() =>
-          client.mutation(Ref.getFunctionReference(storage.rollback), {
-            readId,
-          }),
-        );
-        expect(result.metrics).toEqual({
-          filesRead: 1,
-          fileReadBytes: 8,
-          filesWritten: 1,
-          fileWriteBytes: 6,
+        Assert.isString(stored.storageId);
+        Assert.equals(stored, {
+          storageId: stored.storageId,
+          text: "abc",
+          type,
+          size: 3,
         });
-        for (const [storageId, text] of [
-          [readId, "existing"],
-          [result.parentId, "parent"],
-        ] as const) {
-          const blob = yield* Effect.promise(() =>
-            client.mutation(Ref.getFunctionReference(storage.getMutation), {
-              storageId,
-            }),
-          );
-          expect(blob.text).toBe(text);
-        }
-        yield* Effect.promise(() =>
-          expect(
-            client.mutation(Ref.getFunctionReference(storage.getMutation), {
-              storageId: result.rolledBackId,
-            }),
-          ).rejects.toThrow(/BlobNotFoundError/),
+        const read = yield* Effect.promise(() =>
+          client.mutation(Ref.getFunctionReference(storage.getMutation), {
+            storageId: stored.storageId,
+          }),
         );
-        yield* Effect.promise(() =>
-          expect(
-            client.query(Ref.getFunctionReference(storage.getUrl), {
-              storageId: result.rolledBackId,
-            }),
-          ).rejects.toThrow(/BlobNotFoundError/),
+        Assert.equals(read, stored);
+        const actionRead = yield* Effect.promise(() =>
+          client.action(Ref.getFunctionReference(storage.get), {
+            storageId: stored.storageId,
+          }),
         );
-      }),
-  );
-
-  it.effect(
-    "hides pending storage metadata from stale snapshots without hiding the Blob from its mutation",
-    () =>
-      Effect.gen(function* () {
-        const { client } = yield* LocalBackend.LocalBackend;
-        const storage = refs.public.groups.storage;
-        for (const stale of [false, true]) {
-          const result = yield* Effect.promise(() =>
-            client.mutation(Ref.getFunctionReference(storage.staleRead), {
-              stale,
-            }),
-          );
-          expect(result.text).toBe("pending");
-          if (stale) {
-            expect(result.url).toBeNull();
-          } else {
-            expect(result.url).toContain("/api/storage/");
-          }
-          const committed = yield* Effect.promise(() =>
+        Assert.strictEquals(actionRead, "abc");
+        const deleted = yield* Effect.promise(() =>
+          client.mutation(Ref.getFunctionReference(storage.deleteAndGet), {
+            storageId: stored.storageId,
+          }),
+        );
+        Assert.equals(deleted, {
+          id: stored.storageId,
+          tag: "BlobNotFoundError",
+        });
+        yield* Effect.promise(() =>
+          rejects(
             client.mutation(Ref.getFunctionReference(storage.getMutation), {
-              storageId: result.storageId,
+              storageId: stored.storageId,
             }),
-          );
-          expect(committed.text).toBe("pending");
-        }
-      }),
-  );
+            /BlobNotFoundError/,
+          ),
+        );
+        const missing = yield* Effect.promise(() =>
+          client.mutation(Ref.getFunctionReference(storage.limitedFiles), {
+            storageIds: [stored.storageId],
+            sizes: [],
+            limits: {
+              filesRead: 0,
+              fileReadBytes: 0,
+              filesWritten: 0,
+              fileWriteBytes: 0,
+            },
+          }),
+        );
+        Assert.strictEquals(missing.failures.length, 1);
+        Assert.includes(missing.failures[0], "BlobNotFoundError");
+        Assert.equals(missing.metrics, {
+          filesRead: 0,
+          fileReadBytes: 0,
+          filesWritten: 0,
+          fileWriteBytes: 0,
+        });
+      }
+      yield* Effect.promise(() =>
+        rejects(
+          client.mutation(Ref.getFunctionReference(storage.storeMutation), {
+            text: "abc",
+            type: "text/plain",
+            sha256: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+          }),
+          /sha256 mismatch/i,
+        ),
+      );
+    });
 
-  it.effect.each([
-    {
-      filesWritten: 1,
-      fileWriteBytes: 100,
-      sizes: [3, 1, 1],
-      written: 1,
-      bytes: 3,
-      error: /Too many files stored/i,
-    },
-    {
-      filesWritten: 10,
-      fileWriteBytes: 4,
-      sizes: [3, 2, 2, 1],
-      written: 2,
-      bytes: 4,
-      error: /Too large total size of the files stored/i,
-    },
-  ])(
-    "enforces nested file write limits without charging caught failures: $filesWritten files, $fileWriteBytes bytes",
-    ({ filesWritten, fileWriteBytes, sizes, written, bytes, error }) =>
-      Effect.gen(function* () {
+    yield* Test.test(
+      "restores the parent's pending file after nested rollback and retains read usage",
+    )(function* () {
+      const { client } = yield* LocalBackend.LocalBackend;
+      const storage = refs.public.groups.storage;
+      const readId = yield* Effect.promise(() =>
+        client.action(Ref.getFunctionReference(storage.store), {
+          text: "existing",
+        }),
+      );
+      const result = yield* Effect.promise(() =>
+        client.mutation(Ref.getFunctionReference(storage.rollback), {
+          readId,
+        }),
+      );
+      Assert.equals(result.metrics, {
+        filesRead: 1,
+        fileReadBytes: 8,
+        filesWritten: 1,
+        fileWriteBytes: 6,
+      });
+      for (const [storageId, text] of [
+        [readId, "existing"],
+        [result.parentId, "parent"],
+      ] as const) {
+        const blob = yield* Effect.promise(() =>
+          client.mutation(Ref.getFunctionReference(storage.getMutation), {
+            storageId,
+          }),
+        );
+        Assert.strictEquals(blob.text, text);
+      }
+      yield* Effect.promise(() =>
+        rejects(
+          client.mutation(Ref.getFunctionReference(storage.getMutation), {
+            storageId: result.rolledBackId,
+          }),
+          /BlobNotFoundError/,
+        ),
+      );
+      yield* Effect.promise(() =>
+        rejects(
+          client.query(Ref.getFunctionReference(storage.getUrl), {
+            storageId: result.rolledBackId,
+          }),
+          /BlobNotFoundError/,
+        ),
+      );
+    });
+
+    yield* Test.test(
+      "hides pending storage metadata from stale snapshots without hiding the Blob from its mutation",
+    )(function* () {
+      const { client } = yield* LocalBackend.LocalBackend;
+      const storage = refs.public.groups.storage;
+      for (const stale of [false, true]) {
+        const result = yield* Effect.promise(() =>
+          client.mutation(Ref.getFunctionReference(storage.staleRead), {
+            stale,
+          }),
+        );
+        Assert.strictEquals(result.text, "pending");
+        if (stale) {
+          Assert.isNull(result.url);
+        } else {
+          Assert.notNull(result.url);
+          Assert.includes(result.url, "/api/storage/");
+        }
+        const committed = yield* Effect.promise(() =>
+          client.mutation(Ref.getFunctionReference(storage.getMutation), {
+            storageId: result.storageId,
+          }),
+        );
+        Assert.strictEquals(committed.text, "pending");
+      }
+    });
+
+    for (const {
+      filesWritten,
+      fileWriteBytes,
+      sizes,
+      written,
+      bytes,
+      error,
+    } of [
+      {
+        filesWritten: 1,
+        fileWriteBytes: 100,
+        sizes: [3, 1, 1],
+        written: 1,
+        bytes: 3,
+        error: /Too many files stored/i,
+      },
+      {
+        filesWritten: 10,
+        fileWriteBytes: 4,
+        sizes: [3, 2, 2, 1],
+        written: 2,
+        bytes: 4,
+        error: /Too large total size of the files stored/i,
+      },
+    ]) {
+      yield* Test.test(
+        `enforces nested file write limits without charging caught failures: ${filesWritten} files, ${fileWriteBytes} bytes`,
+      )(function* () {
         const { client } = yield* LocalBackend.LocalBackend;
         const storage = refs.public.groups.storage;
         const result = yield* Effect.promise(() =>
@@ -219,12 +229,12 @@ layer(Layer.mergeAll(LocalBackend.layer, NodeHttpClient.layerUndici), {
             },
           }),
         );
-        expect(result.failures).toHaveLength(2);
+        Assert.strictEquals(result.failures.length, 2);
         for (const failure of result.failures) {
-          expect(failure).toMatch(error);
+          Assert.match(failure, error);
         }
-        expect(result.storageIds).toHaveLength(written);
-        expect(result.metrics).toEqual({
+        Assert.strictEquals(result.storageIds.length, written);
+        Assert.equals(result.metrics, {
           filesRead: 0,
           fileReadBytes: 0,
           filesWritten: written,
@@ -239,21 +249,21 @@ layer(Layer.mergeAll(LocalBackend.layer, NodeHttpClient.layerUndici), {
           );
           committedBytes += blob.size;
         }
-        expect(committedBytes).toBe(bytes);
-      }),
-  );
+        Assert.strictEquals(committedBytes, bytes);
+      });
+    }
 
-  it.effect.each([
-    { filesRead: 1, fileReadBytes: 100, error: /Too many files read/i },
-    {
-      filesRead: 10,
-      fileReadBytes: 4,
-      error: /Too large total size of the files read/i,
-    },
-  ])(
-    "counts distinct reads and rejects repeated over-budget reads: $filesRead files, $fileReadBytes bytes",
-    ({ filesRead, fileReadBytes, error }) =>
-      Effect.gen(function* () {
+    for (const { filesRead, fileReadBytes, error } of [
+      { filesRead: 1, fileReadBytes: 100, error: /Too many files read/i },
+      {
+        filesRead: 10,
+        fileReadBytes: 4,
+        error: /Too large total size of the files read/i,
+      },
+    ]) {
+      yield* Test.test(
+        `counts distinct reads and rejects repeated over-budget reads: ${filesRead} files, ${fileReadBytes} bytes`,
+      )(function* () {
         const { client } = yield* LocalBackend.LocalBackend;
         const storage = refs.public.groups.storage;
         const first = yield* Effect.promise(() =>
@@ -285,21 +295,22 @@ layer(Layer.mergeAll(LocalBackend.layer, NodeHttpClient.layerUndici), {
             },
           }),
         );
-        expect(result.failures).toHaveLength(2);
+        Assert.strictEquals(result.failures.length, 2);
         for (const failure of result.failures) {
-          expect(failure).toMatch(error);
+          Assert.match(failure, error);
         }
-        expect(result.metrics).toEqual({
+        Assert.equals(result.metrics, {
           filesRead: 1,
           fileReadBytes: 4,
           filesWritten: 0,
           fileWriteBytes: 0,
         });
-      }),
-  );
+      });
+    }
 
-  it.effect("shares stored blobs across actions, queries, and mutations", () =>
-    Effect.gen(function* () {
+    yield* Test.test(
+      "shares stored blobs across actions, queries, and mutations",
+    )(function* () {
       const { client } = yield* LocalBackend.LocalBackend;
       const storage = refs.public.groups.storage;
       const text = "stored through the unified service";
@@ -309,69 +320,70 @@ layer(Layer.mergeAll(LocalBackend.layer, NodeHttpClient.layerUndici), {
       const contents = yield* Effect.promise(() =>
         client.action(Ref.getFunctionReference(storage.get), { storageId }),
       );
-      expect(contents).toBe(text);
+      Assert.strictEquals(contents, text);
       const url = yield* Effect.promise(() =>
         client.query(Ref.getFunctionReference(storage.getUrl), { storageId }),
       );
-      expect(new URL(url).pathname).toContain("/api/storage/");
+      Assert.includes(new URL(url).pathname, "/api/storage/");
       const pipeResult = yield* HttpClient.get(url).pipe(
         Effect.flatMap(HttpClientResponse.filterStatusOk),
         Effect.flatMap((response) => response.text),
       );
-      expect(pipeResult).toBe(text);
+      Assert.strictEquals(pipeResult, text);
       const promiseResult = yield* Effect.promise(() =>
         client.mutation(Ref.getFunctionReference(storage.deleteBlob), {
           storageId,
         }),
       );
-      expect(promiseResult).toBeNull();
+      Assert.isNull(promiseResult);
       yield* Effect.promise(() =>
-        expect(
+        rejects(
           client.query(Ref.getFunctionReference(storage.getUrl), { storageId }),
-        ).rejects.toThrow(/BlobNotFoundError/),
+          /BlobNotFoundError/,
+        ),
       );
       yield* Effect.promise(() =>
-        expect(
+        rejects(
           client.action(Ref.getFunctionReference(storage.get), { storageId }),
-        ).rejects.toThrow(/BlobNotFoundError/),
+          /BlobNotFoundError/,
+        ),
       );
-    }),
-  );
+    });
 
-  it.effect(
-    "generateUploadUrl decodes the isolate's string URL, and getUrl resolves an uploaded blob",
-    () =>
-      Effect.gen(function* () {
-        const { client } = yield* LocalBackend.LocalBackend;
+    yield* Test.test({
+      label:
+        "generateUploadUrl decodes the isolate's string URL, and getUrl resolves an uploaded blob",
+      timeout: "60 seconds",
+    })(function* () {
+      const { client } = yield* LocalBackend.LocalBackend;
 
-        const uploadUrl = yield* Effect.promise(() =>
-          client.mutation(
-            Ref.getFunctionReference(
-              refs.public.groups.storage.generateUploadUrl,
-            ),
-            {},
+      const uploadUrl = yield* Effect.promise(() =>
+        client.mutation(
+          Ref.getFunctionReference(
+            refs.public.groups.storage.generateUploadUrl,
           ),
-        );
-        expect(new URL(uploadUrl).pathname).toContain("/api/storage/upload");
+          {},
+        ),
+      );
+      Assert.includes(new URL(uploadUrl).pathname, "/api/storage/upload");
 
-        const uploadResponseBody = yield* HttpClient.post(uploadUrl, {
-          body: HttpBody.text("hello, storage"),
-          headers: { "Content-Type": "text/plain" },
-        }).pipe(
-          Effect.flatMap(HttpClientResponse.filterStatusOk),
-          Effect.flatMap((response) => response.text),
-        );
-        const { storageId } =
-          yield* Schema.decodeEffect(UploadResponse)(uploadResponseBody);
+      const uploadResponseBody = yield* HttpClient.post(uploadUrl, {
+        body: HttpBody.text("hello, storage"),
+        headers: { "Content-Type": "text/plain" },
+      }).pipe(
+        Effect.flatMap(HttpClientResponse.filterStatusOk),
+        Effect.flatMap((response) => response.text),
+      );
+      const { storageId } =
+        yield* Schema.decodeEffect(UploadResponse)(uploadResponseBody);
 
-        const blobUrl = yield* Effect.promise(() =>
-          client.query(
-            Ref.getFunctionReference(refs.public.groups.storage.getUrl),
-            { storageId },
-          ),
-        );
-        expect(new URL(blobUrl).pathname).toContain("/api/storage/");
-      }),
-    60_000,
-  );
+      const blobUrl = yield* Effect.promise(() =>
+        client.query(
+          Ref.getFunctionReference(refs.public.groups.storage.getUrl),
+          { storageId },
+        ),
+      );
+      Assert.includes(new URL(blobUrl).pathname, "/api/storage/");
+    });
+  });
 });

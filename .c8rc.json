@@ -1,0 +1,5 @@
+{
+  "include": ["packages/*/src/**", "src/**"],
+  "exclude": ["**/src/index.ts", "src/index.ts"],
+  "reporter": ["text", "html"]
+}

@@ -1,20 +1,26 @@
 import { Ref } from "@confect/core";
-import { assert, expect, layer } from "@effect/vitest";
+import { rejects } from "node:assert/strict";
+import { Assert, Test } from "effect/testing";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Formatter from "effect/Formatter";
 import { createRemoteJWKSet, errors, jwtVerify } from "jose";
 import refs from "confect-local-backend/refs";
 import * as LocalBackend from "confect-local-backend/LocalBackend";
 
-layer(LocalBackend.layer, { timeout: "120 seconds" })(
-  "deployment JWT signing",
-  (it) => {
-    it.effect.each([
+export default Test.root("authentication")(function* () {
+  yield* Test.suite({
+    label: "deployment JWT signing",
+    shared: LocalBackend.layer,
+  })(function* () {
+    for (const aud of [
       "confect-integration",
       ["confect-integration", "another-service"],
-    ])("verifies deployment signatures for audience %j", (aud) =>
-      Effect.gen(function* () {
+    ]) {
+      yield* Test.test(
+        `verifies deployment signatures for audience ${Formatter.formatJson(aud)}`,
+      )(function* () {
         const { client } = yield* LocalBackend.LocalBackend;
         const token = yield* Ref.runWithCodec(
           refs.public.groups.authentication.sign,
@@ -40,89 +46,98 @@ layer(LocalBackend.layer, { timeout: "120 seconds" })(
             algorithms: ["ES256"],
           }),
         );
-        expect(protectedHeader.alg).toBe("ES256");
-        expect(protectedHeader.typ).toBe("JWT");
-        expect(typeof protectedHeader.kid).toBe("string");
-        expect(payload.aud).toEqual(aud);
-        expect(payload.sub).toBe("signing-user");
-        expect(payload.jti).toBe("caller-token-id");
-        expect(payload.permissions).toEqual(["read", "write"]);
-        expect(payload.metadata).toEqual({
+        Assert.strictEquals(protectedHeader.alg, "ES256");
+        Assert.strictEquals(protectedHeader.typ, "JWT");
+        Assert.strictEquals(typeof protectedHeader.kid, "string");
+        Assert.equals(payload.aud, aud);
+        Assert.strictEquals(payload.sub, "signing-user");
+        Assert.strictEquals(payload.jti, "caller-token-id");
+        Assert.equals(payload.permissions, ["read", "write"]);
+        Assert.equals(payload.metadata, {
           enabled: true,
           count: 2,
           optional: null,
         });
-        assert(typeof payload.iat === "number");
-        assert(typeof payload.exp === "number");
-        expect(payload.exp - payload.iat).toBe(60);
+        Assert.isNumber(payload.iat);
+        Assert.isNumber(payload.exp);
+        Assert.strictEquals(payload.exp - payload.iat, 60);
         const expiredAt = DateTime.makeUnsafe((payload.exp + 1) * 1000).pipe(
           DateTime.toDateUtc,
         );
         yield* Effect.promise(() =>
-          expect(
+          rejects(
             jwtVerify(token, jwks, { audience: "wrong-service" }),
-          ).rejects.toBeInstanceOf(errors.JWTClaimValidationFailed),
+            errors.JWTClaimValidationFailed,
+          ),
         );
         yield* Effect.promise(() =>
-          expect(
+          rejects(
             jwtVerify(token, jwks, {
               audience: "confect-integration",
               currentDate: expiredAt,
             }),
-          ).rejects.toBeInstanceOf(errors.JWTExpired),
+            errors.JWTExpired,
+          ),
         );
-      }),
-    );
+      });
+    }
 
-    it.effect("signs in mutation-only middleware", () =>
-      Effect.gen(function* () {
+    yield* Test.test("signs in mutation-only middleware")(function* () {
+      const { client } = yield* LocalBackend.LocalBackend;
+      const jwks = createRemoteJWKSet(
+        new URL("/.well-known/jwks.json", client.url),
+      );
+      const token = yield* Ref.runWithCodec(
+        refs.public.groups.authentication.signInMiddleware,
+        {},
+        (ref, args) => client.mutation(ref, args),
+      );
+      const { payload } = yield* Effect.promise(() =>
+        jwtVerify(token, jwks, {
+          issuer: client.url,
+          audience: "confect-integration",
+          algorithms: ["ES256"],
+        }),
+      );
+      Assert.strictEquals(payload.source, "middleware");
+    });
+
+    for (const expiresInSeconds of [1, 3600.9]) {
+      yield* Test.test(
+        `accepts lifetime ${expiresInSeconds} and truncates fractional seconds`,
+      )(function* () {
         const { client } = yield* LocalBackend.LocalBackend;
-        const jwks = createRemoteJWKSet(
-          new URL("/.well-known/jwks.json", client.url),
-        );
         const token = yield* Ref.runWithCodec(
-          refs.public.groups.authentication.signInMiddleware,
-          {},
+          refs.public.groups.authentication.sign,
+          { aud: "confect-integration", expiresInSeconds },
           (ref, args) => client.mutation(ref, args),
         );
         const { payload } = yield* Effect.promise(() =>
-          jwtVerify(token, jwks, {
-            issuer: client.url,
-            audience: "confect-integration",
-            algorithms: ["ES256"],
-          }),
+          jwtVerify(
+            token,
+            createRemoteJWKSet(new URL("/.well-known/jwks.json", client.url)),
+            { audience: "confect-integration", clockTolerance: 5 },
+          ),
         );
-        expect(payload.source).toBe("middleware");
-      }),
-    );
+        Assert.isNumber(payload.iat);
+        Assert.isNumber(payload.exp);
+        Assert.strictEquals(
+          payload.exp - payload.iat,
+          Math.floor(expiresInSeconds),
+        );
+      });
+    }
 
-    it.effect.each([1, 3600.9])(
-      "accepts lifetime %s and truncates fractional seconds",
-      (expiresInSeconds) =>
-        Effect.gen(function* () {
-          const { client } = yield* LocalBackend.LocalBackend;
-          const token = yield* Ref.runWithCodec(
-            refs.public.groups.authentication.sign,
-            { aud: "confect-integration", expiresInSeconds },
-            (ref, args) => client.mutation(ref, args),
-          );
-          const { payload } = yield* Effect.promise(() =>
-            jwtVerify(
-              token,
-              createRemoteJWKSet(new URL("/.well-known/jwks.json", client.url)),
-              { audience: "confect-integration", clockTolerance: 5 },
-            ),
-          );
-          assert(typeof payload.iat === "number");
-          assert(typeof payload.exp === "number");
-          expect(payload.exp - payload.iat).toBe(Math.floor(expiresInSeconds));
-        }),
-    );
-
-    it.effect.each(["iss", "iat", "exp", "nbf", "CvxRole", "CoNvEx_role"])(
-      "rejects reserved claim %s at the backend",
-      (claim) =>
-        Effect.gen(function* () {
+    for (const claim of [
+      "iss",
+      "iat",
+      "exp",
+      "nbf",
+      "CvxRole",
+      "CoNvEx_role",
+    ]) {
+      yield* Test.test(`rejects reserved claim ${claim} at the backend`)(
+        function* () {
           const { client } = yield* LocalBackend.LocalBackend;
           const result = yield* Effect.exit(
             Ref.runWithCodec(
@@ -135,17 +150,20 @@ layer(LocalBackend.layer, { timeout: "120 seconds" })(
               (ref, args) => client.mutation(ref, args),
             ),
           );
-          assert(result._tag === "Failure");
-          expect(Cause.pretty(result.cause)).toContain(`'${claim}'`);
-          expect(Cause.pretty(result.cause)).toContain("can't be provided");
-        }),
-    );
+          Assert.isExitFailure(result);
+          Assert.includes(Cause.pretty(result.cause), `'${claim}'`);
+          Assert.includes(Cause.pretty(result.cause), "can't be provided");
+        },
+      );
+    }
 
-    it.effect.each([
+    for (const { claim, value } of [
       { claim: "sub", value: "" },
       { claim: "sub", value: 123 },
-    ])("rejects malformed claims %j at the backend", ({ claim, value }) =>
-      Effect.gen(function* () {
+    ]) {
+      yield* Test.test(
+        `rejects malformed claims ${Formatter.formatJson({ claim, value })} at the backend`,
+      )(function* () {
         const { client } = yield* LocalBackend.LocalBackend;
         const result = yield* Effect.exit(
           Ref.runWithCodec(
@@ -158,17 +176,14 @@ layer(LocalBackend.layer, { timeout: "120 seconds" })(
             (ref, args) => client.mutation(ref, args),
           ),
         );
-        assert(result._tag === "Failure");
-        expect(Cause.pretty(result.cause)).toContain(
-          `'${claim}' claim must be`,
-        );
-      }),
-    );
+        Assert.isExitFailure(result);
+        Assert.includes(Cause.pretty(result.cause), `'${claim}' claim must be`);
+      });
+    }
 
-    it.effect.each([-1, 0, 0.5, 3601])(
-      "rejects lifetime %s at the backend",
-      (expiresInSeconds) =>
-        Effect.gen(function* () {
+    for (const expiresInSeconds of [-1, 0, 0.5, 3601]) {
+      yield* Test.test(`rejects lifetime ${expiresInSeconds} at the backend`)(
+        function* () {
           const { client } = yield* LocalBackend.LocalBackend;
           const result = yield* Effect.exit(
             Ref.runWithCodec(
@@ -177,9 +192,10 @@ layer(LocalBackend.layer, { timeout: "120 seconds" })(
               (ref, args) => client.mutation(ref, args),
             ),
           );
-          assert(result._tag === "Failure");
-          expect(Cause.pretty(result.cause)).toContain("expiresIn");
-        }),
-    );
-  },
-);
+          Assert.isExitFailure(result);
+          Assert.includes(Cause.pretty(result.cause), "expiresIn");
+        },
+      );
+    }
+  });
+});
