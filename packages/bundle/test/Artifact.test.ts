@@ -262,6 +262,33 @@ it.effect(
     }),
 );
 
+it.effect("refuses to save copies without a verified payload", () =>
+  Effect.gen(function* () {
+    const text = yield* encode(contents);
+    const artifact = yield* Artifact.decode(text);
+    const copy = { ...artifact };
+    expectTypeOf(copy).not.toExtend<Artifact.Artifact>();
+    const mismatched = new Proxy(artifact, {
+      get: (original, key) => {
+        if (key === "digest") {
+          return String.repeat("0", 64);
+        }
+        return key === "contents"
+          ? original.contents
+          : original.contents.version;
+      },
+    });
+    for (const invalid of [
+      structuredClone(artifact),
+      { ...copy, contents: artifact.contents },
+      mismatched,
+    ]) {
+      const failure = yield* Effect.flip(Artifact.encode(invalid));
+      expect(Artifact.InvalidArtifactError.is(failure)).toBe(true);
+    }
+  }),
+);
+
 it.effect(
   "reads and writes canonical version 1 bytes and rejects other wire versions",
   () =>

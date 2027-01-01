@@ -111,7 +111,11 @@ const ArtifactBrand = "~@confect/bundle/Artifact";
 const ArtifactTypeId = Symbol.for(ArtifactBrand);
 const issuer = Symbol();
 
-class ArtifactProto implements Artifact {
+abstract class ArtifactPayload {
+  abstract get contents(): Contents;
+}
+
+class ArtifactProto extends ArtifactPayload implements Artifact {
   declare readonly [ArtifactBrand]: void;
   readonly #contents: Contents;
   readonly #issued: boolean;
@@ -120,6 +124,7 @@ class ArtifactProto implements Artifact {
     readonly digest: string,
     source: typeof issuer,
   ) {
+    super();
     this.#contents = contents;
     this.#issued = source === issuer;
   }
@@ -136,16 +141,15 @@ class ArtifactProto implements Artifact {
 
 /**
  * A verified project build. Use `digest` to identify its contents and
- * `contents` to access sensitive code and maps. Ordinary JSON serialization
- * omits the payload.
+ * `contents` to access sensitive code and maps. Object spread and ordinary JSON
+ * serialization omit the payload.
  *
  * @category Models
  *
  * @see {@link encode} to save the complete artifact.
  */
-export interface Artifact {
+export interface Artifact extends ArtifactPayload {
   readonly [ArtifactBrand]: void;
-  readonly contents: Contents;
   readonly digest: string;
 }
 
@@ -289,19 +293,30 @@ export const fromProjectBundle: (
 
 /**
  * Returns the canonical JSON text for private storage or transfer. Store it as
- * UTF-8 without reformatting or appending a newline.
+ * UTF-8 without reformatting or appending a newline. Pass the original
+ * artifact, not a spread or structured clone. Artifacts from another reader are
+ * verified again before encoding.
  *
  * @category Encoding
  *
  * @see {@link decode}
  */
-export const encode = ({
-  digest,
-  contents,
-}: Artifact): Effect.Effect<string, InvalidArtifactError> =>
-  Schema.encodeEffect(Envelope)({ digest, contents }).pipe(
-    Effect.mapError(invalidEncoding),
-  );
+export const encode: (
+  artifact: Artifact,
+) => Effect.Effect<string, InvalidArtifactError> = Effect.fn("Artifact.encode")(
+  function* (artifact) {
+    const { digest, contents } = yield* check(artifact).pipe(
+      Effect.mapError((error) =>
+        InvalidArtifactError.is(error)
+          ? error
+          : InvalidArtifactError.make({ section: "contents" }),
+      ),
+    );
+    return yield* Schema.encodeEffect(Envelope)({ digest, contents }).pipe(
+      Effect.mapError(invalidEncoding),
+    );
+  },
+);
 
 /**
  * Verifies the format, digest, files and dependency graph without loading the
