@@ -38,8 +38,9 @@ const GuideSetup = Layer.unwrap(
     const file = path.join(app, "test", "TestConfect.ts");
     yield* fs.writeFileString(file, snippet);
 
+    const url = yield* path.toFileUrl(file);
     const loaded: unknown = yield* Effect.promise(
-      () => import(/* @vite-ignore */ file),
+      () => import(/* @vite-ignore */ url.href),
     );
     return (loaded as typeof SuiteTestConfect).layer;
   }),
