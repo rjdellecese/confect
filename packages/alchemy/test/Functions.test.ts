@@ -241,6 +241,32 @@ layer(NodeServices.layer)("Alchemy lifecycle", (it) => {
       }),
   );
 
+  it.effect(
+    "shares one computed revision across separate Functions modules",
+    () =>
+      Effect.gen(function* () {
+        const other = yield* Effect.promise(() =>
+          vi.importActual<typeof Confect>("../src/Functions.ts?second"),
+        );
+        expect(other.Functions).not.toBe(Confect.Functions);
+        const release = { target, artifact: yield* artifact(1) };
+        const declaration = {
+          deployment,
+          release,
+          configurationRevision: Output.literal("v1"),
+        };
+        yield* Alchemy.Stack(
+          "SharedRevision",
+          { providers: Confect.providers(), state: Alchemy.inMemoryState() },
+          Effect.gen(function* () {
+            const first = yield* Confect.Functions("Code", declaration);
+            const second = yield* other.Functions("Code", declaration);
+            expect(second).toBe(first);
+          }),
+        ).pipe(Effect.provideService(Alchemy.Stage, "test"));
+      }),
+  );
+
   it.effect("reuses a stored revision across declarations", () =>
     Effect.gen(function* () {
       const release = { target, artifact: yield* artifact(1) };

@@ -291,14 +291,18 @@ class RegisterRelease extends Context.Service<
   ) => Effect.Effect<void>
 >()("@confect/alchemy/Functions/RegisterRelease") {}
 
-const revisionFromString = (revision: string) =>
-  ConfigurationRevision.make(revision);
+const RevisionMapTypeId = "~@confect/alchemy/Functions/RevisionMap";
+
+const revisionFromString = Object.assign(
+  (revision: string) => ConfigurationRevision.make(revision),
+  { [RevisionMapTypeId]: RevisionMapTypeId },
+);
 
 const isRevisionMap = (value: unknown): value is { readonly expr: unknown } =>
   Output.isExpr(value) &&
-  Predicate.hasProperty(value, "f") &&
-  value.f === revisionFromString &&
-  Predicate.hasProperty(value, "expr");
+  Output.isApplyExpr(value) &&
+  Predicate.hasProperty(value.f, RevisionMapTypeId) &&
+  value.f[RevisionMapTypeId] === RevisionMapTypeId;
 
 const sameRevision = (first: unknown, second: unknown): boolean => {
   if (first === second) {
