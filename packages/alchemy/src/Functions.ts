@@ -593,22 +593,39 @@ const lastReceipt = (
     state === undefined ||
     state.resourceType !== "Confect.Functions" ||
     state.fqn !== resourceName ||
-    state.status === "creating" ||
     state.status === "replacing"
   ) {
     return undefined;
   }
-  const committed = state.status === "updating" ? state.old : state;
-  if (!Predicate.isObject(committed?.props)) {
+  const receipt = state.attr;
+  if (
+    !Schema.is(ReceiptSchema)(receipt) ||
+    Result.getOrNull(Deployment.targetOrigin(receipt.origin)) !== receipt.origin
+  ) {
     return undefined;
   }
-  const { attr, props } = committed;
-  return Schema.is(ReceiptSchema)(attr) &&
-    deploymentOrigin(attr.origin) === attr.origin &&
-    attr.deploymentId === props.deploymentId &&
-    attr.origin === props.origin &&
-    attr.configurationRevision === props.configurationRevision
-    ? attr
+  if (state.status === "creating") {
+    return receipt;
+  }
+  if (state.status === "updating") {
+    const { old } = state;
+    if (
+      !Predicate.isObject(old?.attr) ||
+      (Predicate.hasProperty(old, "instanceId") &&
+        old.instanceId !== state.instanceId) ||
+      (Predicate.hasProperty(old, "resourceType") &&
+        old.resourceType !== state.resourceType) ||
+      !Array.every(receiptAttributes, (key) => old.attr[key] === receipt[key])
+    ) {
+      return undefined;
+    }
+  }
+  const props = state.status === "updating" ? state.old.props : state.props;
+  return Predicate.isObject(props) &&
+    receipt.deploymentId === props.deploymentId &&
+    receipt.origin === props.origin &&
+    receipt.configurationRevision === props.configurationRevision
+    ? receipt
     : undefined;
 };
 
@@ -638,7 +655,8 @@ const releasePreview = (
   const candidate = release.artifact;
   const baseline = (): ReleaseBaseline => {
     if (receipt === undefined) {
-      return node.state === undefined || node.state.status === "creating"
+      return node.state === undefined ||
+        (node.state.status === "creating" && node.state.attr === undefined)
         ? ReleaseBaseline.NoReceipt()
         : ReleaseBaseline.InvalidReceipt();
     }
@@ -673,7 +691,8 @@ const releasePreview = (
       origin === null ||
       (typeof origin === "string" &&
         "target" in release &&
-        deploymentOrigin(release.target.url) !== origin)
+        Result.getOrNull(Deployment.targetOrigin(release.target.url)) !==
+          origin)
         ? "Invalid"
         : compareInput(receipt?.origin, origin),
     configurationRevisionChange: compareInput(
