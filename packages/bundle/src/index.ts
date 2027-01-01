@@ -6,8 +6,8 @@
 export * as Artifact from "./Artifact";
 
 /**
- * Builds root Convex modules in memory for the isolate and Node.js runtimes.
+ * Builds a project's root app and all of its components in memory.
  *
  * @category Bundles
  */
-export * as Bundle from "./Bundle";
+export * as ProjectBundle from "./ProjectBundle";

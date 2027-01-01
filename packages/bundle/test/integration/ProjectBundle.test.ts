@@ -1,12 +1,35 @@
-import { Bundle } from "@confect/bundle";
+import { ProjectBundle } from "@confect/bundle";
 import { ConfectApp, ConvexApp, Project } from "@confect/compiler";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
+import * as ModuleBundle from "../../src/internal/ModuleBundle";
 import * as ProjectFixture from "../../../compiler/test/ProjectFixture";
 
-layer(NodeServices.layer)("Bundle", (it) => {
+layer(NodeServices.layer)("ProjectBundle", (it) => {
+  it.effect("groups the root separately from project-wide build inputs", () =>
+    Effect.gen(function* () {
+      const { packageRoot, writeFile, absolutePath } =
+        yield* ProjectFixture.make;
+      yield* writeFile("convex/read.ts", `export const read = () => "root";`);
+      const project = yield* Project.discover(packageRoot);
+      const projectBundle = yield* ProjectBundle.fromProject(project);
+      expect(projectBundle.root.definition.mounts).toEqual([]);
+      expect(
+        Array.map(projectBundle.root.modules, ({ path }) => path),
+      ).toContain("read.js");
+      expect(projectBundle.components).toEqual([]);
+      expect(projectBundle.dependencyPaths).toContain(
+        absolutePath("convex/read.ts"),
+      );
+      expect(projectBundle.warnings).toEqual([]);
+      expect(projectBundle.options.functionsDirectory).toBe("convex");
+      expect(projectBundle).not.toHaveProperty("modules");
+      expect(projectBundle).not.toHaveProperty("definition");
+    }),
+  );
   it.effect(
     "uses checked app imports and the isolate async hooks globals",
     () =>
@@ -36,9 +59,9 @@ export default { issuer, AsyncLocalStorage, AsyncResource };`,
           ConvexApp.fromConfectApp(confectApp),
         );
         yield* writeFile("settings.ts", `export const issuer = "edited";`);
-        const bundle = yield* Bundle.fromConvexApp(convexApp);
-        expect(bundle.modules).toHaveLength(2);
-        for (const module of bundle.modules) {
+        const moduleBundle = yield* ModuleBundle.fromConvexApp(convexApp);
+        expect(moduleBundle.modules).toHaveLength(2);
+        for (const module of moduleBundle.modules) {
           yield* writeFile(`output/${module.path}`, module.source);
         }
         yield* writeFile(

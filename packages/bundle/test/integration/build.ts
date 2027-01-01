@@ -1,5 +1,5 @@
 import * as NodeAssert from "node:assert/strict";
-import { Artifact, Bundle } from "@confect/bundle";
+import { Artifact, ProjectBundle } from "@confect/bundle";
 import {
   ConfectApp,
   ConvexApp,
@@ -15,6 +15,7 @@ import * as Stream from "effect/Stream";
 import * as String from "effect/String";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as Esbuild from "esbuild";
+import * as ModuleBundle from "../../src/internal/ModuleBundle";
 import * as ProjectFixture from "../../../compiler/test/ProjectFixture";
 import * as ExternalPackages from "./externalPackages";
 
@@ -314,7 +315,7 @@ const check = Effect.gen(function* () {
   const convexApp = yield* convexAppEffect;
   yield* writeFile("shared/region.ts");
   yield* writeFile("region.ts");
-  const bundle = yield* Bundle.fromConvexApp(convexApp);
+  const moduleBundle = yield* ModuleBundle.fromConvexApp(convexApp);
   yield* writeFile("shared/region.ts", inputs["shared/region.ts"]);
   yield* writeFile("region.ts", inputs["region.ts"]);
   for (const path of [
@@ -337,11 +338,11 @@ const check = Effect.gen(function* () {
     "node_modules/schema-codec/formatter.js",
   ]) {
     NodeAssert.ok(
-      Array.contains(bundle.dependencyPaths, absolutePath(dependency)),
+      Array.contains(moduleBundle.dependencyPaths, absolutePath(dependency)),
       dependency,
     );
   }
-  for (const module of bundle.modules) {
+  for (const module of moduleBundle.modules) {
     NodeAssert.ok(module.sourceMap.length > 0);
     NodeAssert.equal(
       module.runtime,
@@ -386,7 +387,7 @@ const check = Effect.gen(function* () {
     "action invoked",
   ]);
   const virtualGraph = importGraph(
-    Array.map(bundle.modules, (module) => ({
+    Array.map(moduleBundle.modules, (module) => ({
       path: module.path,
       imports: [
         ...Array.map(module.staticImports, (path) => ({
@@ -402,7 +403,7 @@ const check = Effect.gen(function* () {
   );
   const moduleAt = (path: string) =>
     Option.getOrThrow(
-      Array.findFirst(bundle.modules, (module) => module.path === path),
+      Array.findFirst(moduleBundle.modules, (module) => module.path === path),
     );
   NodeAssert.ok(
     Array.intersection(
@@ -412,7 +413,7 @@ const check = Effect.gen(function* () {
   );
   NodeAssert.ok(
     Array.some(
-      bundle.modules,
+      moduleBundle.modules,
       (module) => module.dynamicImports.length > 0 && module.runtime === "Node",
     ),
   );
@@ -475,8 +476,8 @@ const check = Effect.gen(function* () {
     "node_modules/deployment-conditions/isolate.js",
     `export const wrong = "invalid";`,
   );
-  const failure = yield* Effect.flip(Bundle.fromConvexApp(convexApp));
-  NodeAssert.ok(Bundle.ModuleBuildError.is(failure), failure.message);
+  const failure = yield* Effect.flip(ModuleBundle.fromConvexApp(convexApp));
+  NodeAssert.ok(ProjectBundle.ModuleBuildError.is(failure), failure.message);
   const [diagnostic] = failure.diagnostics;
   NodeAssert.equal(diagnostic.location?.file, "shared/environment.ts");
   NodeAssert.equal(diagnostic.location.line, 1);
@@ -521,9 +522,9 @@ const checkOptionalRequire = Effect.gen(function* () {
   for (const config of [`{}`, `{"node":{"externalPackages":["*"]}}`]) {
     yield* writeFile("convex.json", config);
     const project = yield* Project.discover(packageRoot);
-    const projectBundle = yield* Bundle.fromProject(project);
+    const projectBundle = yield* ProjectBundle.fromProject(project);
     NodeAssert.ok(
-      Array.some(projectBundle.modules, (module) =>
+      Array.some(projectBundle.root.modules, (module) =>
         Array.contains(module.externalImports, "@fixture/accelerator"),
       ),
     );
@@ -552,8 +553,8 @@ const checkOptionalRequire = Effect.gen(function* () {
     `module.exports = require("@fixture/accelerator");`,
   );
   const project = yield* Project.discover(packageRoot);
-  const failure = yield* Effect.flip(Bundle.fromProject(project));
-  NodeAssert.ok(Bundle.ModuleBuildError.is(failure));
+  const failure = yield* Effect.flip(ProjectBundle.fromProject(project));
+  NodeAssert.ok(ProjectBundle.ModuleBuildError.is(failure));
 });
 
 const workerImpl = `import * as Effect from "effect/Effect";
@@ -613,13 +614,13 @@ const checkExternalAlias = Effect.gen(function* () {
       NodeAssert.ok(ConfectApp.ImplLoadError.is(failure));
       NodeAssert.match(failure.message, /marker-should-not-run/u);
     }
-    const projectBundle = yield* Bundle.fromProject(project);
+    const projectBundle = yield* ProjectBundle.fromProject(project);
     NodeAssert.deepEqual(
       Array.map(projectBundle.options.externalPackages, ({ name }) => name),
       local ? [] : ["shared"],
     );
     NodeAssert.equal(
-      Array.some(projectBundle.modules, (module) =>
+      Array.some(projectBundle.root.modules, (module) =>
         String.includes(module.source, "checked-local"),
       ),
       local,
@@ -642,7 +643,7 @@ const checkExternalAlias = Effect.gen(function* () {
         "marker.ts",
         `throw new Error("checked-marker-failure");`,
       );
-      const failure = yield* Effect.flip(Bundle.fromProject(project));
+      const failure = yield* Effect.flip(ProjectBundle.fromProject(project));
       NodeAssert.ok(ConfectApp.ImplLoadError.is(failure));
       NodeAssert.match(failure.message, /checked-marker-failure/u);
     }
@@ -680,11 +681,11 @@ export default { settings };`,
   const convexApp = yield* Effect.fromResult(
     ConvexApp.fromConfectApp(confectApp),
   );
-  const bundle = yield* Bundle.fromConvexApp(convexApp);
+  const moduleBundle = yield* ModuleBundle.fromConvexApp(convexApp);
   NodeAssert.ok(
-    Array.contains(bundle.dependencyPaths, absolutePath(settingsPath)),
+    Array.contains(moduleBundle.dependencyPaths, absolutePath(settingsPath)),
   );
-  const projectBundle = yield* Bundle.fromProject(project);
+  const projectBundle = yield* ProjectBundle.fromProject(project);
   const artifact = yield* Artifact.fromProjectBundle(projectBundle);
   const text = yield* Artifact.encode(artifact);
   const decoded = yield* Artifact.decode(text);
@@ -692,13 +693,13 @@ export default { settings };`,
     decoded.contents.options.functionsDirectory,
     `${root}/convex`,
   );
-  for (const dependency of bundle.dependencyPaths) {
+  for (const dependency of moduleBundle.dependencyPaths) {
     NodeAssert.notEqual(dependency, absolutePath("area"));
     NodeAssert.notEqual(dependency, absolutePath(`${confect}/area`));
     NodeAssert.ok(!String.includes(dependency, "_generated"), dependency);
     NodeAssert.ok(!String.includes(dependency, "?raw"), dependency);
   }
-  for (const module of bundle.modules) {
+  for (const module of moduleBundle.modules) {
     yield* writeFile(`virtual/${module.path}`, module.source);
   }
   yield* writeFile(
@@ -791,12 +792,12 @@ const checkProviderRoots = Effect.gen(function* () {
   const convexApp = yield* Effect.fromResult(
     ConvexApp.fromConfectApp(confectApp),
   );
-  const bundle = yield* Bundle.fromConvexApp(convexApp);
+  const moduleBundle = yield* ModuleBundle.fromConvexApp(convexApp);
   NodeAssert.ok(
-    !Array.contains(bundle.dependencyPaths, absolutePath("frontend.tsx")),
+    !Array.contains(moduleBundle.dependencyPaths, absolutePath("frontend.tsx")),
   );
   NodeAssert.ok(
-    Array.some(bundle.modules, (module) => module.path === "worker.js"),
+    Array.some(moduleBundle.modules, (module) => module.path === "worker.js"),
   );
 });
 
@@ -848,8 +849,8 @@ export default [...names, neighbor];`;
   );
   const uncheckedSource = `export default () => import(globalThis.target);`;
   yield* writeFile("confect/browser.js", uncheckedSource);
-  const bundle = yield* Bundle.fromConvexApp(convexApp);
-  for (const module of bundle.modules) {
+  const moduleBundle = yield* ModuleBundle.fromConvexApp(convexApp);
+  for (const module of moduleBundle.modules) {
     yield* writeFile(`virtual/${module.path}`, module.source);
   }
   const checkAuth = `import * as NodeAssert from "node:assert/strict";
@@ -874,8 +875,10 @@ NodeAssert.deepEqual(auth.names, ["neighbor"]);`;
   const implicitConvexApp = yield* Effect.fromResult(
     ConvexApp.fromConfectApp(implicitConfectApp),
   );
-  const unchecked = yield* Effect.flip(Bundle.fromConvexApp(implicitConvexApp));
-  NodeAssert.ok(Bundle.ModuleBuildError.is(unchecked));
+  const unchecked = yield* Effect.flip(
+    ModuleBundle.fromConvexApp(implicitConvexApp),
+  );
+  NodeAssert.ok(ProjectBundle.ModuleBuildError.is(unchecked));
   NodeAssert.match(unchecked.message, /unchecked application file/u);
 });
 
@@ -899,10 +902,10 @@ const checkInstalledSuffix = Effect.gen(function* () {
   const convexApp = yield* Effect.fromResult(
     ConvexApp.fromConfectApp(confectApp),
   );
-  const bundle = yield* Bundle.fromConvexApp(convexApp);
+  const moduleBundle = yield* ModuleBundle.fromConvexApp(convexApp);
   const part = absolutePath("node_modules/service/part.js");
-  NodeAssert.ok(Array.contains(bundle.dependencyPaths, part), part);
-  NodeAssert.ok(!Array.contains(bundle.dependencyPaths, `${part}?v=1`));
+  NodeAssert.ok(Array.contains(moduleBundle.dependencyPaths, part), part);
+  NodeAssert.ok(!Array.contains(moduleBundle.dependencyPaths, `${part}?v=1`));
 });
 
 await Effect.runPromise(

@@ -1,5 +1,5 @@
 import * as NodeAssert from "node:assert/strict";
-import { Bundle } from "@confect/bundle";
+import { ProjectBundle } from "@confect/bundle";
 import { ConvexModules, Project } from "@confect/compiler";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Array from "effect/Array";
@@ -51,7 +51,7 @@ const watchRegistry = Effect.gen(function* () {
   const build = Effect.gen(function* () {
     const siblingExists = yield* fileSystem.exists(sibling);
     const project = yield* Project.discover(packageRoot);
-    yield* Bundle.fromProject(project);
+    yield* ProjectBundle.fromProject(project);
     if (!siblingExists) {
       yield* fileSystem.makeDirectory(sibling);
     }
@@ -85,14 +85,14 @@ await Effect.gen(function* () {
     yield* writeFile(name, source);
   }
   const project = yield* Project.discover(packageRoot);
-  const projectBundle = yield* Bundle.fromProject(project);
+  const projectBundle = yield* ProjectBundle.fromProject(project);
   NodeAssert.ok(
     !Array.contains(
       projectBundle.dependencyPaths,
       absolutePath("jobs.spec.ts"),
     ),
   );
-  for (const module of projectBundle.modules) {
+  for (const module of projectBundle.root.modules) {
     yield* writeFile(`output/${module.path}`, module.source);
   }
   yield* writeFile(

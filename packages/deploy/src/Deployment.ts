@@ -3,7 +3,7 @@
  * redacted key. No operation looks for local credentials, creates a deployment
  * or invokes the Convex CLI.
  */
-import { Artifact, Bundle } from "@confect/bundle";
+import { Artifact, ProjectBundle } from "@confect/bundle";
 import { ConvexModules, Project } from "@confect/compiler";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -160,7 +160,7 @@ export type PushError = Artifact.DecodeError | CommitError;
  */
 export type BuildAndPushError =
   | Project.DiscoveryError
-  | Bundle.ProjectBuildError
+  | ProjectBundle.BuildError
   | Artifact.InvalidArtifactError
   | CommitError;
 
@@ -243,7 +243,7 @@ export const push: (
 
 const build = (workingDirectory: string) =>
   Project.discover(workingDirectory).pipe(
-    Effect.flatMap(Bundle.fromProject),
+    Effect.flatMap(ProjectBundle.fromProject),
     Effect.flatMap(Artifact.fromProjectBundle),
   );
 
@@ -291,10 +291,9 @@ const developmentBuild = Effect.fn("Deployment.developmentBuild")(function* (
   workingDirectory: string,
 ) {
   const project = yield* Project.discover(workingDirectory);
-  const { projectBundle, convexApp } =
-    yield* Bundle.fromProjectWithConvexApp(project);
+  const projectBundle = yield* ProjectBundle.fromProject(project);
   const artifact = yield* Artifact.fromProjectBundle(projectBundle);
-  return { artifact, convexApp };
+  return { artifact, helperOutputs: projectBundle.helperOutputs };
 });
 
 /**
@@ -311,8 +310,9 @@ export const watch = (
   target.pipe(
     Effect.tap(({ url }) => reportOrigin(url)),
     Effect.map((deploymentTarget) =>
-      Project.watchBuilds(developmentBuild(workingDirectory), ({ convexApp }) =>
-        ConvexModules.writeHelpers(convexApp),
+      Project.watchBuilds(
+        developmentBuild(workingDirectory),
+        ({ helperOutputs }) => ConvexModules.writeHelpers(helperOutputs),
       ).pipe(
         Stream.mapEffect((attempt) =>
           Effect.fromResult(attempt).pipe(

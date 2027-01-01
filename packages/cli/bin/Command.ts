@@ -195,11 +195,11 @@ const saveArtifact = Effect.fn("Command.saveArtifact")(function* (
   outputPath: string,
 ) {
   yield* reportRuntime;
-  const { Artifact, Bundle } = yield* Effect.promise(
+  const { Artifact, ProjectBundle } = yield* Effect.promise(
     () => import("@confect/bundle"),
   );
   const artifact = yield* Project.discover(".").pipe(
-    Effect.flatMap(Bundle.fromProject),
+    Effect.flatMap(ProjectBundle.fromProject),
     Effect.flatMap(Artifact.fromProjectBundle),
     Effect.mapError(reportFailure),
   );
