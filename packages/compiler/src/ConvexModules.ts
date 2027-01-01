@@ -1030,7 +1030,7 @@ const reconcile: (
 export const writeHelpers = ({
   outputDirectories,
   helperModules,
-}: ConvexApp.ConvexApp) =>
+}: Pick<ConvexApp.ConvexApp, "outputDirectories" | "helperModules">) =>
   reconcile(OutputSelection.Helpers({ outputDirectories, helperModules })).pipe(
     Effect.tapError((error) =>
       Effect.flatMap(WatchBatch.current, (batch) =>

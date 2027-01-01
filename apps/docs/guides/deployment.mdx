@@ -67,9 +67,9 @@ Deploying an incomplete build can remove live functions.
 Supply `CONFECT_DEPLOY_URL` (the trusted HTTPS origin) and `CONFECT_DEPLOY_KEY`
 (its deploy or admin key) through your secret manager. HTTP is allowed only on
 `localhost`, `127.0.0.1` or `[::1]`. Use `--url` only to assert an exact
-expected origin; it never selects
-or overrides the target. Confect doesn't use Convex login state or provision
-a backend. Run this command from your trusted app's package directory:
+expected origin; it never selects or overrides the target. The Confect CLI
+doesn't use Convex login state or provision a backend. Run this command
+from your trusted app's package directory:
 
 ```sh
 pnpm exec confect deploy
@@ -142,14 +142,9 @@ for artifacts from a second instance.
 
 #### Use Alchemy
 
-If you manage deployments with [Alchemy](/api/reference/alchemy/index),
-register `Confect.providers()` and declare
-`yield* Confect.Functions("Code", { deployment, release })` in your stack.
-When you apply the stack, Alchemy asks Confect to deploy the release if
-the resource needs to be created or updated. Don't run `confect deploy`
-as well. Keep the verified artifact and key inside `release`, not in stack
-outputs. Use Alchemy core with an existing deployment; don't force-install
-`@alchemy.run/convex` past peer errors.
+If you use [Alchemy](/guides/alchemy), let `Confect.Functions` push the
+artifact instead of running `confect deploy`. You can target an existing
+deployment or create a backend and deploy its code in the same apply.
 
 ### Push development edits
 

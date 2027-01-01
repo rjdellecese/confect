@@ -13,7 +13,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/confect-setup
-      - run: pnpm exec vitest run --project scripts
+      - run: pnpm exec vitest run --project scripts --maxWorkers=1
+      - run: bun --no-env-file scripts/platformApis.ts --check
 
   format:
     name: Format
@@ -60,7 +61,28 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/confect-setup
       - name: Test unit suites and compiler and bundle contracts on Node.js and Bun
-        run: pnpm exec vitest run --project @confect/alchemy --project @confect/bundle --project @confect/compiler --project @confect/core --project @confect/deploy --project @confect/js --project @confect/react --project @confect/server --project @confect/ui --coverage
+        run: pnpm exec vitest run --project @confect/alchemy --project @confect/bundle --project @confect/compiler --project @confect/core --project @confect/deploy --project @confect/js --project @confect/platform --project @confect/react --project @confect/server --project @confect/ui --coverage
+      - name: Check the platform client in an isolated Effect consumer
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/platform-consumer"
+          mkdir -p "$app"
+          pnpm --filter @confect/platform pack --out "$app/platform.tgz"
+          cp packages/platform/test/consumer.ts "$app/"
+          (
+            cd "$app"
+            printf '{"private":true,"type":"module"}\n' > package.json
+            npm install --ignore-scripts --no-audit --no-fund --strict-peer-deps ./platform.tgz effect@4.2.0
+            if grep -E 'node_modules/(@confect/(alchemy|bundle|cli|compiler|core|deploy|js|react|server|test|ui)|alchemy|convex|@distilled.cloud/)' package-lock.json; then
+              exit 1
+            fi
+            node --input-type=module -e 'import { throws } from "node:assert/strict"; throws(() => import.meta.resolve("@confect/platform/internal/Client"), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" })'
+            node consumer.ts
+            bun --no-env-file --no-install consumer.ts
+          )
+          pnpm exec tsrs --ignoreConfig --strict --target esnext --module nodenext --declaration --emitDeclarationOnly "$app/consumer.ts"
+          pnpm exec tsrs --ignoreConfig --strict --target esnext --module nodenext --noEmit "$app/consumer.d.ts"
 
   test-cli:
     name: Test (cli, ${{ matrix.os }})
@@ -89,7 +111,7 @@ jobs:
             printf '{"private":true,"type":"module"}\n' > package.json
             npm install --ignore-scripts --no-audit --no-fund --strict-peer-deps \
               ../packed-cli/{core,server,compiler}.tgz convex@1.48.0 effect@4.2.0
-            if grep -E '@confect/(alchemy|bundle|cli|deploy)|@distilled.cloud/|node_modules/alchemy' package-lock.json; then
+            if grep -E '@confect/(alchemy|bundle|cli|deploy|platform)|@distilled.cloud/|node_modules/alchemy' package-lock.json; then
               exit 1
             fi
             node --input-type=module -e 'import "@confect/compiler"'

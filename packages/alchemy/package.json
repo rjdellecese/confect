@@ -1,6 +1,6 @@
 {
   "name": "@confect/alchemy",
-  "description": "Deploy Confect artifacts with Alchemy to existing Convex deployments",
+  "description": "Provision Convex backends and deploy Confect artifacts with Alchemy",
   "version": "12.0.0",
   "author": "RJ Dellecese",
   "bugs": {
@@ -8,7 +8,8 @@
   },
   "dependencies": {
     "@confect/bundle": "workspace:*",
-    "@confect/deploy": "workspace:*"
+    "@confect/deploy": "workspace:*",
+    "@confect/platform": "workspace:*"
   },
   "devDependencies": {
     "@effect/platform-node": "4.2.0",
@@ -26,6 +27,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./Cloud": {
+      "types": "./dist/Cloud.d.ts",
+      "default": "./dist/Cloud.js"
     },
     "./Functions": {
       "types": "./dist/Functions.d.ts",

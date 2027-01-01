@@ -44,15 +44,15 @@ const exercise = Effect.gen(function* () {
       (component) => component !== child && component !== workpool,
     ),
   );
-  NodeAssert.equal(projectBundle.definition.dependencies.length, 2);
+  NodeAssert.equal(projectBundle.root.definition.dependencies.length, 2);
   NodeAssert.deepEqual(
-    new Set(projectBundle.definition.dependencies),
+    new Set(projectBundle.root.definition.dependencies),
     new Set([child.definitionPath, workpool.definitionPath]),
   );
   NodeAssert.deepEqual(workpool.definition.dependencies, [
     worker.definitionPath,
   ]);
-  NodeAssert.deepEqual(projectBundle.definition.mounts, [
+  NodeAssert.deepEqual(projectBundle.root.definition.mounts, [
     { name: "workpool", definitionPath: workpool.definitionPath },
     { name: "child", definitionPath: child.definitionPath },
     { name: "renamed", definitionPath: child.definitionPath },

@@ -96,13 +96,15 @@
                 "group": "JS",
                 "pages": ["clients/js/http", "clients/js/websocket"]
               },
-              "clients/ui"
+              "clients/ui",
+              "clients/platform"
             ]
           },
           {
             "group": "Guides",
             "pages": [
               "guides/deployment",
+              "guides/alchemy",
               "guides/testing",
               "guides/convex-values"
             ]
@@ -128,7 +130,7 @@
                 "pages": [
                   "api/reference/bundle/index",
                   "api/reference/bundle/Artifact",
-                  "api/reference/bundle/Bundle"
+                  "api/reference/bundle/ProjectBundle"
                 ]
               },
               {
@@ -176,6 +178,32 @@
                   "api/reference/js/HttpClient",
                   "api/reference/js/QueryPatch",
                   "api/reference/js/WebSocketClient"
+                ]
+              },
+              {
+                "group": "@confect/platform",
+                "pages": [
+                  "api/reference/platform/index",
+                  "api/reference/platform/AccessTokenId",
+                  "api/reference/platform/CustomRoleId",
+                  "api/reference/platform/DeploymentApi",
+                  "api/reference/platform/DeploymentClient",
+                  "api/reference/platform/DeploymentId",
+                  "api/reference/platform/DeploymentName",
+                  "api/reference/platform/DeploymentReference",
+                  "api/reference/platform/DeploymentType",
+                  "api/reference/platform/LogStreamId",
+                  "api/reference/platform/ManagementApi",
+                  "api/reference/platform/ManagementClient",
+                  "api/reference/platform/MemberId",
+                  "api/reference/platform/PlatformError",
+                  "api/reference/platform/ProjectId",
+                  "api/reference/platform/ProjectSlug",
+                  "api/reference/platform/RegionName",
+                  "api/reference/platform/SyncId",
+                  "api/reference/platform/TeamId",
+                  "api/reference/platform/TeamSlug",
+                  "api/reference/platform/UsageLimitId"
                 ]
               },
               {
@@ -415,8 +443,16 @@
       "destination": "/clients/ui"
     },
     {
+      "source": "/v9/clients/platform",
+      "destination": "/clients/platform"
+    },
+    {
       "source": "/v9/guides/deployment",
       "destination": "/guides/deployment"
+    },
+    {
+      "source": "/v9/guides/alchemy",
+      "destination": "/guides/alchemy"
     },
     {
       "source": "/v9/guides/testing",
@@ -563,8 +599,16 @@
       "destination": "/clients/ui"
     },
     {
+      "source": "/v10/clients/platform",
+      "destination": "/clients/platform"
+    },
+    {
       "source": "/v10/guides/deployment",
       "destination": "/guides/deployment"
+    },
+    {
+      "source": "/v10/guides/alchemy",
+      "destination": "/guides/alchemy"
     },
     {
       "source": "/v10/guides/testing",
