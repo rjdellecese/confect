@@ -46,7 +46,7 @@ export const artifact = Effect.fnUntraced(function* (revision: number) {
   );
   const digest = Hex.encode(new Uint8Array(checksum));
   const artifactText = yield* Schema.encodeEffect(Json)({ digest, contents });
-  return yield* Artifact.decode(artifactText);
+  return yield* Artifact.decode(new TextEncoder().encode(artifactText));
 });
 
 export const push = (confirmation?: Response) =>

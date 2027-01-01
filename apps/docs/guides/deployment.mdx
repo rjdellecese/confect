@@ -93,6 +93,11 @@ Keep artifacts private: they include executable code and source maps.
 Transfer them byte for byte. A digest verifies integrity, not authorship.
 Remote evaluation also uploads code; only building and decoding are offline.
 
+In TypeScript, write the `Uint8Array` from `Artifact.encode` directly to a
+file. Pass the original file bytes to `Artifact.decode`, `Deployment.evaluate`
+or `Deployment.push`. Reading the file as text first can hide invalid UTF-8.
+The v1 file format is still canonical UTF-8 JSON.
+
 If you use [Alchemy](/guides/alchemy), let `Confect.Functions` push the
 artifact instead of running `confect deploy`. You can target an existing
 deployment or create a backend and deploy its code in the same apply.

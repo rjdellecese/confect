@@ -301,13 +301,20 @@ for (const modulePath of ["schema.js", "notes.js"]) {
   NodeAssert.ok(bundledModule.source.length > 0);
   NodeAssert.ok(bundledModule.sourceMap.length > 0);
 }
+const { Artifact } = bundlePackage;
+const artifact = await Effect.runPromise(Artifact.fromProjectBundle(projectBundle));
+const artifactBytes = await Effect.runPromise(Artifact.encode(artifact));
+NodeAssert.ok(artifactBytes instanceof Uint8Array);
+const restored = await Effect.runPromise(Artifact.decode(artifactBytes));
+NodeAssert.equal(restored.digest, artifact.digest);
+NodeAssert.deepEqual(restored.contents, artifact.contents);
 console.log("Installed bundle smoke passed on", host);
 const { Deployment } = await import("@confect/deploy");
 const DeployModule = await import("@confect/deploy/Deployment");
 NodeAssert.equal(Deployment.push, DeployModule.push);
 await NodeAssert.rejects(import("@confect/deploy/" + "internal/Push"));
 const DeployConsumer = await import("./deployConsumer");
-const invalid = await Effect.runPromise(Effect.flip(DeployConsumer.push("not an artifact")));
+const invalid = await Effect.runPromise(Effect.flip(DeployConsumer.push(Uint8Array.of(0xff))));
 NodeAssert.equal(invalid._tag, "InvalidArtifactError");
 console.log("Installed deployment smoke passed on", host);
 `
@@ -448,13 +455,13 @@ export const rootModules = (projectBundle: ProjectBundle.ProjectBundle) => proje
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 
-export const push = (text: string) => Deployment.push(text).pipe(
+export const push = (artifactBytes: Uint8Array) => Deployment.push(artifactBytes).pipe(
   Effect.provideService(Deployment.Target, {
     url: "http://127.0.0.1:1",
     adminKey: Redacted.make("synthetic"),
   }),
 );
-export const evaluate = (text: string) => Deployment.evaluate(text);
+export const evaluate = (artifactBytes: Uint8Array) => Deployment.evaluate(artifactBytes);
 export const buildAndPush = (directory: string) => Deployment.buildAndPush(directory);
 `,
         "queries.ts": `import { FunctionSpec, Ref } from "@confect/core";

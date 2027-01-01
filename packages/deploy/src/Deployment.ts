@@ -41,10 +41,10 @@ export {
  *
  * declare const url: string;
  * declare const adminKey: Redacted.Redacted<string>;
- * declare const artifactText: string;
+ * declare const artifactBytes: Uint8Array;
  *
  * const evaluation = await Effect.runPromise(
- *   Deployment.evaluate(artifactText).pipe(
+ *   Deployment.evaluate(artifactBytes).pipe(
  *     Effect.provideService(Deployment.Target, { url, adminKey }),
  *   ),
  * );
@@ -165,7 +165,7 @@ export type BuildAndPushError =
   | CommitError;
 
 /**
- * Verifies canonical artifact text and uploads code and maps for remote
+ * Verifies canonical artifact bytes and uploads code and maps for remote
  * analysis without staging or committing the push.
  *
  * **Gotchas**
@@ -178,17 +178,17 @@ export type BuildAndPushError =
  * @see {@link Artifact.decode} for offline verification.
  */
 export const evaluate: (
-  artifactText: string,
+  artifactBytes: Uint8Array,
 ) => Effect.Effect<Evaluation, EvaluationError, Target> = Effect.fn(
   "Deployment.evaluate",
-)(function* (artifactText) {
+)(function* (artifactBytes) {
   const deploymentTarget = yield* target;
-  const artifact = yield* Artifact.decode(artifactText);
+  const artifact = yield* Artifact.decode(artifactBytes);
   return yield* Push.evaluate(deploymentTarget, artifact);
 });
 
 /**
- * Verifies canonical artifact text, uploads the app and waits for schema
+ * Verifies canonical artifact bytes, uploads the app and waits for schema
  * validation before committing. No project files or build services are needed.
  *
  * **Gotchas**
@@ -197,8 +197,8 @@ export const evaluate: (
  * confirmed race restarts staging once. After `UnknownCommitOutcomeError` or
  * interruption during commit, check the deployment before retrying.
  *
- * Pass the saved UTF-8 text unchanged. Don't call `Artifact.decode` first: this
- * operation verifies the text itself. To deploy from source without saving an
+ * Pass the saved bytes unchanged. Don't call `Artifact.decode` first: this
+ * operation verifies the bytes itself. To deploy from source without saving an
  * artifact, use {@link buildAndPush}.
  *
  * **Example** (Commit a trusted release without its source checkout)
@@ -213,12 +213,10 @@ export const evaluate: (
  * const commit = await Effect.runPromise(
  *   Effect.gen(function* () {
  *     const fs = yield* FileSystem.FileSystem;
- *     const artifactText = yield* fs.readFileString(
- *       "../private/release.json",
- *     );
+ *     const artifactBytes = yield* fs.readFile("../private/release.json");
  *     const url = yield* Config.String("CONFECT_DEPLOY_URL");
  *     const adminKey = yield* Config.Redacted("CONFECT_DEPLOY_KEY");
- *     return yield* Deployment.push(artifactText).pipe(
+ *     return yield* Deployment.push(artifactBytes).pipe(
  *       Effect.provideService(Deployment.Target, { url, adminKey }),
  *     );
  *   }).pipe(Effect.provide(NodeServices.layer)),
@@ -232,11 +230,11 @@ export const evaluate: (
  * @see {@link buildAndPush} to build from source.
  */
 export const push: (
-  artifactText: string,
+  artifactBytes: Uint8Array,
 ) => Effect.Effect<Commit, PushError, Target> = Effect.fn("Deployment.push")(
-  function* (artifactText) {
+  function* (artifactBytes) {
     const deploymentTarget = yield* target;
-    const artifact = yield* Artifact.decode(artifactText);
+    const artifact = yield* Artifact.decode(artifactBytes);
     return yield* Push.commit(deploymentTarget, artifact);
   },
 );

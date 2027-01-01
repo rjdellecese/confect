@@ -1,3 +1,4 @@
+import * as NodeBuffer from "node:buffer";
 import * as Artifact from "@confect/bundle/Artifact";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -584,8 +585,12 @@ layer(NodeServices.layer, {
         expect(help.output).toMatch(/Windows.*private\s+directory/su);
         const saved = yield* run(build, {});
         assert.strictEqual(saved.status, 0, saved.output);
-        const text = yield* read("deployment.json");
-        const artifact = yield* Artifact.decode(text);
+        const artifactBytes = yield* fileSystem.readFile(
+          absolutePath("deployment.json"),
+        );
+        const artifact = yield* Artifact.decode(artifactBytes);
+        const encoded = yield* Artifact.encode(artifact);
+        expect(NodeBuffer.Buffer.compare(artifactBytes, encoded)).toBe(0);
         expect(saved.output).toContain("Saved artifact deployment.json");
         expect(saved.output).toContain(artifact.digest);
         expect(saved.output).toContain("Confect build runtime: Node.js");
@@ -612,7 +617,8 @@ layer(NodeServices.layer, {
     "requires both environment variables and rejects malformed artifacts without building or uploading",
     () =>
       Effect.gen(function* () {
-        const { run, write, requested, url } = yield* application;
+        const { run, write, requested, url, fileSystem, absolutePath } =
+          yield* application;
         const help = yield* run(["deploy", "--help"], {});
         expect(help.status).toBe(0);
         expect(help.output).toMatch(/Optional\s+check:.*CONFECT_DEPLOY_URL/su);
@@ -651,6 +657,11 @@ layer(NodeServices.layer, {
           "Cannot read --artifact",
         );
         yield* rejected(args, "InvalidArtifactError");
+        yield* fileSystem.writeFile(
+          absolutePath("bad.json"),
+          Uint8Array.of(0xff),
+        );
+        yield* rejected(args, "Supply the original UTF-8 file");
         yield* rejected([...build, "--watch"], "--watch requires");
         yield* rejected(
           ["build", "--target", "convex", "--out", "bad.json"],
@@ -691,7 +702,8 @@ layer(NodeServices.layer, {
     "never overrides the configured origin and redacts rejected source and saved pushes with or without --url",
     () =>
       Effect.gen(function* () {
-        const { run, write, requested, url, read } = yield* application;
+        const { run, write, requested, url, fileSystem, absolutePath } =
+          yield* application;
         const artifactPath = "private artifact.json";
         yield* write(
           "convex/private.ts",
@@ -699,7 +711,10 @@ layer(NodeServices.layer, {
         );
         const saved = yield* run([...build, "--out", artifactPath]);
         assert.strictEqual(saved.status, 0, saved.output);
-        const text = yield* read(artifactPath);
+        const artifactBytes = yield* fileSystem.readFile(
+          absolutePath(artifactPath),
+        );
+        const text = new TextDecoder().decode(artifactBytes);
         assert.isTrue(String.includes(text, "private-source-literal"));
         assert.isFalse(String.includes(text, syntheticKey));
         assert.isFalse(String.includes(text, url));

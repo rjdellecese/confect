@@ -39,9 +39,9 @@ import * as FileSystem from "effect/FileSystem";
 const { artifact, accessToken } = await Effect.runPromise(
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const text = yield* fs.readFileString("../private/release.json");
+    const artifactBytes = yield* fs.readFile("../private/release.json");
     return {
-      artifact: yield* Artifact.decode(text),
+      artifact: yield* Artifact.decode(artifactBytes),
       accessToken: yield* Config.Redacted("CONVEX_TEAM_ACCESS_TOKEN"),
     };
   }).pipe(Effect.provide(NodeServices.layer)),

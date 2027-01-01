@@ -1,3 +1,4 @@
+import * as NodeBuffer from "node:buffer";
 import * as NodeUrl from "node:url";
 import { Artifact, ProjectBundle } from "@confect/bundle";
 import { Project } from "@confect/compiler";
@@ -31,12 +32,13 @@ const build = Effect.gen(function* () {
   const project = yield* Project.discover(packageRoot);
   const projectBundle = yield* ProjectBundle.fromProject(project);
   const artifact = yield* Artifact.fromProjectBundle(projectBundle);
-  const encoded = yield* Artifact.encode(artifact);
-  expect(String.includes(encoded, packageRoot)).toBe(false);
+  const artifactBytes = yield* Artifact.encode(artifact);
+  const text = new TextDecoder().decode(artifactBytes);
+  expect(String.includes(text, packageRoot)).toBe(false);
   expect(
-    /compiler project|dependencyPaths|warnings|sourcesContent/u.test(encoded),
+    /compiler project|dependencyPaths|warnings|sourcesContent/u.test(text),
   ).toBe(false);
-  return { encoded, digest: artifact.digest };
+  return { artifactBytes, digest: artifact.digest };
 });
 
 layer(NodeServices.layer)("Artifact", (it) => {
@@ -97,9 +99,10 @@ last\`
         ),
       ).toBe(true);
       const artifact = yield* Artifact.fromProjectBundle(projectBundle);
-      const text = yield* Artifact.encode(artifact);
+      const artifactBytes = yield* Artifact.encode(artifact);
+      const text = new TextDecoder().decode(artifactBytes);
       expect(String.includes(text, "unreachable-lazy")).toBe(false);
-      yield* Artifact.decode(text);
+      yield* Artifact.decode(artifactBytes);
     }),
   );
   it.effect(
@@ -176,9 +179,10 @@ last\`
                   ),
                 ),
               ).toBe(false);
-              const text = yield* Artifact.encode(artifact);
+              const artifactBytes = yield* Artifact.encode(artifact);
+              const text = new TextDecoder().decode(artifactBytes);
               expect(String.includes(text, "private-home")).toBe(false);
-              const decoded = yield* Artifact.decode(text);
+              const decoded = yield* Artifact.decode(artifactBytes);
               return decoded.digest;
             }),
           { concurrency: 1 },
@@ -208,8 +212,8 @@ last\`
         const project = yield* Project.discover(packageRoot);
         const projectBundle = yield* ProjectBundle.fromProject(project);
         const artifact = yield* Artifact.fromProjectBundle(projectBundle);
-        const text = yield* Artifact.encode(artifact);
-        const decoded = yield* Artifact.decode(text);
+        const artifactBytes = yield* Artifact.encode(artifact);
+        const decoded = yield* Artifact.decode(artifactBytes);
         expect(decoded.contents.components[0].definitionPath).toBe(
           "npm/%40fixture%2Fcache@1.0.0%2Bbuild.1",
         );
@@ -229,8 +233,9 @@ last\`
           const project = yield* Project.discover(packageRoot);
           const projectBundle = yield* ProjectBundle.fromProject(project);
           const artifact = yield* Artifact.fromProjectBundle(projectBundle);
-          const text = yield* Artifact.encode(artifact);
-          const decoded = yield* Artifact.decode(text);
+          const artifactBytes = yield* Artifact.encode(artifact);
+          const text = new TextDecoder().decode(artifactBytes);
+          const decoded = yield* Artifact.decode(artifactBytes);
           const pins = decoded.contents.options.externalPackages;
           expect(String.includes(text, "marker-should-not-run")).toBe(false);
           expect(
@@ -287,8 +292,10 @@ last\`
         const first = yield* Effect.scoped(build);
         const second = yield* Effect.scoped(build);
         expect(first.digest).toBe(second.digest);
-        expect(first.encoded === second.encoded).toBe(true);
-        const artifact = yield* Artifact.decode(first.encoded);
+        expect(
+          NodeBuffer.Buffer.compare(first.artifactBytes, second.artifactBytes),
+        ).toBe(0);
+        const artifact = yield* Artifact.decode(first.artifactBytes);
         const { options, modules } = artifact.contents;
         expect(artifact.digest).toBe(first.digest);
         expect(options.functionsDirectory).toBe("backend/functions");

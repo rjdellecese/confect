@@ -477,8 +477,8 @@ const lifecycle = (
       const destination = yield* Effect.fromResult(
         resolveDestination(release, news),
       );
-      const artifactText = yield* Artifact.encode(release.artifact);
-      const push = Deployment.push(artifactText);
+      const artifactBytes = yield* Artifact.encode(release.artifact);
+      const push = Deployment.push(artifactBytes);
       const commit = yield* Destination.$match(destination, {
         Known: ({ target }) =>
           push.pipe(Effect.provideService(Deployment.Target, target)),

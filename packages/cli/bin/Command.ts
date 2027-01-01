@@ -37,6 +37,11 @@ const diagnosticMessage = (error: Failure) =>
           ? message
           : `${absoluteFilePath}:${position.line}:${position.column}: ${cause}`,
     ),
+    Match.tag("InvalidArtifactError", ({ section, message }) =>
+      section === "encoding"
+        ? "Invalid artifact encoding. Supply the original UTF-8 file."
+        : message,
+    ),
     Match.tag("InvalidTargetError", ({ field }) =>
       field === "url"
         ? "Use an HTTPS origin (HTTP only on loopback) without credentials, path, query or fragment."
@@ -203,12 +208,12 @@ const saveArtifact = Effect.fn("Command.saveArtifact")(function* (
     Effect.flatMap(Artifact.fromProjectBundle),
     Effect.mapError(reportFailure),
   );
-  const artifactText = yield* Artifact.encode(artifact).pipe(
+  const artifactBytes = yield* Artifact.encode(artifact).pipe(
     Effect.mapError(reportFailure),
   );
   const fileSystem = yield* FileSystem.FileSystem;
   yield* fileSystem
-    .writeFileString(outputPath, artifactText, {
+    .writeFile(outputPath, artifactBytes, {
       flag: "wx",
       mode: 0o600,
     })
@@ -251,7 +256,7 @@ const readArtifact = Effect.fn("Command.readArtifact")(function* (
   artifactPath: string,
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
-  const bytes = yield* fileSystem
+  return yield* fileSystem
     .readFile(artifactPath)
     .pipe(
       Effect.mapError(() =>
@@ -260,12 +265,6 @@ const readArtifact = Effect.fn("Command.readArtifact")(function* (
         ),
       ),
     );
-  return yield* Effect.try({
-    try: () =>
-      new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes),
-    catch: () =>
-      userError("Invalid artifact encoding. Supply the original UTF-8 file."),
-  });
 });
 
 interface DeployOptions {
@@ -308,8 +307,8 @@ const deploy = Effect.fn("Command.deploy")(function* ({
   const commit = yield* Match.valueTags(artifact, {
     Some: ({ value }) =>
       readArtifact(value).pipe(
-        Effect.flatMap((text) =>
-          Deployment.push(text).pipe(Effect.mapError(reportFailure)),
+        Effect.flatMap((artifactBytes) =>
+          Deployment.push(artifactBytes).pipe(Effect.mapError(reportFailure)),
         ),
       ),
     None: () =>
