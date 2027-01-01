@@ -1,5 +1,6 @@
 import * as Confect from "@confect/alchemy";
 import * as Cloud from "@confect/alchemy/Cloud";
+import type { Artifact } from "@confect/bundle";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
 import * as Alchemy from "alchemy";
@@ -17,6 +18,7 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
@@ -66,6 +68,7 @@ interface Run {
   readonly failProjectReconcile?: boolean;
   readonly revision?: string;
   readonly build?: number;
+  readonly previous?: Artifact.Artifact;
   readonly remove?: boolean;
   readonly missing?: boolean;
   readonly expireBetweenReads?: boolean;
@@ -376,6 +379,12 @@ const harness = Effect.gen(function* () {
         const planned = yield* Effect.exit(
           Alchemy.Plan.make(stack, { force: options.force ?? false }),
         );
+        const preview =
+          Exit.isSuccess(planned) && options.remove !== true
+            ? yield* Confect.preview(planned.value, "Code", options.previous)
+            : undefined;
+        const previewText = yield* Schema.encodeEffect(Json)(preview ?? null);
+        expectPrivate(previewText);
         expect(acquire).not.toHaveBeenCalled();
         expect(upload).not.toHaveBeenCalled();
         expect(
@@ -397,17 +406,14 @@ const harness = Effect.gen(function* () {
           outcome.cause.pipe(Cause.pretty, expectPrivate);
         }
         const state = yield* yield* State.State;
-        const row = yield* state.get({
-          stack: "Test",
-          stage: "test",
-          fqn: "Code",
-        });
+        const key = { stack: "Test", stage: "test", fqn: "Code" };
+        const row = yield* state.get(key);
         const projectRow = yield* state.get({
           stack: "Test",
           stage: "test",
           fqn: options.project ?? "Notes",
         });
-        return { description, outcome, row, projectRow };
+        return { description, outcome, row, projectRow, preview, state, key };
       }).pipe(Effect.provide(stack.services));
     }).pipe(
       Effect.provideService(Alchemy.Stage, "test"),
@@ -454,6 +460,158 @@ const harness = Effect.gen(function* () {
 });
 
 layer(NodeServices.layer)("Cloud lifecycle", (it) => {
+  it.effect(
+    "separates deferred Cloud outputs from changes to checked artifacts",
+    () =>
+      Effect.gen(function* () {
+        const run = yield* harness;
+        const previous = yield* artifact(1);
+        const first = yield* run();
+        yield* first.outcome;
+        expect(first.preview).toMatchObject({
+          action: "create",
+          deploymentIdChange: "Deferred",
+          originChange: "Deferred",
+          configurationRevisionChange: "Deferred",
+          baseline: { _tag: "NoReceipt" },
+        });
+        const same = yield* run({ previous });
+        yield* same.outcome;
+        expect(same.preview).toMatchObject({
+          action: "noop",
+          deploymentIdChange: "Unchanged",
+          originChange: "Unchanged",
+          configurationRevisionChange: "Unchanged",
+          digestChange: "Unchanged",
+          baseline: {
+            _tag: "Compared",
+            diff: { modules: [], definitions: [] },
+          },
+        });
+        const changed = yield* run({ previous, revision: "b", build: 2 });
+        yield* changed.outcome;
+        expect(changed.preview).toMatchObject({
+          action: "update",
+          deploymentIdChange: "Unchanged",
+          originChange: "Unchanged",
+          configurationRevisionChange: "Deferred",
+          digestChange: "Changed",
+          liveCode: "Unknown",
+          baseline: {
+            _tag: "Compared",
+            diff: { definitions: [{ changed: ["source"] }] },
+          },
+        });
+        const replacement = yield* run({
+          type: "preview",
+          previous: yield* artifact(2),
+          build: 2,
+        });
+        yield* replacement.outcome;
+        expect(replacement.preview).toMatchObject({
+          action: "update",
+          deploymentIdChange: "Deferred",
+          originChange: "Deferred",
+          digestChange: "Unchanged",
+          baseline: { _tag: "Compared" },
+        });
+      }),
+  );
+
+  it.effect(
+    "rejects a saved Cloud name that contradicts the receipt origin on noop",
+    () =>
+      Effect.gen(function* () {
+        const run = yield* harness;
+        const previous = yield* artifact(1);
+        const { outcome, row, state, key } = yield* run();
+        yield* outcome;
+        if (row?.kind === "action" || row?.status !== "created") {
+          return expect.fail("Expected a created Functions row");
+        }
+        const cloud: unknown = row.props.cloud;
+        if (!Predicate.isObject(cloud)) {
+          return expect.fail("Expected saved Cloud properties");
+        }
+        expect(cloud).toMatchObject({ deploymentName: "synthetic-test-1" });
+        yield* state.set({
+          ...key,
+          value: {
+            ...row,
+            props: {
+              ...row.props,
+              cloud: { ...cloud, deploymentName: "synthetic-test-2" },
+            },
+          },
+        });
+        const next = yield* run({ previous });
+        yield* next.outcome;
+        expect(next.preview).toMatchObject({
+          action: "noop",
+          digestChange: "Unknown",
+          deploymentIdChange: "Unknown",
+          originChange: "Unknown",
+          configurationRevisionChange: "Unknown",
+          baseline: { _tag: "InvalidReceipt" },
+        });
+      }),
+  );
+
+  it.effect(
+    "checks the committed Cloud region rather than the interrupted replacement target",
+    () =>
+      Effect.gen(function* () {
+        const run = yield* harness;
+        const previous = yield* artifact(1);
+        yield* (yield* run()).outcome;
+        const { outcome, row, state, key } = yield* run({
+          type: "preview",
+          lostFinish: true,
+        });
+        expect(Exit.isFailure(outcome)).toBe(true);
+        if (row?.kind === "action" || row?.status !== "updating") {
+          return expect.fail("Expected an interrupted Functions update");
+        }
+        const cloud: unknown = row.old.props.cloud;
+        if (!Predicate.isObject(cloud)) {
+          return expect.fail("Expected saved Cloud properties");
+        }
+        expect(row).toMatchObject({
+          old: { props: { cloud: { deploymentName: "synthetic-test-1" } } },
+          props: { cloud: { deploymentName: "synthetic-test-2" } },
+        });
+        const valid = yield* run({
+          type: "preview",
+          previous,
+          lostFinish: true,
+        });
+        expect(valid.preview).toMatchObject({
+          originChange: "Changed",
+          baseline: { _tag: "Compared" },
+        });
+        yield* state.set({
+          ...key,
+          value: {
+            ...row,
+            old: {
+              ...row.old,
+              props: {
+                ...row.old.props,
+                cloud: { ...cloud, region: "aws-us-east-1" },
+              },
+            },
+          },
+        });
+        const next = yield* run({ type: "preview", previous });
+        expect(next.preview).toMatchObject({
+          action: "update",
+          digestChange: "Unknown",
+          originChange: "Unknown",
+          baseline: { _tag: "InvalidReceipt" },
+        });
+      }),
+  );
+
   it.effect(
     "rejects conflicting code releases and revisions before a new stack can provision",
     () =>
@@ -718,6 +876,12 @@ layer(NodeServices.layer)("Cloud lifecycle", (it) => {
         });
         const recovered = yield* run();
         yield* recovered.outcome;
+        expect(recovered.preview).toMatchObject({
+          action: "update",
+          digestChange: "Unchanged",
+          baseline: { _tag: "MissingArtifact", receiptDigest: created.digest },
+          liveCode: "Unknown",
+        });
         expect(recovered.upload).toHaveBeenCalledTimes(3);
         expect(recovered.revoke).toHaveBeenCalledExactlyOnceWith(true);
         expect(recovered.row).toMatchObject({

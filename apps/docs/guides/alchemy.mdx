@@ -124,6 +124,65 @@ must match your independently supplied target. Change the ID when replacing
 a self-hosted backend, even at the same URL. Rotating the key alone doesn't
 trigger a push.
 
+## Review a release before applying
+
+`alchemy plan` shows the action, not which files changed. Run this check
+beside the plan for either stack above. Use the same directory, state,
+stage and [checked candidate](/guides/deployment#compare-two-releases-offline)
+as the deployment job. `Confect.preview` gets the candidate from the stack,
+so you only pass the **previous** artifact.
+
+```ts preview.ts
+import * as Confect from "@confect/alchemy";
+import type { Artifact } from "@confect/bundle";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Alchemy from "alchemy";
+import * as Effect from "effect/Effect";
+import notes from "./alchemy.run.ts";
+
+export const review = (previous?: Artifact.Artifact) =>
+  Effect.gen(function* () {
+    const stack = yield* notes;
+    return yield* Effect.gen(function* () {
+      const plan = yield* Alchemy.Plan.make(stack);
+      return yield* Confect.preview(plan, "Code", previous);
+    }).pipe(Effect.provide(stack.services));
+  }).pipe(
+    Effect.provideService(Alchemy.Stage, "dev"),
+    Effect.scoped,
+    Effect.provide(NodeServices.layer),
+  );
+```
+
+In your private review job, call `await Effect.runPromise(review(previous))`
+with the result of `Artifact.decode` from trusted storage. Use the resource's
+fully qualified name, such as `Backend/Code` inside a namespace. A plan from
+another stack build won't work. Planning still runs the stack and can read
+Cloud metadata. The comparison makes no requests and doesn't apply the plan.
+
+- Check `action` against `deploymentIdChange`, `originChange`,
+  `configurationRevisionChange` and `digestChange`. An `update` with only
+  the revision changed reapplies the same build. `Deferred` means an output is still
+  unresolved in this plan, not that it changed. Stop on an `Invalid` origin.
+- Check `baseline._tag`. `NoReceipt` means there's no acknowledged push.
+  `InvalidReceipt` means the saved record doesn't identify a consistent
+  release. Neither tells you what's running. Omit the previous artifact
+  to get `MissingArtifact` and its `receiptDigest` when a receipt exists.
+  Use that digest to find the retained build. `DigestMismatch` means you
+  supplied a different build, so you don't get a file comparison.
+- For `Compared`, inspect `baseline.diff.modules` and `baseline.diff.definitions`
+  for source, map and metadata edits. Also check settings, external packages
+  and `baseline.diff.mounts._tag` for
+  [incomplete mount coverage](/guides/deployment#compare-two-releases-offline).
+  Keep paths and package names private. Don't put either artifact or the
+  comparison in state or stack outputs.
+
+The comparison follows the resource's **last successful push**, even after
+a failed update or a target change. It's not a baseline for a new backend.
+`liveCode` is always `Unknown`. Before applying, confirm the same target,
+candidate digest and receipt still apply. Inspect the deployment separately
+after an ambiguous commit.
+
 ## Order configuration changes
 
 Manage variables outside Confect. Set required values **before** deploying

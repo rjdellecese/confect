@@ -67,8 +67,12 @@ export class Target extends Context.Service<
 
 const invalidKey = () => Failure.InvalidTargetError.make({ field: "adminKey" });
 
-const target = Effect.gen(function* () {
-  const { url, adminKey } = yield* Target;
+/**
+ * @internal
+ */
+export const targetOrigin = (
+  url: string,
+): Result.Result<string, Failure.InvalidTargetError> => {
   const origin = typeof url === "string" ? URL.parse(url) : null;
   if (
     origin === null ||
@@ -81,8 +85,14 @@ const target = Effect.gen(function* () {
       Match.orElse(() => false),
     )
   ) {
-    return yield* Failure.InvalidTargetError.make({ field: "url" });
+    return Result.fail(Failure.InvalidTargetError.make({ field: "url" }));
   }
+  return Result.succeed(origin.origin);
+};
+
+const target = Effect.gen(function* () {
+  const { url, adminKey } = yield* Target;
+  const origin = yield* Effect.fromResult(targetOrigin(url));
   const key = yield* Effect.try({
     try: () => Redacted.value(adminKey),
     catch: invalidKey,
@@ -90,7 +100,7 @@ const target = Effect.gen(function* () {
   if (typeof key !== "string" || !/^[\u0021-\u007e]+$/u.test(key)) {
     return yield* invalidKey();
   }
-  return { url: origin.origin, adminKey };
+  return { url: origin, adminKey };
 });
 
 /**

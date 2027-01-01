@@ -1,5 +1,5 @@
 import * as Confect from "@confect/alchemy";
-import type { Artifact } from "@confect/bundle";
+import { Artifact } from "@confect/bundle";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
 import * as Alchemy from "alchemy";
@@ -13,6 +13,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -112,7 +113,7 @@ const harness = Effect.gen(function* () {
         expectPrivate(stateText);
       }
     }
-    return result;
+    return { ...result, stack, dotAlchemy };
   });
   return (...args: Parameters<typeof apply>) =>
     apply(...args).pipe(
@@ -125,7 +126,423 @@ const harness = Effect.gen(function* () {
     );
 });
 
+const previewHarness = Effect.gen(function* () {
+  const state = Alchemy.inMemoryState();
+  const previous = yield* artifact(1);
+  const candidate = yield* artifact(2);
+  const compile = (
+    build: Artifact.Artifact | null,
+    identity = deployment,
+    revision = "",
+  ) =>
+    Alchemy.Stack(
+      "Notes",
+      { providers: Confect.providers(), state },
+      Effect.gen(function* () {
+        if (build === null) {
+          return {};
+        }
+        const code = yield* Confect.Functions("Code", {
+          deployment: identity,
+          release: {
+            artifact: build,
+            target: { ...target, url: identity.url.value },
+          },
+          configurationRevision: Output.literal(revision),
+        }).pipe(Namespace.push("Notes"));
+        return { digest: code.digest };
+      }),
+    ).pipe(Effect.provideService(Alchemy.Stage, "test"));
+  const fqn = "Notes/Code";
+  const first = yield* compile(previous);
+  const create = yield* Alchemy.Plan.make(first).pipe(
+    Effect.provide(first.services),
+  );
+  const initial = yield* Confect.preview(create, fqn, previous).pipe(
+    Effect.provide(first.services),
+  );
+  const fetch = push();
+  yield* Alchemy.apply(create).pipe(
+    Effect.provide(first.services),
+    Effect.provideService(FetchHttpClient.Fetch, fetch),
+  );
+  const next = yield* compile(candidate);
+  const plan = yield* Alchemy.Plan.make(next).pipe(
+    Effect.provide(next.services),
+  );
+  const store = yield* Effect.flatten(State.State).pipe(
+    Effect.provide(next.services),
+  );
+  const key = { stack: next.name, stage: next.stage, fqn };
+  const inspect = (stack: typeof next, retained = previous) =>
+    Alchemy.Plan.make(stack).pipe(
+      Effect.flatMap((planned) => Confect.preview(planned, fqn, retained)),
+      Effect.provide(stack.services),
+    );
+  return {
+    previous,
+    candidate,
+    compile,
+    fqn,
+    first,
+    initial,
+    fetch,
+    next,
+    plan,
+    store,
+    key,
+    inspect,
+  };
+});
+
 layer(NodeServices.layer)("Alchemy lifecycle", (it) => {
+  it.effect(
+    "compares the plan's candidate only to its own acknowledged build",
+    () =>
+      Effect.gen(function* () {
+        const {
+          previous,
+          candidate,
+          fqn,
+          first,
+          initial,
+          fetch,
+          next,
+          plan,
+          store,
+          key,
+          inspect,
+        } = yield* previewHarness;
+        expect(initial).toMatchObject({
+          action: "create",
+          baseline: { _tag: "NoReceipt" },
+          digestChange: "Unknown",
+          deploymentIdChange: "Unknown",
+          originChange: "Unknown",
+          configurationRevisionChange: "Unknown",
+          liveCode: "Unknown",
+        });
+        const preview = (retained?: Artifact.Artifact) =>
+          Confect.preview(plan, fqn, retained).pipe(
+            Effect.provide(next.services),
+          );
+        const changes = yield* preview(previous);
+        expect(changes).toEqual({
+          action: "update",
+          candidateDigest: candidate.digest,
+          digestChange: "Changed",
+          deploymentIdChange: "Unchanged",
+          originChange: "Unchanged",
+          configurationRevisionChange: "Unchanged",
+          baseline: {
+            _tag: "Compared",
+            diff: Artifact.diff(previous, candidate),
+          },
+          liveCode: "Unknown",
+        });
+        const previewText = yield* Schema.encodeEffect(Json)(changes);
+        expectPrivate(previewText);
+        expect((yield* preview()).baseline).toEqual({
+          _tag: "MissingArtifact",
+          receiptDigest: previous.digest,
+        });
+        expect((yield* preview(candidate)).baseline).toEqual({
+          _tag: "DigestMismatch",
+          receiptDigest: previous.digest,
+          retainedDigest: candidate.digest,
+        });
+        const forged = yield* preview(
+          withCopiedDigest(candidate, previous.digest),
+        ).pipe(Effect.flip);
+        expect(forged._tag).toBe("DigestMismatchError");
+        for (const mismatch of [
+          Confect.preview(plan, fqn, previous).pipe(
+            Effect.provide(first.services),
+          ),
+          Confect.preview(plan, "Code", previous).pipe(
+            Effect.provide(next.services),
+          ),
+        ]) {
+          const error = yield* Effect.flip(mismatch);
+          expect(Confect.MissingReleaseError.is(error)).toBe(true);
+        }
+        expect(fetch).toHaveBeenCalledTimes(3);
+        const saved = plan.resources[fqn].state;
+        if (saved?.status !== "created") {
+          return expect.fail("Expected a committed Functions receipt");
+        }
+        yield* store.set({
+          ...key,
+          value: { ...saved, attr: { ...saved.attr, deploymentId: 43 } },
+        });
+        const inconsistent = yield* inspect(next);
+        expect(inconsistent).toMatchObject({
+          baseline: { _tag: "InvalidReceipt" },
+          digestChange: "Unknown",
+          deploymentIdChange: "Unknown",
+        });
+        expect((yield* preview(previous)).baseline._tag).toBe("Compared");
+      }),
+  );
+
+  it.effect(
+    "compares target and revision changes separately from the build",
+    () =>
+      Effect.gen(function* () {
+        const { compile, previous, inspect } = yield* previewHarness;
+        const revised = yield* compile(previous, deployment, "b");
+        const configurationOnly = yield* inspect(revised);
+        expect(configurationOnly).toMatchObject({
+          action: "update",
+          deploymentIdChange: "Unchanged",
+          originChange: "Unchanged",
+          configurationRevisionChange: "Changed",
+          digestChange: "Unchanged",
+        });
+        const replacement = yield* compile(
+          previous,
+          {
+            deploymentId: Output.literal(43),
+            url: Output.literal("http://127.0.0.1:3220/"),
+          },
+          "b",
+        );
+        const replaced = yield* inspect(replacement);
+        expect(replaced).toMatchObject({
+          action: "update",
+          deploymentIdChange: "Changed",
+          originChange: "Changed",
+          configurationRevisionChange: "Changed",
+          digestChange: "Unchanged",
+          baseline: {
+            _tag: "Compared",
+            diff: { definitions: [], modules: [] },
+          },
+        });
+      }),
+  );
+
+  it.effect("rejects an interrupted update whose two receipts disagree", () =>
+    Effect.gen(function* () {
+      const { compile, candidate, store, key, inspect } = yield* previewHarness;
+      const revised = yield* compile(candidate, deployment, "attempted");
+      const failed = yield* Alchemy.Plan.make(revised).pipe(
+        Effect.flatMap(Alchemy.apply),
+        Effect.provide(revised.services),
+        Effect.provideService(FetchHttpClient.Fetch, push(Response.json({}))),
+        Effect.exit,
+      );
+      expect(Exit.isFailure(failed)).toBe(true);
+      const saved = yield* store.get(key);
+      if (saved?.kind === "action" || saved?.status !== "updating") {
+        return expect.fail("Expected an interrupted Functions update");
+      }
+      const valid = yield* inspect(revised);
+      expect(valid.configurationRevisionChange).toBe("Changed");
+      expect(valid.baseline._tag).toBe("Compared");
+      yield* store.set({
+        ...key,
+        value: {
+          ...saved,
+          old: {
+            ...saved.old,
+            attr: { ...saved.old.attr, digest: candidate.digest },
+          },
+        },
+      });
+      const conflicting = yield* inspect(revised, candidate);
+      expect(conflicting.baseline._tag).toBe("InvalidReceipt");
+      expect(conflicting.digestChange).toBe("Unknown");
+      const otherInstance = { ...saved.old, instanceId: "another-resource" };
+      yield* store.set({ ...key, value: { ...saved, old: otherInstance } });
+      const wrongInstance = yield* inspect(revised);
+      expect(wrongInstance.baseline._tag).toBe("InvalidReceipt");
+    }),
+  );
+
+  it.effect(
+    "rejects a prohibited HTTP origin in both desired and saved identities",
+    () =>
+      Effect.gen(function* () {
+        const { compile, candidate, store, key, inspect, plan, next, fqn } =
+          yield* previewHarness;
+        const origin = "http://example.com";
+        const prohibited = yield* compile(candidate, {
+          ...deployment,
+          url: Output.literal(origin),
+        });
+        const update = yield* inspect(prohibited);
+        expect(update.originChange).toBe("Invalid");
+        const saved = plan.resources[fqn].state;
+        if (saved?.status !== "created") {
+          return expect.fail("Expected a committed Functions receipt");
+        }
+        yield* store.set({
+          ...key,
+          value: {
+            ...saved,
+            attr: { ...saved.attr, origin },
+            props: { ...saved.props, origin },
+          },
+        });
+        const inconsistent = yield* inspect(next);
+        expect(inconsistent.baseline._tag).toBe("InvalidReceipt");
+        yield* store.delete(key);
+        const create = yield* inspect(prohibited);
+        expect(create.originChange).toBe("Invalid");
+        const fetch = push();
+        const rejected = yield* Alchemy.Plan.make(prohibited).pipe(
+          Effect.flatMap(Alchemy.apply),
+          Effect.provide(prohibited.services),
+          Effect.provideService(FetchHttpClient.Fetch, fetch),
+          Effect.exit,
+        );
+        expect(Exit.isFailure(rejected)).toBe(true);
+        expect(fetch).not.toHaveBeenCalled();
+        const retry = yield* inspect(next);
+        expect(retry.baseline._tag).toBe("NoReceipt");
+      }),
+  );
+
+  it.effect(
+    "checks a fixed target even when the deployment URL is deferred",
+    () =>
+      Effect.gen(function* () {
+        const build = yield* artifact(1);
+        const stack = yield* Alchemy.Stack(
+          "Deferred",
+          { providers: Confect.providers(), state: Alchemy.inMemoryState() },
+          Effect.gen(function* () {
+            const upstream = yield* Confect.Functions("Upstream", {
+              deployment,
+              release: { artifact: build, target },
+            });
+            const identity = {
+              deploymentId: upstream.deploymentId,
+              url: upstream.origin,
+            };
+            yield* Confect.Functions("Valid", {
+              deployment: identity,
+              release: { artifact: build, target },
+            });
+            yield* Confect.Functions("Invalid", {
+              deployment: identity,
+              release: {
+                artifact: build,
+                target: { ...target, url: "http://example.com" },
+              },
+            });
+          }),
+        ).pipe(Effect.provideService(Alchemy.Stage, "test"));
+        yield* Effect.gen(function* () {
+          const plan = yield* Alchemy.Plan.make(stack);
+          const valid = yield* Confect.preview(plan, "Valid");
+          const invalid = yield* Confect.preview(plan, "Invalid");
+          expect(valid.originChange).toBe("Deferred");
+          expect(invalid.originChange).toBe("Invalid");
+        }).pipe(Effect.provide(stack.services));
+      }),
+  );
+
+  it.effect(
+    "does not use stale saved props as the desired origin on noop",
+    () =>
+      Effect.gen(function* () {
+        const { store, key, inspect, plan, first, fqn } = yield* previewHarness;
+        const saved = plan.resources[fqn].state;
+        if (saved?.status !== "created") {
+          return expect.fail("Expected a committed Functions receipt");
+        }
+        yield* store.set({
+          ...key,
+          value: { ...saved, props: { ...saved.props, origin: null } },
+        });
+        const preview = yield* inspect(first);
+        expect(preview).toMatchObject({
+          action: "noop",
+          baseline: { _tag: "InvalidReceipt" },
+          originChange: "Unknown",
+        });
+      }),
+  );
+
+  it.effect.each([undefined, "failed"])(
+    "rejects saved status %s as evidence of a push",
+    (status) =>
+      Effect.gen(function* () {
+        const apply = yield* harness;
+        const previous = yield* artifact(1);
+        const { stack, row, dotAlchemy, outcome } = yield* apply(
+          { artifact: previous, target },
+          deployment,
+          push(),
+        );
+        yield* outcome;
+        const fs = yield* FileSystem.FileSystem;
+        const files = yield* fs.readDirectory(dotAlchemy, { recursive: true });
+        const file = Array.findFirst(files, String.endsWith("Code.json"));
+        if (Option.isNone(file)) {
+          return expect.fail("Expected a saved Functions row");
+        }
+        const corrupted = yield* Schema.encodeEffect(Json)({ ...row, status });
+        yield* fs.writeFileString(`${dotAlchemy}/${file.value}`, corrupted);
+        const preview = yield* Alchemy.Plan.make(stack).pipe(
+          Effect.flatMap((plan) => Confect.preview(plan, "Code", previous)),
+          Effect.provide(stack.services),
+        );
+        expect(preview).toMatchObject({
+          action: "noop",
+          baseline: { _tag: "InvalidReceipt" },
+          digestChange: "Unknown",
+        });
+      }),
+  );
+
+  it.effect("keeps the last receipt when removing its state row fails", () =>
+    Effect.gen(function* () {
+      const { compile, candidate, store, key, inspect, next } =
+        yield* previewHarness;
+      const removed = yield* compile(null);
+      const failure = yield* Alchemy.Plan.make(removed).pipe(
+        Effect.flatMap(Alchemy.apply),
+        Effect.provideService(
+          State.State,
+          Effect.succeed({
+            ...store,
+            delete: () =>
+              Effect.fail(
+                new State.StateStoreError({ message: "Interrupted removal" }),
+              ),
+          }),
+        ),
+        Effect.provide(removed.services),
+        Effect.exit,
+      );
+      expect(Exit.isFailure(failure)).toBe(true);
+      const saved = yield* store.get(key);
+      expect(saved?.status).toBe("deleting");
+      const restored = yield* inspect(next);
+      expect(restored).toMatchObject({
+        action: "create",
+        digestChange: "Changed",
+        originChange: "Unchanged",
+        baseline: { _tag: "Compared" },
+      });
+      const moved = yield* compile(
+        candidate,
+        { ...deployment, deploymentId: Output.literal(43) },
+        "b",
+      );
+      const changed = yield* inspect(moved);
+      expect(changed).toMatchObject({
+        action: "create",
+        deploymentIdChange: "Changed",
+        configurationRevisionChange: "Changed",
+        baseline: { _tag: "Compared" },
+      });
+    }),
+  );
+
   it.effect(
     "supports extending the known-target declaration and reading its target",
     () =>
