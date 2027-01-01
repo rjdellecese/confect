@@ -10,7 +10,6 @@ import { pipe } from "effect/Function";
 import type { OpenAPISpec } from "effect/http-api/OpenApi";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as JsonPatch from "effect/JsonPatch";
 import * as JsonPointer from "effect/JsonPointer";
 import type * as JsonSchema from "effect/JsonSchema";
@@ -895,13 +894,24 @@ export const prepare = (
     (reason) => UnexpectedDocument.make({ document: api.document, reason }),
   );
 
-const fetchDocument = Effect.fn("PlatformApis.fetchDocument")(function* (
-  api: Api,
+/**
+ * @internal
+ */
+export const fetchDocument = Effect.fn("PlatformApis.fetchDocument")(function* (
+  api: Pick<Api, "document" | "sha256">,
 ) {
-  const response = yield* HttpClient.get(
-    `https://raw.githubusercontent.com/convex/convex-backend/${REVISION}/npm-packages/@convex-dev/platform/${api.document}-openapi.json`,
-  ).pipe(Effect.flatMap(HttpClientResponse.filterStatusOk));
-  const buffer = yield* response.arrayBuffer;
+  const client = (yield* HttpClient.HttpClient).pipe(
+    HttpClient.filterStatusOk,
+    HttpClient.withScope,
+  );
+  const buffer = yield* client
+    .get(
+      `https://raw.githubusercontent.com/convex/convex-backend/${REVISION}/npm-packages/@convex-dev/platform/${api.document}-openapi.json`,
+    )
+    .pipe(
+      Effect.flatMap((response) => response.arrayBuffer),
+      Effect.scoped,
+    );
   const bytes = new Uint8Array(buffer);
   const digest = yield* Digest.Digest;
   const sha256 = yield* digest.digestHex(Digest.sha256, bytes);
