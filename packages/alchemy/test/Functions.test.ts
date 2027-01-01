@@ -1,5 +1,5 @@
 import * as Confect from "@confect/alchemy";
-import { Artifact } from "@confect/bundle";
+import type { Artifact } from "@confect/bundle";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
 import * as Alchemy from "alchemy";
@@ -17,10 +17,9 @@ import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
-import { WebCrypto } from "effect/crypto";
-import * as Hex from "effect/encoding/Hex";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { vi } from "vitest";
+import { artifact, expectPrivate, push } from "./fixtures/Release";
 
 const url = "http://127.0.0.1:3210";
 const target = { url, adminKey: Redacted.make("synthetic-private-key") };
@@ -29,94 +28,6 @@ const deployment = {
   url: Output.literal(url),
 };
 const Json = Schema.fromJsonString(Schema.Unknown);
-const artifact = Effect.fnUntraced(function* (revision: number) {
-  const contents: Artifact.Contents = {
-    version: 1,
-    options: {
-      functionsDirectory: "convex",
-      convexVersion: "1.51.2",
-      nodeVersion: null,
-      nodeDefaultMemoryMb: null,
-      externalPackages: [],
-    },
-    definition: {
-      path: "convex.config.js",
-      source: `export default "sensitive-source-${revision}";\n//# sourceMappingURL=convex.config.js.map\n`,
-      sourceMap:
-        '{"version":3,"sources":["sensitive-map.ts"],"mappings":"AAAA","names":[]}',
-      dependencies: [],
-      mounts: [],
-    },
-    modules: [
-      {
-        path: "schema.js",
-        source: "export default {};\n//# sourceMappingURL=schema.js.map\n",
-        sourceMap:
-          '{"version":3,"sources":["sensitive-schema.ts"],"mappings":"AAAA","names":[]}',
-        runtime: "Convex",
-        role: "schema",
-        staticImports: [],
-        dynamicImports: [],
-      },
-    ],
-    components: [],
-  };
-  const crypto = yield* WebCrypto.WebCrypto;
-  const text = yield* Schema.encodeEffect(Json)(contents);
-  const checksum = yield* Effect.promise(() =>
-    crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)),
-  );
-  const digest = Hex.encode(new Uint8Array(checksum));
-  const artifactText = yield* Schema.encodeEffect(Json)({ digest, contents });
-  return yield* Artifact.decode(artifactText);
-});
-
-const push = (confirmation?: Response) =>
-  vi
-    .fn<typeof globalThis.fetch>()
-    .mockResolvedValueOnce(
-      Response.json({
-        environmentVariables: {},
-        externalDepsId: null,
-        componentDefinitionPackages: { "": {} },
-        appAuth: [],
-        analysis: {
-          "": {
-            functions: {},
-            udfConfig: { serverVersion: "1.51.2" },
-            schema: {},
-          },
-        },
-        app: { definitionPath: "", componentPath: "", childComponents: {} },
-        schemaChange: { allocatedComponentIds: {}, schemaIds: { "": "id" } },
-      }),
-    )
-    .mockResolvedValueOnce(Response.json({ type: "complete" }))
-    .mockResolvedValueOnce(
-      confirmation ??
-        Response.json({
-          authDiff: { added: [], removed: [] },
-          definitionDiffs: { "": {} },
-          componentDiffs: {
-            "": {
-              diffType: { type: "modify" },
-              moduleDiff: { added: [], removed: [] },
-              udfConfigDiff: null,
-              cronDiff: { added: [], deleted: [], updated: [] },
-              indexDiff: { added_indexes: [], removed_indexes: [] },
-              schemaDiff: null,
-            },
-          },
-        }),
-    );
-
-const expectPrivate = (text: string) => {
-  expect(
-    /synthetic-private|sensitive-|__redacted__|adminKey|sourceMap|"artifact"|"release"/u.test(
-      text,
-    ),
-  ).toBe(false);
-};
 
 const harness = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
@@ -210,6 +121,22 @@ const harness = Effect.gen(function* () {
 });
 
 layer(NodeServices.layer)("Alchemy lifecycle", (it) => {
+  it.effect(
+    "supports extending the known-target declaration and reading its target",
+    () =>
+      Effect.gen(function* () {
+        interface Options extends Confect.FunctionsDeclaration {
+          readonly label: string;
+        }
+        const options: Options = {
+          deployment,
+          release: { artifact: yield* artifact(1), target },
+          label: "Code",
+        };
+        expect(options.release.target).toBe(target);
+      }),
+  );
+
   it.effect.each([
     { composition: "direct", providers: Confect.providers() },
     {
@@ -333,9 +260,11 @@ layer(NodeServices.layer)("Alchemy lifecycle", (it) => {
             target: { url, adminKey: Redacted.make("synthetic-private-other") },
           },
         ]) {
-          const conflict = yield* compile(firstRelease, other, firstRelease);
           const rejected = push();
-          const failed = yield* Effect.exit(apply(conflict, rejected));
+          const failed = yield* compile(firstRelease, other, firstRelease).pipe(
+            Effect.flatMap((conflict) => apply(conflict, rejected)),
+            Effect.exit,
+          );
           expect(Exit.isFailure(failed)).toBe(true);
           if (Exit.isFailure(failed)) {
             const diagnostic = Cause.pretty(failed.cause);

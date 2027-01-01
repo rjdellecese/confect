@@ -104,6 +104,7 @@
             "group": "Guides",
             "pages": [
               "guides/deployment",
+              "guides/alchemy",
               "guides/testing",
               "guides/convex-values"
             ]
@@ -450,6 +451,10 @@
       "destination": "/guides/deployment"
     },
     {
+      "source": "/v9/guides/alchemy",
+      "destination": "/guides/alchemy"
+    },
+    {
       "source": "/v9/guides/testing",
       "destination": "/guides/testing"
     },
@@ -600,6 +605,10 @@
     {
       "source": "/v10/guides/deployment",
       "destination": "/guides/deployment"
+    },
+    {
+      "source": "/v10/guides/alchemy",
+      "destination": "/guides/alchemy"
     },
     {
       "source": "/v10/guides/testing",

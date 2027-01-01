@@ -377,6 +377,9 @@ importers:
       '@confect/deploy':
         specifier: workspace:*
         version: link:../deploy
+      '@confect/platform':
+        specifier: workspace:*
+        version: link:../platform
       '@confect/server':
         specifier: workspace:^
         version: link:../server

@@ -11,6 +11,7 @@ import * as Resource from "alchemy/Resource";
 import * as Stack from "alchemy/Stack";
 import * as Array from "effect/Array";
 import * as Context from "effect/Context";
+import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Function from "effect/Function";
@@ -21,6 +22,8 @@ import * as Record from "effect/Record";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import type * as Cloud from "./Cloud";
+import * as CloudTarget from "./internal/CloudTarget";
 
 /**
  * A verified build and its authorized destination. Keep this value in the
@@ -60,6 +63,10 @@ export interface Properties {
   readonly configurationRevision: string;
 }
 
+interface CloudProperties extends Properties {
+  readonly cloud: CloudTarget.Identity;
+}
+
 /**
  * The last acknowledged deployment, including the digest of the committed
  * artifact. This isn't a live read of the deployment.
@@ -84,7 +91,13 @@ export type Functions = Resource.Resource<
   Receipt
 >;
 
-const resource = Resource.Resource<Functions>("Confect.Functions");
+type ManagedFunctions = Resource.Resource<
+  "Confect.Functions",
+  Properties | CloudProperties,
+  Receipt
+>;
+
+const resource = Resource.Resource<ManagedFunctions>("Confect.Functions");
 
 const MissingReleaseErrorTypeId =
   "~@confect/alchemy/Functions/MissingReleaseError";
@@ -158,14 +171,43 @@ const deploymentOrigin = (url: string): string | null => {
     : null;
 };
 
-const authorize = (
-  release: Release,
-  properties: Properties,
-): Result.Result<string, TargetMismatchError> => {
-  const { origin } = properties;
-  return origin !== null && origin === deploymentOrigin(release.target.url)
-    ? Result.succeed(origin)
-    : Result.fail(TargetMismatchError.make({}));
+type PrivateRelease =
+  | Release
+  | (Cloud.Release & { readonly deploymentFqn: string });
+
+type Destination = Data.TaggedEnum<{
+  Known: { readonly origin: string; readonly target: Release["target"] };
+  Cloud: {
+    readonly origin: string;
+    readonly deploymentId: number;
+    readonly identity: CloudTarget.Identity;
+  };
+}>;
+const Destination = Data.taggedEnum<Destination>();
+
+const resolveDestination = (
+  release: PrivateRelease,
+  properties: Properties | CloudProperties,
+): Result.Result<Destination, TargetMismatchError> => {
+  const { origin, deploymentId } = properties;
+  const cloud = "cloud" in properties ? properties.cloud : undefined;
+  if (origin !== null) {
+    if ("target" in release) {
+      if (
+        cloud === undefined &&
+        origin === deploymentOrigin(release.target.url)
+      ) {
+        return Result.succeed(
+          Destination.Known({ origin, target: release.target }),
+        );
+      }
+    } else if (cloud !== undefined && typeof deploymentId === "number") {
+      return Result.succeed(
+        Destination.Cloud({ origin, deploymentId, identity: cloud }),
+      );
+    }
+  }
+  return Result.fail(TargetMismatchError.make({}));
 };
 
 const receiptAttributes = [
@@ -187,46 +229,87 @@ export interface FunctionsDeclaration {
   readonly configurationRevision?: string | Output.Output<string, never>;
 }
 
+/**
+ * A Cloud deployment and the artifact to push after its identity resolves.
+ *
+ * @category Models
+ */
+export interface CloudFunctionsDeclaration {
+  readonly deployment: Cloud.Deployment;
+  readonly release: Cloud.Release;
+  readonly configurationRevision?: string | Output.Output<string, never>;
+}
+
+const isCloud = (
+  declaration: FunctionsDeclaration | CloudFunctionsDeclaration,
+): declaration is CloudFunctionsDeclaration =>
+  !("target" in declaration.release) && declaration.release._tag === "Cloud";
+
 class RegisterRelease extends Context.Service<
   RegisterRelease,
-  (resourceName: string, release: Release) => Effect.Effect<void>
+  (resourceName: string, release: PrivateRelease) => Effect.Effect<void>
 >()("@confect/alchemy/Functions/RegisterRelease") {}
 
-type Releases = Readonly<
-  Record<string, Result.Result<Release, ConflictingReleaseError>>
->;
+const sameRevision = (first: unknown, second: unknown): boolean => {
+  if (first === second) {
+    return true;
+  }
+  if (
+    Output.isLiteralExpr<string>(first) &&
+    Output.isLiteralExpr<string>(second)
+  ) {
+    return first.value === second.value;
+  }
+  if (Output.isPropExpr(first) && Output.isPropExpr(second)) {
+    return (
+      first.identifier === second.identifier &&
+      sameRevision(first.expr, second.expr)
+    );
+  }
+  return (
+    Output.isResourceExpr(first) &&
+    Output.isResourceExpr(second) &&
+    first.src === second.src
+  );
+};
+
+type Releases = Readonly<Record<string, PrivateRelease>>;
 
 const registerRelease = (
   releases: Releases,
   resourceName: string,
-  release: Release,
-): Releases => {
+  release: PrivateRelease,
+): readonly [Result.Result<void, ConflictingReleaseError>, Releases] => {
   if (!Record.has(releases, resourceName)) {
-    return Record.set(releases, resourceName, Result.succeed(release));
+    return [
+      Result.succeed(undefined),
+      Record.set(releases, resourceName, release),
+    ];
   }
   const current = releases[resourceName];
-  return Result.isFailure(current) ||
-    (current.success.artifact.digest === release.artifact.digest &&
-      current.success.target.url === release.target.url &&
-      Equal.equals(current.success.target.adminKey, release.target.adminKey))
-    ? releases
-    : Record.set(
-        releases,
-        resourceName,
-        Result.fail(ConflictingReleaseError.make({ resourceName })),
-      );
+  return current.artifact.digest === release.artifact.digest &&
+    ("target" in release
+      ? "target" in current &&
+        current.target.url === release.target.url &&
+        Equal.equals(current.target.adminKey, release.target.adminKey)
+      : !("target" in current) &&
+        current.deploymentFqn === release.deploymentFqn)
+    ? [Result.succeed(undefined), releases]
+    : [Result.fail(ConflictingReleaseError.make({ resourceName })), releases];
 };
 
 /**
- * Declares a code push to an existing deployment. The logical ID identifies the
- * resource within the current Alchemy namespace. Confect keeps the release
- * private and checks the resolved origin before uploading.
+ * Declares a code push to a deployment. The logical ID identifies the resource
+ * within the current Alchemy namespace. Confect keeps the release private and
+ * checks the resolved origin before uploading.
  *
  * **Details**
  *
  * Change `configurationRevision` to reapply the same artifact after an external
  * configuration change, not when rotating the key. Multiple declarations of the
- * same qualified name must agree on the artifact, target URL and key.
+ * same qualified name must agree on the artifact, configuration revision and
+ * either the target URL and key or the Cloud deployment. Reuse the same output
+ * expression for a computed revision.
  *
  * @category Constructors
  *
@@ -234,10 +317,17 @@ const registerRelease = (
  */
 export const Functions = (
   id: string,
-  declaration: FunctionsDeclaration,
+  declaration: FunctionsDeclaration | CloudFunctionsDeclaration,
 ): Effect.Effect<Functions, never, Provider.Provider<Functions>> =>
   Effect.gen(function* () {
-    const { deployment, release, configurationRevision = "" } = declaration;
+    const { deployment, configurationRevision = "" } = declaration;
+    const cloud = isCloud(declaration) ? declaration.deployment : undefined;
+    if (
+      cloud !== undefined &&
+      !Resource.isResourceOfType(cloud, "Confect.Cloud.Deployment")
+    ) {
+      return yield* Effect.die(TargetMismatchError.make({}));
+    }
     const functions = yield* resource(id, {
       deploymentId: deployment.deploymentId,
       origin:
@@ -245,10 +335,40 @@ export const Functions = (
           ? deploymentOrigin(deployment.url)
           : Output.map(deployment.url, deploymentOrigin),
       configurationRevision,
+      ...(cloud !== undefined
+        ? {
+            cloud: {
+              projectId: cloud.projectId,
+              teamId: cloud.teamId,
+              deploymentName: cloud.deploymentName,
+              reference: cloud.reference,
+              type: cloud.type,
+              region: cloud.region,
+            },
+          }
+        : null),
     });
+    if (
+      !sameRevision(
+        functions.Props.configurationRevision,
+        configurationRevision,
+      )
+    ) {
+      return yield* Effect.die(
+        ConflictingReleaseError.make({ resourceName: functions.FQN }),
+      );
+    }
     const register = yield* Effect.serviceOption(RegisterRelease);
     if (Option.isSome(register)) {
-      yield* register.value(functions.FQN, release);
+      yield* register.value(
+        functions.FQN,
+        isCloud(declaration)
+          ? {
+              ...declaration.release,
+              deploymentFqn: declaration.deployment.FQN,
+            }
+          : declaration.release,
+      );
     }
     return functions;
   });
@@ -304,9 +424,9 @@ export const providers = (): Layer.Layer<Provider.Provider<Functions>> =>
       Effect.flatMap(Stack.CurrentStack, (stack) =>
         stack === undefined
           ? Effect.die(MissingReleaseError.make({ resourceName }))
-          : Ref.update(releasesByStack(stack), (current) =>
+          : Ref.modify(releasesByStack(stack), (current) =>
               registerRelease(current, resourceName, release),
-            ),
+            ).pipe(Effect.flatMap(Effect.fromResult), Effect.orDie),
       ),
     );
     const lookup = Effect.fnUntraced(function* (resourceName: string) {
@@ -318,7 +438,7 @@ export const providers = (): Layer.Layer<Provider.Provider<Functions>> =>
       if (!Record.has(current, resourceName)) {
         return yield* MissingReleaseError.make({ resourceName });
       }
-      return yield* Effect.fromResult(current[resourceName]);
+      return current[resourceName];
     });
     return Layer.merge(register, lifecycle(lookup));
   });
@@ -326,13 +446,13 @@ export const providers = (): Layer.Layer<Provider.Provider<Functions>> =>
 const lifecycle = (
   lookup: (
     resourceName: string,
-  ) => Effect.Effect<Release, MissingReleaseError | ConflictingReleaseError>,
+  ) => Effect.Effect<PrivateRelease, MissingReleaseError>,
 ): Layer.Layer<Provider.Provider<Functions>> =>
   Provider.succeed(resource, {
     diff: Effect.fn("Functions.diff")(function* ({ fqn, news, output }) {
       const release = yield* lookup(fqn);
-      if (Diff.isResolved<Properties>(news)) {
-        yield* Effect.fromResult(authorize(release, news));
+      if (Diff.isResolved<Properties | CloudProperties>(news)) {
+        yield* Effect.fromResult(resolveDestination(release, news));
       }
       const stables = Array.filter(receiptAttributes, (attribute) => {
         if (output === undefined) {
@@ -348,16 +468,34 @@ const lifecycle = (
         stables,
       } satisfies Diff.Diff;
     }),
-    reconcile: Effect.fn("Functions.reconcile")(function* ({ fqn, news }) {
+    reconcile: Effect.fn("Functions.reconcile")(function* ({
+      fqn,
+      news,
+      session,
+    }) {
       const release = yield* lookup(fqn);
-      const origin = yield* Effect.fromResult(authorize(release, news));
-      const artifactText = yield* Artifact.encode(release.artifact);
-      const commit = yield* Deployment.push(artifactText).pipe(
-        Effect.provideService(Deployment.Target, release.target),
+      const destination = yield* Effect.fromResult(
+        resolveDestination(release, news),
       );
+      const artifactText = yield* Artifact.encode(release.artifact);
+      const push = Deployment.push(artifactText);
+      const commit = yield* Destination.$match(destination, {
+        Known: ({ target }) =>
+          push.pipe(Effect.provideService(Deployment.Target, target)),
+        Cloud: ({ identity, deploymentId, origin }) =>
+          Effect.serviceOption(CloudTarget.WithDeployKey).pipe(
+            Effect.flatMap(
+              Option.match({
+                onNone: () => Effect.fail(TargetMismatchError.make({})),
+                onSome: (withDeployKey) =>
+                  withDeployKey(identity, deploymentId, origin, session, push),
+              }),
+            ),
+          ),
+      });
       return {
         deploymentId: news.deploymentId,
-        origin,
+        origin: destination.origin,
         configurationRevision: news.configurationRevision,
         digest: commit.digest,
       } satisfies Receipt;
