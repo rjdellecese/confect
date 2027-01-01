@@ -690,6 +690,16 @@ interface Traversal {
   readonly hasImportCycle: boolean;
 }
 
+interface TraversalPaths {
+  readonly physicalPath: (filePath: string) => string;
+  readonly generatedDirectory: string;
+  readonly tableSourceByGeneratedPath: HashMap.HashMap<
+    string,
+    typeof Source.Table.Type
+  >;
+  readonly physicalTableSourcePaths: Effect.Effect<HashSet.HashSet<string>>;
+}
+
 /**
  * @internal
  */
@@ -889,7 +899,12 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
   project: WatchBatch.Declarations,
   rootSource: Source.Source,
   virtualSources: Overlay.Overlay,
-  physicalPath: (filePath: string) => string,
+  {
+    physicalPath,
+    generatedDirectory,
+    tableSourceByGeneratedPath,
+    physicalTableSourcePaths,
+  }: TraversalPaths,
   absoluteFilePath: string,
   activeConditions: ReadonlyArray<string> | undefined,
   configuration: ModuleGraph["configuration"],
@@ -921,8 +936,6 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         ? { position: { line: cause.loc.line, column: cause.loc.column + 1 } }
         : null),
     });
-  const generatedDirectory =
-    physicalPath(path.join(project.confectDirectory, "_generated")) + path.sep;
   const sdkDirectory = path.join(project.functionsDirectory, "_generated");
   const sdkPrefix = physicalPath(sdkDirectory) + path.sep;
   const hasVirtualSdk = Record.has(virtualSources, sdkPrefix + "api.js");
@@ -1039,20 +1052,13 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
       ) {
         return undefined;
       }
-      const tableOrigin =
+      const tableSource =
         virtualText !== undefined && relative
-          ? Array.findFirst(
-              project.tables,
-              ({ tableName }) =>
-                absoluteFilePath ===
-                path.join(generatedDirectory, "tables", `${tableName}.ts`),
-            )
+          ? HashMap.get(tableSourceByGeneratedPath, absoluteFilePath)
           : Option.none();
-      const candidates = Option.isSome(tableOrigin)
+      const candidates = Option.isSome(tableSource)
         ? {
-            candidateFilePaths: [
-              tableOrigin.value.tableSource.absoluteFilePath,
-            ],
+            candidateFilePaths: [tableSource.value.absoluteFilePath],
             urlSuffix: "",
           }
         : yield* Effect.try({
@@ -1304,11 +1310,10 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
       if (
         dynamic &&
         (/\.(?:spec|impl)\.ts$/u.test(resolvedFilePath) ||
-          Array.some(
-            project.tables,
-            ({ tableSource }) =>
-              physicalPath(tableSource.absoluteFilePath) === resolvedFilePath,
-          ))
+          (yield* Effect.map(
+            physicalTableSourcePaths,
+            HashSet.has(resolvedFilePath),
+          )))
       ) {
         return yield* ModuleImport.StaticImportRequiredError.make(diagnostic);
       }
@@ -1580,6 +1585,32 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
             ([filePath, text]) => [physicalPath(filePath), text] as const,
           ),
         );
+  const generatedDirectory =
+    physicalPath(path.join(project.confectDirectory, "_generated")) + path.sep;
+  const generatedTableEntries = Array.map(
+    project.tables,
+    ({ tableName, tableSource }) =>
+      [
+        path.join(generatedDirectory, "tables", `${tableName}.ts`),
+        tableSource,
+      ] as const,
+  );
+  const traversalPaths: TraversalPaths = {
+    physicalPath,
+    generatedDirectory,
+    tableSourceByGeneratedPath: HashMap.fromIterable(
+      Array.reverse(generatedTableEntries),
+    ),
+    physicalTableSourcePaths: yield* Effect.cached(
+      Effect.sync(() =>
+        HashSet.fromIterable(
+          Array.map(project.tables, ({ tableSource }) =>
+            physicalPath(tableSource.absoluteFilePath),
+          ),
+        ),
+      ),
+    ),
+  };
   const configurationPath = path.join(project.packageRoot, "tsconfig.json");
   const configuration =
     deployment !== undefined
@@ -1633,7 +1664,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
               project,
               rootSource,
               virtualSources,
-              physicalPath,
+              traversalPaths,
               absoluteFilePath,
               activeConditions,
               configuration,
@@ -1696,15 +1727,10 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
       traversalTarget._tag === "Definitions" ||
       deployment?.platform === RuntimeImports.platforms.Node
       ? []
-      : project.tables,
+      : generatedTableEntries,
     () => traversalWithRefs,
-    (current, { tableName, tableSource }) =>
-      visit(
-        current,
-        tableSource,
-        path.join(confectDirectory, "_generated", "tables", `${tableName}.ts`),
-        true,
-      ),
+    (current, [generatedFilePath, tableSource]) =>
+      visit(current, tableSource, generatedFilePath, true),
   );
   for (const source of sources) {
     const module = HashMap.getUnsafe(
