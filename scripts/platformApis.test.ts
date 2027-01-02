@@ -1,17 +1,81 @@
-import { expect, it } from "@effect/vitest";
+import { expect, it, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
+import * as Digest from "effect/crypto/Digest";
+import * as Effect from "effect/Effect";
+import * as HttpClient from "effect/http/HttpClient";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import { vi } from "vitest";
 import * as DeploymentApi from "../packages/platform/src/internal/_generated/DeploymentApi.js";
 import * as ManagementApi from "../packages/platform/src/internal/_generated/ManagementApi.js";
+import * as FetchStub from "../packages/platform/test/FetchStub";
 import {
   acceptAnySuccess,
   adjust,
   brand,
+  fetchDocument,
   mergeAllOf,
   omitNullQueryValues,
 } from "./platformApis";
 import type { Document } from "./platformApis";
+
+const stubDocument = (response: Response) => {
+  const bodyUsedOnAbort = vi.fn<(bodyUsed: boolean) => void>();
+  const client = FetchStub.make((request) => {
+    request.signal.addEventListener("abort", () =>
+      bodyUsedOnAbort(response.bodyUsed),
+    );
+    return Promise.resolve(response);
+  });
+  const fetch = fetchDocument({
+    document: "management",
+    sha256: "1f7b61c52c664d551376cf25d7c387f8c0832ba9fe00995f7d12dd1909ea0de5",
+  }).pipe(Effect.provideServiceEffect(HttpClient.HttpClient, client));
+  return { fetch, bodyUsedOnAbort };
+};
+
+layer(Digest.layerWebCrypto)("fetchDocument", (test) => {
+  test.effect(
+    "releases a failed document request without reading the body",
+    () =>
+      Effect.gen(function* () {
+        const { fetch, bodyUsedOnAbort } = stubDocument(
+          new Response("unavailable", { status: 503 }),
+        );
+        const error = yield* Effect.flip(fetch);
+        expect(error).toMatchObject({
+          _tag: "HttpClientError",
+          reason: { _tag: "StatusCodeError", response: { status: 503 } },
+        });
+        expect(bodyUsedOnAbort).toHaveBeenCalledExactlyOnceWith(false);
+      }),
+  );
+
+  test.effect("reads the pinned document before releasing the request", () =>
+    Effect.gen(function* () {
+      const { fetch, bodyUsedOnAbort } = stubDocument(
+        new Response('{"openapi":"3.1.0"}'),
+      );
+      const document = yield* fetch;
+      expect(document).toEqual({ openapi: "3.1.0" });
+      expect(bodyUsedOnAbort).toHaveBeenCalledExactlyOnceWith(true);
+    }),
+  );
+
+  test.effect("releases the document request when reading its body fails", () =>
+    Effect.gen(function* () {
+      const response = new Response("already consumed");
+      yield* Effect.promise(() => response.text());
+      const { fetch, bodyUsedOnAbort } = stubDocument(response);
+      const error = yield* Effect.flip(fetch);
+      expect(error).toMatchObject({
+        _tag: "HttpClientError",
+        reason: { _tag: "DecodeError" },
+      });
+      expect(bodyUsedOnAbort).toHaveBeenCalledExactlyOnceWith(true);
+    }),
+  );
+});
 
 const s3 = {
   logStreamType: "s3Export",

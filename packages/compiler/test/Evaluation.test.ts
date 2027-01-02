@@ -227,6 +227,32 @@ it.effect(
     }),
 );
 
+it.effect("checks reported import paths before adding checked paths", () =>
+  Effect.gen(function* () {
+    const absoluteFilePath = String.raw`C:\app\shared.ts`;
+    const dependencyPaths = [groupSpec.absoluteFilePath, absoluteFilePath];
+    const diagnostic = {
+      _tag: "ImportError",
+      inspectableSource: groupSpec,
+      absoluteFilePath,
+      cause: "failed",
+      dependencyPaths,
+    };
+    const failure = yield* Effect.flip(
+      Evaluation.fromWorkerMessage([groupSpec], diagnostic),
+    );
+    expect(failure).toMatchObject(diagnostic);
+    const missingImport = yield* Effect.flip(
+      Evaluation.fromWorkerMessage(
+        [groupSpec],
+        { ...diagnostic, absoluteFilePath: tableSource.absoluteFilePath },
+        [tableSource.absoluteFilePath],
+      ),
+    );
+    expect(ConfectApp.InvalidResponseError.is(missingImport)).toBe(true);
+  }),
+);
+
 it.effect(
   "correlates each declaration with its request and requires complete, absolute, sorted, unique watch paths",
   () =>

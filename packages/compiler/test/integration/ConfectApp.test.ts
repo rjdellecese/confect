@@ -516,6 +516,36 @@ export default Table.make(() => { throw new Error("forced fields"); });`,
     }),
   );
 
+  it.effect("requires failed validation to cover the requested Impl", () =>
+    Effect.gen(function* () {
+      const { packageRoot, writeFile } = yield* ProjectFixture.make;
+      yield* writeFile(
+        "confect/jobs.spec.ts",
+        `import * as NodeWorkerThreads from "node:worker_threads";
+const { groupSpec, groupImpl } = NodeWorkerThreads.workerData.request.sources[0];
+NodeWorkerThreads.parentPort.postMessage({
+  _tag: "ValidationFailure",
+  failure: { _tag: "InvalidImplError", groupImpl },
+  dependencyPaths: [groupSpec.absoluteFilePath]
+});
+export default {};`,
+      );
+      yield* writeFile(
+        "confect/jobs.impl.ts",
+        `import spec from "./jobs.spec"; export default spec;`,
+      );
+      const project = yield* Project.discover(packageRoot);
+      const failure = yield* Effect.flip(ConfectApp.fromProject(project));
+      expect(ConfectApp.InvalidResponseError.is(failure)).toBe(true);
+      expect(failure).toMatchObject({
+        dependencyPaths: [
+          project.groups[0].groupImpl.absoluteFilePath,
+          project.groups[0].groupSpec.absoluteFilePath,
+        ],
+      });
+    }),
+  );
+
   it.effect(
     "checks the assembled refs before Impls even without an explicit import",
     () =>

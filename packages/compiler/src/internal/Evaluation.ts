@@ -10,6 +10,7 @@ import * as Cause from "effect/Cause";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Equivalence from "effect/Equivalence";
+import * as HashSet from "effect/HashSet";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -332,10 +333,12 @@ const matchesDeclarationOrder = Equivalence.Array(
 
 const matchesRequest = (request: InspectionRequest) =>
   Schema.makeFilter<typeof InspectionResponse.Type>((inspectionResponse) => {
-    const dependencyPaths = inspectionDependencyPaths(inspectionResponse);
+    const reportedPaths = HashSet.fromIterable(
+      inspectionDependencyPaths(inspectionResponse),
+    );
     if (
       !Array.every(request, (inspectableSource) =>
-        Array.contains(dependencyPaths, inspectableSource.absoluteFilePath),
+        HashSet.has(reportedPaths, inspectableSource.absoluteFilePath),
       )
     ) {
       return "Missing requested file in dependency paths";
@@ -349,7 +352,7 @@ const matchesRequest = (request: InspectionRequest) =>
         matchesDeclarationOrder(declarations, request) ||
         "Declarations must match the request in order",
       ImportError: ({ absoluteFilePath, inspectableSource }) =>
-        Array.contains(dependencyPaths, absoluteFilePath)
+        HashSet.has(reportedPaths, absoluteFilePath)
           ? matchesDiagnosticSource(inspectableSource)
           : "Missing failing import in dependency paths",
       InvalidExportError: ({ inspectableSource }) =>
@@ -693,10 +696,14 @@ export const validate = Effect.fn("Evaluation.validate")(function* (
         Match.valueTags(message, {
           ValidationResult: ({ groupImpls: validatedGroupImpls }) =>
             matchesImplementationOrder(validatedGroupImpls, groupImpls),
-          ValidationFailure: ({ dependencyPaths: observedPaths, failure }) =>
-            Array.every(dependencyPaths, (filePath) =>
-              Array.contains(observedPaths, filePath),
-            ) && matchesFailure(failure),
+          ValidationFailure: ({ dependencyPaths: observedPaths, failure }) => {
+            const reportedPaths = HashSet.fromIterable(observedPaths);
+            return (
+              Array.every(dependencyPaths, (filePath) =>
+                HashSet.has(reportedPaths, filePath),
+              ) && matchesFailure(failure)
+            );
+          },
         }),
       ),
     ),

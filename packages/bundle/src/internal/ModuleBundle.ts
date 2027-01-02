@@ -364,31 +364,39 @@ export const fromEntryBatch = Effect.fn("ModuleBundle.fromEntryBatch")(
     const options = EntryBatch.options(batch, virtualModules);
     const { entryPoints } = options;
     const inputs = yield* Project.bundleInputs;
-    const result = yield* Effect.tryPromise({
-      try: () =>
-        Esbuild.build(
-          inputs === undefined
-            ? options
-            : {
-                ...options,
-                plugins: [
-                  watchLoads(inputs),
-                  ...options.plugins,
-                  watchResolution(
-                    virtualModules.convexApp,
-                    batch.entries[0].runtime,
-                    inputs,
-                  ),
-                ],
-              },
-        ),
-      catch: (cause) =>
-        Match.valueTags(Schema.decodeUnknownOption(BuildDiagnostics)(cause), {
-          Some: ({ value }) =>
-            ModuleBuildError.make({ entryPoints, diagnostics: value.errors }),
-          None: () => BundlerError.make({ entryPoints, cause }),
-        }),
-    });
+    const tryBuild = <A>(run: () => Promise<A>) =>
+      Effect.tryPromise({
+        try: run,
+        catch: (cause) =>
+          Match.valueTags(Schema.decodeUnknownOption(BuildDiagnostics)(cause), {
+            Some: ({ value }) =>
+              ModuleBuildError.make({ entryPoints, diagnostics: value.errors }),
+            None: () => BundlerError.make({ entryPoints, cause }),
+          }),
+      });
+    const result = yield* inputs === undefined
+      ? tryBuild(() => Esbuild.build(options))
+      : Effect.acquireUseRelease(
+          tryBuild(() =>
+            Esbuild.context({
+              ...options,
+              plugins: [
+                watchLoads(inputs),
+                ...options.plugins,
+                watchResolution(
+                  virtualModules.convexApp,
+                  batch.entries[0].runtime,
+                  inputs,
+                ),
+              ],
+            }),
+          ),
+          (context) =>
+            tryBuild(() => context.rebuild()).pipe(
+              Effect.onInterrupt(() => tryBuild(() => context.cancel())),
+            ),
+          (context) => tryBuild(() => context.dispose()),
+        );
     const modules = yield* Effect.fromResult(
       collectModules(virtualModules, batch, options.outdir, result),
     );

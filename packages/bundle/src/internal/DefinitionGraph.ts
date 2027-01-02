@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as HashMap from "effect/HashMap";
 import * as HashSet from "effect/HashSet";
+import * as Iterable from "effect/Iterable";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
 import * as Predicate from "effect/Predicate";
@@ -465,36 +466,84 @@ export { env as "process.env", env as "globalThis.process.env" };`,
   },
 );
 
+interface DefinitionFrame {
+  readonly paths: ReadonlyArray<DefinitionPath>;
+  readonly index: number;
+  readonly parent: DefinitionFrame | undefined;
+}
+
+interface Traversal {
+  readonly frame: DefinitionFrame;
+  readonly active: HashSet.HashSet<DefinitionPath>;
+  readonly finished: HashSet.HashSet<DefinitionPath>;
+}
+
+const cycleError = (frame: DefinitionFrame) => {
+  const reversed = Array.unfold<DefinitionFrame | undefined, DefinitionPath>(
+    frame,
+    (current) =>
+      current === undefined
+        ? Option.none()
+        : Option.some([current.paths[current.index], current.parent]),
+  );
+  return DefinitionCycleError.make({
+    definitionPaths: Array.reverse(reversed),
+  });
+};
+
 /**
  * @internal
  */
 export const checkCycles = (
   dependencies: Readonly<Record<DefinitionPath, ReadonlyArray<DefinitionPath>>>,
 ) => {
-  const visit = (
-    paths: ReadonlyArray<DefinitionPath>,
-    ancestors: ReadonlyArray<DefinitionPath>,
-    checked: HashSet.HashSet<DefinitionPath>,
-  ): Result.Result<HashSet.HashSet<DefinitionPath>, DefinitionCycleError> =>
-    Array.reduce<
-      DefinitionPath,
-      Result.Result<HashSet.HashSet<DefinitionPath>, DefinitionCycleError>
-    >(paths, Result.succeed(checked), (result, definitionPath) =>
-      Result.flatMap(result, (visited) => {
-        if (HashSet.has(visited, definitionPath)) {
-          return Result.succeed(visited);
+  type Check = Result.Result<
+    HashSet.HashSet<DefinitionPath>,
+    DefinitionCycleError
+  >;
+  const initial: Traversal = {
+    frame: { paths: Record.keys(dependencies), index: 0, parent: undefined },
+    active: HashSet.empty(),
+    finished: HashSet.empty(),
+  };
+  const advance = (next: Traversal) =>
+    Option.some([Result.succeed(next.finished), next] as const);
+  const checks = Iterable.unfold<Traversal | undefined, Check>(
+    initial,
+    (state) => {
+      if (state === undefined) {
+        return Option.none();
+      }
+      const { frame, active, finished } = state;
+      const { paths, index, parent } = frame;
+      if (index === paths.length) {
+        if (parent === undefined) {
+          return Option.none();
         }
-        const chain = [...ancestors, definitionPath];
-        if (Array.contains(ancestors, definitionPath)) {
-          return Result.fail(
-            DefinitionCycleError.make({ definitionPaths: chain }),
-          );
-        }
-        return Result.map(
-          visit(dependencies[definitionPath], chain, visited),
-          HashSet.add(definitionPath),
-        );
-      }),
-    );
-  return visit(Record.keys(dependencies), [], HashSet.empty());
+        const definitionPath = parent.paths[parent.index];
+        return advance({
+          frame: { ...parent, index: parent.index + 1 },
+          active: HashSet.remove(active, definitionPath),
+          finished: HashSet.add(finished, definitionPath),
+        });
+      }
+      const definitionPath = paths[index];
+      if (HashSet.has(finished, definitionPath)) {
+        return advance({ ...state, frame: { ...frame, index: index + 1 } });
+      }
+      if (HashSet.has(active, definitionPath)) {
+        return Option.some([Result.fail(cycleError(frame)), undefined]);
+      }
+      return advance({
+        frame: { paths: dependencies[definitionPath], index: 0, parent: frame },
+        active: HashSet.add(active, definitionPath),
+        finished,
+      });
+    },
+  );
+  return Iterable.reduce<Check, Check>(
+    checks,
+    Result.succeed(initial.finished),
+    (_, check) => check,
+  );
 };
