@@ -58,6 +58,8 @@ const Environment = Resource.Resource<
 interface Run {
   readonly project?: string;
   readonly observedProjectName?: string;
+  readonly projectNameRevision?: boolean;
+  readonly renameBetweenReads?: boolean;
   readonly interruption?: {
     readonly started: Deferred.Deferred<void>;
     readonly revoked: (exact: boolean) => void;
@@ -134,6 +136,16 @@ const harness = Effect.gen(function* () {
     const issue = vi.fn<(text: string) => void>();
     const route = vi.fn<(path: string) => void>();
     const beginApply = vi.fn<() => void>();
+    const readProjectName = vi.fn<() => string | undefined>(
+      () => options.observedProjectName,
+    );
+    if (options.renameBetweenReads === true) {
+      readProjectName
+        .mockReturnValueOnce(undefined)
+        .mockImplementation(() =>
+          beginApply.mock.calls.length === 0 ? "renamed" : "renamed-again",
+        );
+    }
     const upload = push(
       options.lostFinish === true ? Response.json({}) : undefined,
     );
@@ -234,7 +246,7 @@ const harness = Effect.gen(function* () {
                 }
                 return Response.json({
                   ...project,
-                  name: options.observedProjectName ?? project.name,
+                  name: readProjectName() ?? project.name,
                 });
               case `/v1/projects/${projectId()}/list_deployments`:
                 return Response.json(
@@ -353,7 +365,10 @@ const harness = Effect.gen(function* () {
           });
           const environment = yield* Environment("Environment", {
             deploymentId: backend.deploymentId,
-            revision: options.revision ?? "a",
+            revision:
+              options.projectNameRevision === true
+                ? project.name
+                : (options.revision ?? "a"),
           });
           const code = yield* Confect.Functions("Code", {
             deployment: backend,
@@ -369,6 +384,13 @@ const harness = Effect.gen(function* () {
         }),
       );
       return yield* Effect.gen(function* () {
+        if (options.renameBetweenReads === true) {
+          const beforeRename = yield* Alchemy.Plan.make(stack);
+          expect(beforeRename.resources.Notes.action).toBe("noop");
+          expect(beforeRename.resources.Environment.action).toBe("noop");
+          expect(beforeRename.resources.Code.action).toBe("noop");
+          expect(readProjectName).toHaveBeenCalledTimes(2);
+        }
         if (options.expireBetweenReads === true) {
           const beforeExpiry = yield* Alchemy.Plan.make(stack);
           expect(beforeExpiry.resources.Backend.action).toBe("noop");
@@ -544,6 +566,36 @@ layer(NodeServices.layer)("Cloud lifecycle", (it) => {
             );
           }
         }
+      }),
+  );
+  it.effect(
+    "keeps name-driven configuration consistent during a project rename",
+    () =>
+      Effect.gen(function* () {
+        const run = yield* harness;
+        const created = yield* run({ projectNameRevision: true });
+        yield* created.outcome;
+        const renamed = yield* run({
+          projectNameRevision: true,
+          renameBetweenReads: true,
+        });
+        const outputs = yield* renamed.outcome;
+        expect(outputs).toMatchObject({ projectName: "renamed-again" });
+        expect(renamed.syncEnvironment).toHaveBeenCalledExactlyOnceWith(
+          "renamed-again",
+        );
+        expect(renamed.syncEnvironment).toHaveBeenCalledBefore(renamed.acquire);
+        expect(renamed.upload).toHaveBeenCalledTimes(3);
+        expect(renamed.row).toMatchObject({
+          attr: { configurationRevision: "renamed-again" },
+        });
+        const unchanged = yield* run({
+          projectNameRevision: true,
+          observedProjectName: "renamed-again",
+        });
+        yield* unchanged.outcome;
+        expect(unchanged.syncEnvironment).not.toHaveBeenCalled();
+        expect(unchanged.upload).not.toHaveBeenCalled();
       }),
   );
   it.effect(

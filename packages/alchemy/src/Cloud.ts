@@ -164,17 +164,57 @@ export const release = (artifact: Artifact.Artifact): Release => ({
   artifact,
 });
 
-const projectProvider = (client: ManagementClient.Service) =>
-  Provider.succeed(projectResource, {
-    diff: Effect.fn("Project.diff")(function* ({ output }) {
+type Inspection = Effect.Effect<
+  Diff.Diff,
+  CloudError.IdentityError | CloudError.ManagementError
+>;
+
+const inspectOncePerPlan = (field: "project" | "deployment") => {
+  const inspectionsByPlan = Function.memoize((_plan: Scope.Scope) =>
+    Ref.makeUnsafe<Readonly<Record<ResourceName.ResourceName, Inspection>>>({}),
+  );
+  return Effect.fnUntraced(function* (
+    resourceName: ResourceName.ResourceName,
+    inspection: Inspection,
+  ) {
+    const plan = yield* Effect.serviceOption(Scope.Scope);
+    if (Option.isNone(plan)) {
+      return yield* CloudError.IdentityError.make({ field });
+    }
+    const inspect = yield* Effect.cached(inspection);
+    const inspections = yield* Ref.updateAndGet(
+      inspectionsByPlan(plan.value),
+      (current) =>
+        Record.has(current, resourceName)
+          ? current
+          : Record.set(current, resourceName, inspect),
+    );
+    return yield* inspections[resourceName];
+  });
+};
+
+const inspectProject = Effect.fnUntraced(function* (
+  client: ManagementClient.Service,
+  output: ProjectAttributes,
+) {
+  const { project } = yield* CloudManagement.verifyProject(client, output);
+  return {
+    action: project.name === output.name ? "noop" : "update",
+    stables: ["projectId", "teamId"],
+  } satisfies Diff.Diff;
+});
+
+const projectProvider = (client: ManagementClient.Service) => {
+  const inspect = inspectOncePerPlan("project");
+  return Provider.succeed(projectResource, {
+    diff: Effect.fn("Project.diff")(function* ({ fqn, output }) {
       if (output === undefined) {
         return undefined;
       }
-      const { project } = yield* CloudManagement.verifyProject(client, output);
-      return {
-        action: project.name === output.name ? "noop" : "update",
-        stables: ["projectId", "teamId"],
-      } satisfies Diff.Diff;
+      return yield* inspect(
+        ResourceName.ResourceName.make(fqn),
+        inspectProject(client, output),
+      );
     }),
     reconcile: Effect.fn("Project.reconcile")(function* ({
       id,
@@ -228,6 +268,7 @@ const projectProvider = (client: ManagementClient.Service) =>
     }),
     delete: () => Effect.void,
   });
+};
 
 const sameDeployment: Equivalence.Equivalence<CloudTarget.Properties> =
   Equivalence.Struct({
@@ -296,13 +337,7 @@ const inspectDeployment = Effect.fnUntraced(function* (
 });
 
 const deploymentProvider = (client: ManagementClient.Service) => {
-  const inspectionsByPlan = Function.memoize((_plan: Scope.Scope) =>
-    Ref.makeUnsafe<
-      Readonly<
-        Record<ResourceName.ResourceName, ReturnType<typeof inspectDeployment>>
-      >
-    >({}),
-  );
+  const inspect = inspectOncePerPlan("deployment");
   return Provider.succeed(deploymentResource, {
     diff: Effect.fn("Deployment.diff")(function* ({ fqn, news, olds, output }) {
       if (output === undefined) {
@@ -324,22 +359,10 @@ const deploymentProvider = (client: ManagementClient.Service) => {
       if (!sameDeployment(news, output)) {
         return { action: "replace" } satisfies Diff.Diff;
       }
-      const plan = yield* Effect.serviceOption(Scope.Scope);
-      if (Option.isNone(plan)) {
-        return yield* CloudError.IdentityError.make({ field: "deployment" });
-      }
-      const inspect = yield* Effect.cached(
+      return yield* inspect(
+        ResourceName.ResourceName.make(fqn),
         inspectDeployment(client, news, output),
       );
-      const resourceName = ResourceName.ResourceName.make(fqn);
-      const inspections = yield* Ref.updateAndGet(
-        inspectionsByPlan(plan.value),
-        (current) =>
-          Record.has(current, resourceName)
-            ? current
-            : Record.set(current, resourceName, inspect),
-      );
-      return yield* inspections[resourceName];
     }),
     reconcile: Effect.fn("Deployment.reconcile")(function* ({
       news,
