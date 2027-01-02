@@ -57,6 +57,7 @@ const Environment = Resource.Resource<
 
 interface Run {
   readonly project?: string;
+  readonly observedProjectName?: string;
   readonly interruption?: {
     readonly started: Deferred.Deferred<void>;
     readonly revoked: (exact: boolean) => void;
@@ -224,13 +225,17 @@ const harness = Effect.gen(function* () {
                 );
               }
               case `/v1/projects/${projectId()}`:
+                expect(init?.method).toBe("GET");
                 if (
                   options.failProjectReconcile === true &&
                   beginApply.mock.calls.length > 0
                 ) {
                   return Response.json({ message: token }, { status: 503 });
                 }
-                return Response.json(project);
+                return Response.json({
+                  ...project,
+                  name: options.observedProjectName ?? project.name,
+                });
               case `/v1/projects/${projectId()}/list_deployments`:
                 return Response.json(
                   options.missing === true ||
@@ -356,6 +361,7 @@ const harness = Effect.gen(function* () {
             configurationRevision: environment.appliedRevision,
           });
           return {
+            projectName: project.name,
             url: code.origin,
             siteUrl: backend.siteUrl,
             digest: code.digest,
@@ -538,6 +544,45 @@ layer(NodeServices.layer)("Cloud lifecycle", (it) => {
             );
           }
         }
+      }),
+  );
+  it.effect(
+    "refreshes a renamed project without replacing its deployment or pushing code",
+    () =>
+      Effect.gen(function* () {
+        const run = yield* harness;
+        const created = yield* run();
+        yield* created.outcome;
+        const renamed = yield* run({ observedProjectName: "renamed" });
+        const renamedOutputs = yield* renamed.outcome;
+        expect(renamedOutputs).toMatchObject({
+          projectName: "renamed",
+        });
+        expect(renamed.description?.resources).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ fqn: "Notes", action: "update" }),
+            expect.objectContaining({ fqn: "Backend", action: "noop" }),
+            expect.objectContaining({ fqn: "Code", action: "noop" }),
+          ]),
+        );
+        expect(renamed.projectRow).toMatchObject({
+          attr: { projectId: 12, teamId: 8, name: "renamed" },
+        });
+        expect(renamed.acquire).not.toHaveBeenCalled();
+        expect(renamed.upload).not.toHaveBeenCalled();
+        const unchanged = yield* run({ observedProjectName: "renamed" });
+        yield* unchanged.outcome;
+        expect(unchanged.description?.resources).toContainEqual(
+          expect.objectContaining({ fqn: "Notes", action: "noop" }),
+        );
+        const forced = yield* run({
+          observedProjectName: "newer",
+          force: true,
+        });
+        const forcedOutputs = yield* forced.outcome;
+        expect(forcedOutputs).toMatchObject({ projectName: "newer" });
+        expect(forced.createProject).toHaveBeenCalledTimes(1);
+        expect(forced.createDeployment).toHaveBeenCalledTimes(1);
       }),
   );
   it.effect(
@@ -872,6 +917,7 @@ layer(NodeServices.layer)("Cloud lifecycle", (it) => {
         const first = yield* run();
         const outputs = yield* first.outcome;
         expect(outputs).toEqual({
+          projectName: first.createProject.mock.lastCall?.[0],
           url: "https://synthetic-test-1.eu-west-1.convex.cloud",
           siteUrl: "https://synthetic-test-1.eu-west-1.convex.site",
           digest: first.digest,

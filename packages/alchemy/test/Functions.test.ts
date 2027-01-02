@@ -327,6 +327,132 @@ layer(NodeServices.layer)("Alchemy lifecycle", (it) => {
   );
 
   it.effect(
+    "rejects conflicting deployment identities in either declaration order",
+    () =>
+      Effect.gen(function* () {
+        const other = yield* Effect.promise(() =>
+          vi.importActual<typeof Confect>("../src/Functions.ts?second"),
+        );
+        const release = { target, artifact: yield* artifact(1) };
+        const compile = (
+          first: Confect.DeploymentIdentity,
+          second: Confect.DeploymentIdentity,
+        ) =>
+          Alchemy.Stack(
+            "DeploymentIdentity",
+            { providers: Confect.providers(), state: Alchemy.inMemoryState() },
+            Effect.gen(function* () {
+              const code = yield* Confect.Functions("Code", {
+                deployment: first,
+                release,
+              });
+              const repeated = yield* other.Functions("Code", {
+                deployment: second,
+                release,
+              });
+              expect(repeated).toBe(code);
+            }),
+          ).pipe(Effect.provideService(Alchemy.Stage, "test"));
+        const identity = { deploymentId: 42, url };
+        const resolveUrl = vi.fn<() => string>(() => url);
+        const computeUrl = () => Output.fromEffect(Effect.sync(resolveUrl));
+        const computed = {
+          deploymentId: Output.map(deployment.deploymentId, (id) => id),
+          url: computeUrl(),
+        };
+        yield* compile(identity, { ...identity, url: `${url}/` });
+        yield* compile(deployment, {
+          deploymentId: Output.literal(42),
+          url: Output.literal(`${url}/`),
+        });
+        yield* compile(computed, computed);
+        for (const [first, second] of [
+          [identity, { ...identity, deploymentId: 43 }],
+          [identity, { ...identity, deploymentId: "42" }],
+          [identity, { ...identity, url: "http://127.0.0.1:3220" }],
+          [
+            { ...identity, url: `${url}/synthetic-private-key` },
+            { ...identity, url: `${url}/other` },
+          ],
+          [identity, deployment],
+          [deployment, { ...deployment, deploymentId: Output.literal("42") }],
+          [
+            deployment,
+            { ...deployment, url: Output.literal("http://127.0.0.1:3220") },
+          ],
+          [computed, { ...computed, url: computeUrl() }],
+          [
+            computed,
+            {
+              ...computed,
+              deploymentId: Output.map(deployment.deploymentId, (id) => id),
+            },
+          ],
+        ] as const) {
+          for (const declarations of [
+            compile(first, second),
+            compile(second, first),
+          ]) {
+            const result = yield* Effect.exit(declarations);
+            expect(Exit.isFailure(result)).toBe(true);
+            if (Exit.isFailure(result)) {
+              result.cause.pipe(Cause.pretty, expectPrivate);
+              expect(
+                Confect.ConflictingReleaseError.is(Cause.squash(result.cause)),
+              ).toBe(true);
+            }
+          }
+        }
+        expect(resolveUrl).not.toHaveBeenCalled();
+      }),
+  );
+
+  it.effect("distinguishes deployment outputs by resource and property", () =>
+    Effect.gen(function* () {
+      const release = { target, artifact: yield* artifact(1) };
+      yield* Alchemy.Stack(
+        "DeploymentOutputs",
+        { providers: Confect.providers(), state: Alchemy.inMemoryState() },
+        Effect.gen(function* () {
+          const first = yield* Confect.Functions("First", {
+            deployment,
+            release,
+          });
+          const second = yield* Confect.Functions("Second", {
+            deployment,
+            release,
+          });
+          const declare = (source: Confect.Functions) => ({
+            deployment: {
+              deploymentId: source.deploymentId,
+              url: source.origin,
+            },
+            release,
+          });
+          const code = yield* Confect.Functions("Code", declare(first));
+          const repeated = yield* Confect.Functions("Code", declare(first));
+          expect(repeated).toBe(code);
+          for (const conflict of [
+            declare(second),
+            {
+              deployment: {
+                deploymentId: first.deploymentId,
+                url: first.configurationRevision,
+              },
+              release,
+            },
+          ]) {
+            const result = yield* Effect.exit(
+              Confect.Functions("Code", conflict),
+            );
+            expect(Exit.isFailure(result)).toBe(true);
+          }
+        }),
+      ).pipe(Effect.provideService(Alchemy.Stage, "test"));
+    }),
+  );
+
+  it.effect(
     "isolates stack builds and rejects conflicting releases for one qualified name",
     () =>
       Effect.gen(function* () {

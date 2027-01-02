@@ -42,7 +42,8 @@ export {
 } from "./internal/CloudError";
 
 /**
- * Public identity of a project created for this resource.
+ * Public identity of a project created for this resource. The name follows
+ * renames in Convex; the project and team IDs stay fixed.
  *
  * @category Models
  */
@@ -169,10 +170,10 @@ const projectProvider = (client: ManagementClient.Service) =>
       if (output === undefined) {
         return undefined;
       }
-      yield* CloudManagement.verifyProject(client, output);
+      const { project } = yield* CloudManagement.verifyProject(client, output);
       return {
-        action: "noop",
-        stables: ["projectId", "teamId", "name"],
+        action: project.name === output.name ? "noop" : "update",
+        stables: ["projectId", "teamId"],
       } satisfies Diff.Diff;
     }),
     reconcile: Effect.fn("Project.reconcile")(function* ({
@@ -181,8 +182,15 @@ const projectProvider = (client: ManagementClient.Service) =>
       output,
     }) {
       if (output !== undefined) {
-        yield* CloudManagement.verifyProject(client, output);
-        return output;
+        const { project } = yield* CloudManagement.verifyProject(
+          client,
+          output,
+        );
+        return {
+          projectId: project.id,
+          teamId: project.teamId,
+          name: project.name,
+        };
       }
       const { teamId } = yield* CloudManagement.teamToken(client);
       const name = ProjectName.ProjectName.make(
