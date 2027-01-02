@@ -32,7 +32,7 @@ since their pins move with their ranges.
 - Upgrade `@effect/tsgo`, `tsrs`, and `oxlint` as a compatible set from the
   Effect release's supported-component table. Lint and Zed launch through the
   workspace's `effect-tsgo` proxy, so no separate editor version pin is needed.
-  The `prepare` script patches only `tsrs`, for compiler scripts, Vitest, and
+  The `prepare` script patches only `tsrs`, for compiler scripts, test types, and
   the native benchmark harness. Every Effect rule except the intentionally
   disabled `missing-pipeable-signature` must stay enabled as an error, including
   newly introduced rules; `scripts/effectLint.test.ts` checks

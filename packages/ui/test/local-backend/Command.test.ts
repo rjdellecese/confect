@@ -1,7 +1,7 @@
 import { FunctionSpec, Ref } from "@confect/core";
 import * as WebSocketClient from "@confect/js/WebSocketClient";
 import { Command, PaginatedQuery, Query } from "@confect/ui";
-import { expect, layer } from "@effect/vitest";
+import { Assert, Test, TestServices } from "effect/testing";
 import * as LocalBackend from "confect-local-backend/LocalBackend";
 import refs from "confect-local-backend/refs";
 import * as Context from "effect/Context";
@@ -117,109 +117,107 @@ const outcome = Command_.match({
   onFailure: () => false,
 });
 
-layer(LocalBackend.layer, {
-  excludeTestServices: true,
-  timeout: "120 seconds",
-})("Commands against Convex", (backendIt) => {
-  backendIt.layer(services, { buildPerTest: true })((it) => {
-    it.effect(
-      "reconciles each prediction on the shared client even for no-ops and failures",
-      () =>
-        Effect.gen(function* () {
-          const { release } = yield* MutationGate;
-          const client = yield* WebSocketClient.WebSocketClient;
-          const values = yield* Queue.unbounded<number>();
-          yield* Read.changes(args).pipe(
-            Stream.filter(AsyncResult.isSuccess),
-            Stream.runForEach(({ value }) => Queue.offer(values, value)),
-            Effect.forkScoped,
-          );
-          const check = (expected: number) =>
-            Effect.gen(function* () {
-              const value = yield* Queue.take(values);
-              const shared = yield* client.query(echoQuery, args);
-              expect(value).toBe(expected);
-              expect(shared).toBe(expected);
-            });
-          yield* check(1);
-          const first = yield* Add.make({ value: 10 })
-            .pipe(outcome)
-            .effect.pipe(Effect.forkScoped);
-          yield* check(11);
-          const second = yield* Add.make({ value: 20, failure: "unknown" })
-            .pipe(outcome)
-            .effect.pipe(Effect.forkScoped);
-          yield* check(31);
-          yield* release;
-          const succeeded = yield* Fiber.join(first);
-          expect(succeeded).toBe(true);
-          yield* check(21);
-          yield* release;
-          const rejected = yield* Fiber.join(second);
-          expect(rejected).toBe(false);
-          yield* check(1);
-          const fetches = yield* TestQuery.fetches;
-          expect(fetches).toHaveLength(1);
-        }),
-    );
-
-    it.effect(
-      "patches all overlapping first pages without changing their boundaries",
-      () =>
-        Effect.gen(function* () {
-          const { release } = yield* MutationGate;
-          const client = yield* WebSocketClient.WebSocketClient;
-          const caseId = "optimistic-pages";
-          yield* client.mutation(pagination.seed, {
-            caseId,
-            ranks: [10, 20, 30, 40],
+export default Test.root({ label: "Command", layer: TestServices.live })(
+  function* () {
+    yield* Test.suite({
+      label: "Commands against Convex",
+      shared: LocalBackend.layer,
+      layer: services,
+    })(function* () {
+      yield* Test.test(
+        "reconciles each prediction on the shared client even for no-ops and failures",
+      )(function* () {
+        const { release } = yield* MutationGate;
+        const client = yield* WebSocketClient.WebSocketClient;
+        const values = yield* Queue.unbounded<number>();
+        yield* Read.changes(args).pipe(
+          Stream.filter(AsyncResult.isSuccess),
+          Stream.runForEach(({ value }) => Queue.offer(values, value)),
+          Effect.forkScoped,
+        );
+        const check = (expected: number) =>
+          Effect.gen(function* () {
+            const value = yield* Queue.take(values);
+            const shared = yield* client.query(echoQuery, args);
+            Assert.strictEquals(value, expected);
+            Assert.strictEquals(shared, expected);
           });
-          const first = {
-            caseId,
-            paginationOpts: PaginatedQuery.range(PaginatedQuery.first),
-          };
-          const small = yield* Small.get(first);
-          const large = yield* Large.get(first);
-          const pending = yield* Insert.make({ caseId, ranks: [] })
-            .pipe(outcome)
-            .effect.pipe(Effect.forkScoped);
-          const check = <R>(
-            stream: Stream.Stream<
-              AsyncResult.AsyncResult<
-                PaginatedQuery.Page<number>,
-                PaginatedQuery.Error<typeof pagination.list>
-              >,
-              never,
-              R
+        yield* check(1);
+        const first = yield* Add.make({ value: 10 })
+          .pipe(outcome)
+          .effect.pipe(Effect.forkScoped);
+        yield* check(11);
+        const second = yield* Add.make({ value: 20, failure: "unknown" })
+          .pipe(outcome)
+          .effect.pipe(Effect.forkScoped);
+        yield* check(31);
+        yield* release;
+        const succeeded = yield* Fiber.join(first);
+        Assert.isTrue(succeeded);
+        yield* check(21);
+        yield* release;
+        const rejected = yield* Fiber.join(second);
+        Assert.isFalse(rejected);
+        yield* check(1);
+        const fetches = yield* TestQuery.fetches;
+        Assert.strictEquals(fetches.length, 1);
+      });
+
+      yield* Test.test(
+        "patches all overlapping first pages without changing their boundaries",
+      )(function* () {
+        const { release } = yield* MutationGate;
+        const client = yield* WebSocketClient.WebSocketClient;
+        const caseId = "optimistic-pages";
+        yield* client.mutation(pagination.seed, {
+          caseId,
+          ranks: [10, 20, 30, 40],
+        });
+        const first = {
+          caseId,
+          paginationOpts: PaginatedQuery.range(PaginatedQuery.first),
+        };
+        const small = yield* Small.get(first);
+        const large = yield* Large.get(first);
+        const pending = yield* Insert.make({ caseId, ranks: [] })
+          .pipe(outcome)
+          .effect.pipe(Effect.forkScoped);
+        const check = <R>(
+          stream: Stream.Stream<
+            AsyncResult.AsyncResult<
+              PaginatedQuery.Page<number>,
+              PaginatedQuery.Error<typeof pagination.list>
             >,
-            before: PaginatedQuery.Page<number>,
-            predicted: boolean,
-          ) =>
-            stream.pipe(
-              Stream.filter(AsyncResult.isSuccess),
-              Stream.filter(
-                ({ value }) => (value.items[0] === 5) === predicted,
-              ),
-              Stream.runHead,
-              Effect.map(Option.getOrThrow),
-              Effect.tap(({ value }) =>
-                Effect.sync(() =>
-                  expect(value).toEqual(
-                    predicted
-                      ? { ...before, items: [5, ...before.items] }
-                      : before,
-                  ),
+            never,
+            R
+          >,
+          before: PaginatedQuery.Page<number>,
+          predicted: boolean,
+        ) =>
+          stream.pipe(
+            Stream.filter(AsyncResult.isSuccess),
+            Stream.filter(({ value }) => (value.items[0] === 5) === predicted),
+            Stream.runHead,
+            Effect.map(Option.getOrThrow),
+            Effect.tap(({ value }) =>
+              Effect.sync(() =>
+                Assert.equals(
+                  value,
+                  predicted
+                    ? { ...before, items: [5, ...before.items] }
+                    : before,
                 ),
               ),
-            );
-          yield* check(Small.changes(first), small, true);
-          yield* check(Large.changes(first), large, true);
-          yield* release;
-          const succeeded = yield* Fiber.join(pending);
-          expect(succeeded).toBe(true);
-          yield* check(Small.changes(first), small, false);
-          yield* check(Large.changes(first), large, false);
-        }),
-    );
-  });
-});
+            ),
+          );
+        yield* check(Small.changes(first), small, true);
+        yield* check(Large.changes(first), large, true);
+        yield* release;
+        const succeeded = yield* Fiber.join(pending);
+        Assert.isTrue(succeeded);
+        yield* check(Small.changes(first), small, false);
+        yield* check(Large.changes(first), large, false);
+      });
+    });
+  },
+);

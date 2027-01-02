@@ -7,15 +7,14 @@
     "url": "https://github.com/rjdellecese/confect/issues"
   },
   "devDependencies": {
-    "@effect/vitest": "4.2.0",
     "@types/node": "26.6.12",
     "confect-bench-harness": "workspace:*",
     "effect": "4.2.3",
+    "expect-type": "1.4.0",
     "tsdown": "0.23.13",
     "tsrs": "7.1.0",
     "tsx": "4.23.16",
-    "unrun": "0.3.1",
-    "vitest": "5.1.2"
+    "unrun": "0.3.1"
   },
   "engines": {
     "node": ">=24"
@@ -63,7 +62,7 @@
     "dev": "tsdown --watch --no-clean --config-loader unrun",
     "postpack": "shx rm -f ./README.md && shx mv ./.README.md.bak ./README.md",
     "prepack": "shx mv ./README.md ./.README.md.bak && shx cp ../../README.md ./README.md",
-    "test": "vitest run",
+    "test": "c8 --config ../../.c8rc.json pnpm -w etest --project @confect/core",
     "typecheck": "tsrs -b tsconfig.src.json",
     "typecheck:inexact": "tsrs --noEmit --project tsconfig.json --exactOptionalPropertyTypes false"
   },

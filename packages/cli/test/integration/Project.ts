@@ -1,3 +1,4 @@
+import { Assert } from "effect/testing";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Array from "effect/Array";
 import { pipe } from "effect/Function";
@@ -6,6 +7,7 @@ import * as Record from "effect/Record";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import type { PlatformError } from "effect/PlatformError";
 import * as Queue from "effect/Queue";
@@ -14,8 +16,7 @@ import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
-import { assert } from "@effect/vitest";
-import { inject } from "vitest";
+import * as Installation from "./Installation";
 import { ProjectRoot } from "@confect/cli/ProjectRoot";
 import { ConfectDirectory } from "@confect/cli/ConfectDirectory";
 import { ConvexDirectory } from "@confect/cli/ConvexDirectory";
@@ -85,7 +86,7 @@ export const makeOutput = Effect.gen(function* () {
       Effect.repeat({ while: (line) => !pipe(line, String.includes(text)) }),
       Effect.timeoutOption("15 seconds"),
       Effect.map((result) =>
-        assert.strictEqual(
+        Assert.strictEquals(
           result._tag,
           "Some",
           `Waiting for ${text}:\n${output}`,
@@ -171,20 +172,20 @@ export const remove = Effect.fnUntraced(function* (
 });
 
 /**
- * Points a project's `node_modules` at the run's installation.
+ * Points a project's `node_modules` at the suite's installation.
  *
  * @internal
  */
 export const link = Effect.fnUntraced(function* (root: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  yield* fs.symlink(
-    inject("installedModules"),
-    path.join(root, "node_modules"),
-  );
+  const { modules } = yield* Installation.Installation;
+  yield* fs.symlink(modules, path.join(root, "node_modules"));
 });
 
-export const layer = NodeServices.layer;
+export const layer = Installation.layer.pipe(
+  Layer.provideMerge(NodeServices.layer),
+);
 
 /**
  * @internal

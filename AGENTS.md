@@ -50,11 +50,11 @@ Follow the [local JSDoc skill](.agents/skills/jsdocs/SKILL.md) for public API do
 ## Tools
 
 - `tools/bench-harness` - Private package that runs `@ark/attest` type benchmarks on tsrs; see its README
-- `tools/local-backend` - Private shared Convex backend harness, fixtures, and Vitest configuration for client and server integration tests; see its README
+- `tools/local-backend` - Private shared Convex backend harness and fixtures for client and server integration tests; see its README
 
 ## TypeScript
 
-The workspace uses the Rust TypeScript compiler, `tsrs`. The root `prepare` script patches its installed binary with `@effect/tsgo`'s build, so workspace scripts, Vitest's `checker: "tsrs"`, and the native type-benchmark harness all use the Effect-enabled compiler. Run `pnpm prepare` if you install with lifecycle scripts disabled. Tests and isolated consumer checks can also launch it directly through `effect-tsgo tsrs`. Zed launches that proxy with `--lsp --stdio`; open the repository root and make the pinned Bun available on its PATH. Bun avoids the proxy's Node `execve` path leaving LSP stdin nonblocking. Compiler Effect diagnostics stay disabled to avoid duplicates; Oxlint owns them through the `effecttsgo` plugin in `oxlint.config.ts`.
+The workspace uses the Rust TypeScript compiler, `tsrs`. The root `prepare` script patches its installed binary with `@effect/tsgo`'s build, so workspace scripts and the native type-benchmark harness use the Effect-enabled compiler. Run `pnpm prepare` if you install with lifecycle scripts disabled. Tests and isolated consumer checks can also launch it directly through `effect-tsgo tsrs`. Zed launches that proxy with `--lsp --stdio`; open the repository root and make the pinned Bun available on its PATH. Bun avoids the proxy's Node `execve` path leaving LSP stdin nonblocking. Compiler Effect diagnostics stay disabled to avoid duplicates; Oxlint owns them through the `effecttsgo` plugin in `oxlint.config.ts`.
 
 Vite+ and standalone Oxlint share `oxlint.config.ts`, which extends Cloudflare's preset and Effect's recommended rules. Confect allows namespace imports for its module-oriented APIs and checks `*.spec.ts` as application code, not as tests. It also allows an empty interface that extends a single type, which Confect uses to name erased instantiations such as `GroupSpec.AnyWithProps`. It turns `typescript/no-explicit-any` off; the rule below replaces it. It also turns `typescript/no-unsafe-type-assertion` off, and turns `quality/no-chained-type-assertions` off in `*.bench.ts`, whose operands cast through `unknown`.
 
@@ -89,14 +89,15 @@ Packages are built with tsdown (JavaScript output) plus TypeScript project refer
 
 **Critical: packages must be rebuilt with `pnpm build` after source changes for those changes to be reflected outside their package directory.** Consumers import from `dist/`, not `src/`. During development, use `pnpm dev` to watch-rebuild all packages automatically: it runs tsdown in watch mode in every package (JavaScript output) alongside a single root `tsrs -b --watch` over the project-reference graph (declaration output, in dependency order).
 
-Build, lint, and format run through Vite+ (`vp`), which orders packages by their dependency graph and caches results. There are no per-package script variants at the root; target a single package ad hoc with `vp run --filter <pkg> <task>` (e.g. `vp run --filter @confect/core build`). Tests run through Vitest directly (not `vp`); target one package's suite with `vitest run --project @confect/core`.
+Build, lint, and format run through Vite+ (`vp`), which orders packages by their dependency graph and caches results. There are no per-package script variants at the root; target a single package ad hoc with `vp run --filter <pkg> <task>` (e.g. `vp run --filter @confect/core build`). Run tests with `pnpm etest --project @confect/core`, not `vp test`.
 
 ### Key Commands (run from repo root)
 
 - `pnpm build` - Build all @confect packages (cached, dependency-ordered)
 - `pnpm dev` - Watch-rebuild all packages (tsdown watchers + `tsrs -b --watch` for declarations)
 - `pnpm dev:example`/`pnpm dev:docs` - Run the example app/docs site
-- `pnpm test` - Run the default Vitest projects, including repository scripts, CLI integration, and type tests
+- `pnpm test` - Check types and run all default etest projects, including repository scripts, lint rules and CLI integration
+- `pnpm test:coverage` - Run etest with V8 coverage and write an HTML report under `coverage/`
 - `pnpm typecheck` - Typecheck the package graph and test suites via `tsrs -b` (project references, incremental)
 - `pnpm check:examples` - After `pnpm build`, typecheck fenced public API examples with `@effect/docgen` and `tsrs`. Imports from `confect/_generated/*` resolve to the example app. Snippets are not executed and docgen's Markdown is discarded.
 - `pnpm typecheck:inexact` - Refresh normal package declarations, then typecheck every package's sources and tests with `exactOptionalPropertyTypes: false`
@@ -108,9 +109,9 @@ Build, lint, and format run through Vite+ (`vp`), which orders packages by their
 
 ## Testing
 
-The root `vitest.config.ts` discovers package test configs plus the `scripts` and `oxlint-rules` projects. Discover only explicit Vitest configs so packages without tests do not load their Vite+ build plugins into the test runner. Packages share test settings through `vitest.shared.ts` and coverage settings through `vitest.coverage.ts`; root runs keep coverage opt-in (`--coverage`). Run the script suites alone with `pnpm exec vitest run --project scripts`. Tests that need Bun APIs launch Bun as a subprocess.
+`etest.config.ts` lists the default test projects explicitly. Keep application `*.spec.ts` modules and the dedicated backend suites out of default runtime discovery. `etest.shared.ts` uses Effect's Vite loader to resolve public package imports such as `@confect/core/Ref` to `src/` and handle transforms such as `import.meta.glob`. Each file gets its own Node process. Tests that need Bun APIs launch Bun as a subprocess.
 
-Tests import the public package specifiers (e.g. `@confect/core/Ref`); `vitest.shared.ts` aliases those to each package's `src/` so suites run against source rather than built `dist/`.
+The runner is not yet published. Root dev dependencies pin `@effect/testing`, Effect and both Node worker packages to the same [upstream commit](https://github.com/Effect-TS/effect/commit/097ff1b615819d387c0fd84eb7ca778bf913d814). Use **`pnpm etest`**, not `pnpm exec etest`: `scripts/etest.ts` loads the upstream TypeScript sources only for the runner and its workers. `pnpm prepare` emits their testing declarations for `tsrs` against the workspace's normal Effect types. When those packages ship together, replace the Git pins with releases and remove the preload, declaration build and test-only compiler mappings together.
 
 ### Test organization
 
@@ -118,12 +119,14 @@ Tests import the public package specifiers (e.g. `@confect/core/Ref`); `vitest.s
 - **Organize assertions by ownership.** A unit test may construct inputs with other modules; place it in the suite for the module whose contract it verifies.
 - **Keep integration coverage separate.** Tests whose purpose is to verify how modules work together or interact across runtime boundaries belong in integration suites. Extend the relevant existing suite and reuse its harness and fixtures rather than adding a parallel setup in the unit-test directory.
 - **Make new integration conventions explicit.** If integration coverage needs a new layout, document its location and configure test discovery explicitly.
-- Use plain tests for pure values and types. Use `it.effect` for Effect workflows, provide scoped services through layers, and check typed failures with `Effect.flip`. Keep spies for observable behavior such as call order, receiver identity, or resource cleanup.
+- Export a `Test.root` from `effect/testing` and `yield*` each suite and case. Use `Test.fn` for plain callbacks, `Test.test` for Effect workflows, `layer` for per-test resources and `shared` for suite resources. Check typed failures with `Effect.flip`. Use `Assert` and reserve spies for observable behavior such as call order, receiver identity or resource cleanup. Use `expectTypeOf` from `expect-type` for compiler assertions.
 - Test each behavior at the cheapest boundary that can expose its failure. Exercise the real process, filesystem, or backend when its behavior is part of the contract. Prefer a readiness signal over sleeping for an estimated duration.
 
 ### Running tests
 
-Run `pnpm test` for the default suite, or target a single package with `vitest run --project @confect/<pkg>` (e.g. `vitest run --project @confect/core`). Run tests with `vitest run`, not `vp test`—the Vite+ test runner mishandles type-only test files. Convex integration suites have dedicated scripts: `pnpm test:server:mock-backend`, `pnpm test:server:local-backend`, `pnpm test:js:local-backend`, and `pnpm test:ui:local-backend`. The local-backend suites share `tools/local-backend` and must run sequentially because they use the same ports. Regenerate their shared fixture project with `pnpm codegen:local-backend`.
+Run `pnpm build` before the CLI or backend integration suites. `pnpm test` runs `pnpm typecheck` before the default runtime suite. For runtime-only checks, use `pnpm etest --project scripts`, `pnpm etest --project confect-oxlint-rules`, or `pnpm etest --project @confect/core Ref.test.ts --name decodeError`. Repeat `--project` to combine projects. `pnpm typecheck:inexact` checks the alternate optional-property mode separately.
+
+Convex integration suites have dedicated scripts: `pnpm test:server:mock-backend`, `pnpm test:server:local-backend`, `pnpm test:js:local-backend`, and `pnpm test:ui:local-backend`. The local-backend suites share `tools/local-backend` and must run sequentially because they use the same ports. Regenerate their shared fixture project with `pnpm codegen:local-backend`.
 
 ## Versioning and Publishing
 

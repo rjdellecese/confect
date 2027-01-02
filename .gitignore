@@ -10,7 +10,6 @@ node_modules/
 !packages/cli/test/fixtures/components/*/node_modules/
 !packages/cli/test/fixtures/components/*/node_modules/**/dist/
 opensrc/
-tsconfig.vitest-temp.json
 *.tsbuildinfo
 .README.md.bak
 apps/docs/api/reference/

@@ -13,8 +13,23 @@
     "paths": {
       "@confect/server": ["./src/index.ts"],
       "@confect/server/*": ["./src/*"],
-      "~/*": ["./test/mock-backend/fixtures/confect/*"]
-    }
+      "~/*": ["./test/mock-backend/fixtures/confect/*"],
+      "effect/testing": [
+        "../../node_modules/.cache/etest/effect-etest/src/testing/index.d.ts"
+      ],
+      "effect/testing/*": [
+        "../../node_modules/.cache/etest/effect-etest/src/testing/*"
+      ],
+      "effect-etest/*": [
+        "../../node_modules/.cache/etest/effect-etest/src/*",
+        "../../node_modules/effect/dist/*"
+      ]
+    },
+    "allowImportingTsExtensions": true,
+    "rootDirs": [
+      "../../node_modules/.cache/etest/effect-etest/src/",
+      "../../node_modules/effect/dist"
+    ]
   },
   "exclude": ["coverage", "dist", "node_modules"],
   "extends": ["../../tsconfig.base.json"]

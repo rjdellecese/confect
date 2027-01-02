@@ -1,51 +1,54 @@
 import { Ref } from "@confect/core";
-import { assert, expect, layer } from "@effect/vitest";
+import { Assert, Test } from "effect/testing";
 import * as Effect from "effect/Effect";
+import * as Formatter from "effect/Formatter";
 import refs from "confect-local-backend/refs";
 import * as LocalBackend from "confect-local-backend/LocalBackend";
 
-layer(LocalBackend.layer, { timeout: "120 seconds" })(
-  "DocumentIds inside the Convex isolate",
-  (it) => {
-    it.effect(
+export default Test.root("documentIds")(function* () {
+  yield* Test.suite({
+    label: "DocumentIds inside the Convex isolate",
+    shared: LocalBackend.layer,
+  })(function* () {
+    yield* Test.test(
       "identifies deleted document IDs in queries and mutations without requiring existence",
-      () =>
-        Effect.gen(function* () {
-          const { client } = yield* LocalBackend.LocalBackend;
-          const functions = refs.public.groups.documentIds;
-          const id = yield* Effect.promise(() =>
-            client.mutation(
-              Ref.getFunctionReference(functions.createAndDelete),
-              {},
-            ),
-          );
-          const expected = {
-            parsed: id,
-            identified: { table: "transactionNotes", id },
-          };
-          const promiseResult = yield* Effect.promise(() =>
-            client.query(Ref.getFunctionReference(functions.inspect), {
-              table: "transactionNotes",
-              input: id,
-            }),
-          );
-          expect(promiseResult).toEqual(expected);
-          const promiseResult2 = yield* Effect.promise(() =>
-            client.mutation(
-              Ref.getFunctionReference(functions.inspectFromMutation),
-              { table: "transactionNotes", input: id },
-            ),
-          );
-          expect(promiseResult2).toEqual(expected);
+    )(function* () {
+      const { client } = yield* LocalBackend.LocalBackend;
+      const functions = refs.public.groups.documentIds;
+      const id = yield* Effect.promise(() =>
+        client.mutation(
+          Ref.getFunctionReference(functions.createAndDelete),
+          {},
+        ),
+      );
+      const expected = {
+        parsed: id,
+        identified: { table: "transactionNotes", id },
+      };
+      const promiseResult = yield* Effect.promise(() =>
+        client.query(Ref.getFunctionReference(functions.inspect), {
+          table: "transactionNotes",
+          input: id,
         }),
-    );
+      );
+      Assert.equals(promiseResult, expected);
+      const promiseResult2 = yield* Effect.promise(() =>
+        client.mutation(
+          Ref.getFunctionReference(functions.inspectFromMutation),
+          { table: "transactionNotes", input: id },
+        ),
+      );
+      Assert.equals(promiseResult2, expected);
+    });
 
-    it.effect.each([
+    for (const table of [
       "transactionNotes",
       "_storage",
       "_scheduled_functions",
-    ] as const)("rejects legacy strings and validates modern %s IDs", (table) =>
-      Effect.gen(function* () {
+    ] as const) {
+      yield* Test.test(
+        `rejects legacy strings and validates modern ${table} IDs`,
+      )(function* () {
         const { client } = yield* LocalBackend.LocalBackend;
         const inspect = Ref.getFunctionReference(
           refs.public.groups.documentIds.inspect,
@@ -53,8 +56,8 @@ layer(LocalBackend.layer, { timeout: "120 seconds" })(
         const legacy = yield* Effect.promise(() =>
           client.query(inspect, { table, input: "LZ_YyWnYaZSFKTnOpihMPA" }),
         );
-        expect(legacy.parsed).toBeNull();
-        expect(legacy.identified).toBeNull();
+        Assert.isNull(legacy.parsed);
+        Assert.isNull(legacy.identified);
         const input = yield* Effect.promise(() =>
           client.query(
             Ref.getFunctionReference(
@@ -63,11 +66,11 @@ layer(LocalBackend.layer, { timeout: "120 seconds" })(
             { table, input: "LZ_YyWnYaZSFKTnOpihMPA" },
           ),
         );
-        assert(input !== null);
+        Assert.notNull(input);
         const promiseResult3 = yield* Effect.promise(() =>
           client.query(inspect, { table, input }),
         );
-        expect(promiseResult3).toEqual({
+        Assert.equals(promiseResult3, {
           parsed: input,
           identified: { table, id: input },
         });
@@ -76,29 +79,29 @@ layer(LocalBackend.layer, { timeout: "120 seconds" })(
         const promiseResult4 = yield* Effect.promise(() =>
           client.query(inspect, { table: wrongTable, input }),
         );
-        expect(promiseResult4).toEqual({
+        Assert.equals(promiseResult4, {
           parsed: null,
           identified: { table, id: input },
         });
-      }),
-    );
+      });
+    }
 
-    it.effect.each(["", "not-an-id"])(
-      "returns None for malformed input %j",
-      (input) =>
-        Effect.gen(function* () {
-          const { client } = yield* LocalBackend.LocalBackend;
-          const promiseResult5 = yield* Effect.promise(() =>
-            client.query(
-              Ref.getFunctionReference(refs.public.groups.documentIds.inspect),
-              { table: "transactionNotes", input },
-            ),
-          );
-          expect(promiseResult5).toEqual({
-            parsed: null,
-            identified: null,
-          });
-        }),
-    );
-  },
-);
+    for (const input of ["", "not-an-id"]) {
+      yield* Test.test(
+        `returns None for malformed input ${Formatter.formatJson(input)}`,
+      )(function* () {
+        const { client } = yield* LocalBackend.LocalBackend;
+        const promiseResult5 = yield* Effect.promise(() =>
+          client.query(
+            Ref.getFunctionReference(refs.public.groups.documentIds.inspect),
+            { table: "transactionNotes", input },
+          ),
+        );
+        Assert.equals(promiseResult5, {
+          parsed: null,
+          identified: null,
+        });
+      });
+    }
+  });
+});

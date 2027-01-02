@@ -1,11 +1,11 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { expect, it, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import { Assert, Test } from "effect/testing";
 import { shouldSyncSkillIgnore } from "./manageSkills";
 import {
   installedDirectoryName,
@@ -16,34 +16,37 @@ import {
 
 const Json = Schema.fromJsonString(Schema.Unknown);
 
-it.effect("derives sorted installed directories from the lock", () =>
-  Effect.gen(function* () {
-    const lock = Schema.encodeResult(Json)({
-      version: 1,
-      skills: {
-        zed: {},
-        "Convex Best Practices": {},
-        effect: {},
-      },
-    }).pipe(Result.getOrThrow);
+export default Test.root("syncSkillIgnore")(function* () {
+  yield* Test.test("derives sorted installed directories from the lock")(
+    function* () {
+      const lock = Schema.encodeResult(Json)({
+        version: 1,
+        skills: {
+          zed: {},
+          "Convex Best Practices": {},
+          effect: {},
+        },
+      }).pipe(Result.getOrThrow);
 
-    const directories = yield* vendoredSkillDirectories(lock);
-    expect(directories).toEqual(["convex-best-practices", "effect", "zed"]);
-    expect(installedDirectoryName("../Unsafe Skill")).toBe("unsafe-skill");
-  }),
-);
+      const directories = yield* vendoredSkillDirectories(lock);
+      Assert.equals(directories, ["convex-best-practices", "effect", "zed"]);
+      Assert.strictEquals(
+        installedDirectoryName("../Unsafe Skill"),
+        "unsafe-skill",
+      );
+    },
+  );
 
-it.effect("rejects malformed, unsupported, and colliding lock entries", () =>
-  Effect.gen(function* () {
+  yield* Test.test(
+    "rejects malformed, unsupported, and colliding lock entries",
+  )(function* () {
     const malformed = yield* vendoredSkillDirectories("{").pipe(Effect.flip);
-    expect(malformed.message).toMatch(/Could not parse skills-lock\.json/u);
+    Assert.match(malformed.message, /Could not parse skills-lock\.json/u);
 
     const unsupported = yield* vendoredSkillDirectories(
       '{"version":2,"skills":{}}',
     ).pipe(Effect.flip);
-    expect(unsupported.message).toMatch(
-      /Unsupported skills-lock\.json version/u,
-    );
+    Assert.match(unsupported.message, /Unsupported skills-lock\.json version/u);
 
     const collision = yield* vendoredSkillDirectories(
       Schema.encodeResult(Json)({
@@ -51,12 +54,10 @@ it.effect("rejects malformed, unsupported, and colliding lock entries", () =>
         skills: { "same skill": {}, "same-skill": {} },
       }).pipe(Result.getOrThrow),
     ).pipe(Effect.flip);
-    expect(collision.message).toMatch(/same installed directory/u);
-  }),
-);
+    Assert.match(collision.message, /same installed directory/u);
+  });
 
-it.effect("replaces only the managed ignore block", () =>
-  Effect.gen(function* () {
+  yield* Test.test("replaces only the managed ignore block")(function* () {
     const current = Array.join(
       [
         "dist/",
@@ -79,68 +80,73 @@ it.effect("replaces only the managed ignore block", () =>
     );
 
     const updatedIgnore = yield* updateManagedBlock(current, block);
-    expect(updatedIgnore).toBe(
+    Assert.strictEquals(
+      updatedIgnore,
       Array.join(["dist/", block, "coverage/", ""], "\n"),
     );
-  }),
-);
+  });
 
-layer(NodeServices.layer)("syncSkillIgnore", (test) => {
-  test.effect("writes generated output and detects later drift", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const cwd = yield* fs.makeTempDirectoryScoped({
-        prefix: "confect-skill-ignore-",
-      });
-      const lockPath = path.join(cwd, "skills-lock.json");
-      const ignorePath = path.join(cwd, ".ignore");
-      yield* fs.writeFileString(
-        lockPath,
-        Schema.encodeResult(Json)({ version: 1, skills: { effect: {} } }).pipe(
-          Result.getOrThrow,
-        ),
-      );
-      yield* fs.writeFileString(ignorePath, "dist/\n");
+  yield* Test.suite({ label: "syncSkillIgnore", shared: NodeServices.layer })(
+    function* () {
+      yield* Test.test("writes generated output and detects later drift")(
+        function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const cwd = yield* fs.makeTempDirectoryScoped({
+            prefix: "confect-skill-ignore-",
+          });
+          const lockPath = path.join(cwd, "skills-lock.json");
+          const ignorePath = path.join(cwd, ".ignore");
+          yield* fs.writeFileString(
+            lockPath,
+            Schema.encodeResult(Json)({
+              version: 1,
+              skills: { effect: {} },
+            }).pipe(Result.getOrThrow),
+          );
+          yield* fs.writeFileString(ignorePath, "dist/\n");
 
-      yield* syncSkillIgnore({ cwd });
-      const generatedIgnore = yield* fs.readFileString(ignorePath);
-      expect(generatedIgnore).toMatch(
-        /dist\/\n\n# skills-lock:start\n[\s\S]*\.agents\/skills\/effect\/\n# skills-lock:end\n/u,
-      );
-      yield* syncSkillIgnore({ check: true, cwd });
+          yield* syncSkillIgnore({ cwd });
+          const generatedIgnore = yield* fs.readFileString(ignorePath);
+          Assert.match(
+            generatedIgnore,
+            /dist\/\n\n# skills-lock:start\n[\s\S]*\.agents\/skills\/effect\/\n# skills-lock:end\n/u,
+          );
+          yield* syncSkillIgnore({ check: true, cwd });
 
-      yield* fs.writeFileString(
-        lockPath,
-        Schema.encodeResult(Json)({
-          version: 1,
-          skills: { effect: {}, vitest: {} },
-        }).pipe(Result.getOrThrow),
+          yield* fs.writeFileString(
+            lockPath,
+            Schema.encodeResult(Json)({
+              version: 1,
+              skills: { effect: {}, etest: {} },
+            }).pipe(Result.getOrThrow),
+          );
+          const drift = yield* syncSkillIgnore({ check: true, cwd }).pipe(
+            Effect.flip,
+          );
+          Assert.match(drift.message, /pnpm skills:sync-ignore/u);
+        },
       );
-      const drift = yield* syncSkillIgnore({ check: true, cwd }).pipe(
-        Effect.flip,
-      );
-      expect(drift.message).toMatch(/pnpm skills:sync-ignore/u);
-    }),
+    },
   );
-});
 
-it("recognizes every mutating skills command alias", () => {
-  for (const command of [
-    "add",
-    "a",
-    "install",
-    "i",
-    "remove",
-    "rm",
-    "r",
-    "update",
-    "upgrade",
-    "experimental_install",
-    "experimental_sync",
-  ]) {
-    expect(shouldSyncSkillIgnore(command)).toBe(true);
-  }
-  expect(shouldSyncSkillIgnore("list")).toBe(false);
-  expect(shouldSyncSkillIgnore(undefined)).toBe(false);
+  yield* Test.fn("recognizes every mutating skills command alias")(() => {
+    for (const command of [
+      "add",
+      "a",
+      "install",
+      "i",
+      "remove",
+      "rm",
+      "r",
+      "update",
+      "upgrade",
+      "experimental_install",
+      "experimental_sync",
+    ]) {
+      Assert.isTrue(shouldSyncSkillIgnore(command));
+    }
+    Assert.isFalse(shouldSyncSkillIgnore("list"));
+    Assert.isFalse(shouldSyncSkillIgnore(undefined));
+  });
 });

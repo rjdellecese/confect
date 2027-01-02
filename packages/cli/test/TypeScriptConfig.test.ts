@@ -1,6 +1,6 @@
+import { Assert, Test } from "effect/testing";
 import * as TypeScriptConfig from "@confect/cli/TypeScriptConfig";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { assert, expect, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -26,82 +26,88 @@ const fixture = Effect.fnUntraced(function* (
   return { root, fs, path };
 });
 
-layer(NodeServices.layer)("TypeScriptConfig", (it) => {
-  it.effect.each([
-    { reason: "NotFound", cause: undefined },
-    { reason: "BadResource", cause: { code: "ENOTDIR" } },
-  ] as const)(
-    "keeps local aliases when an inherited candidate reports $reason",
-    ({ reason, cause }) =>
-      Effect.gen(function* () {
-        const { root, fs, path } = yield* fixture({
-          "tsconfig.json":
-            '{"extends":"./base.json","compilerOptions":{"paths":{"local":["./value.ts"]}}}',
+export default Test.root("TypeScriptConfig")(function* () {
+  yield* Test.suite({ label: "TypeScriptConfig", shared: NodeServices.layer })(
+    function* () {
+      for (const { reason, cause } of [
+        { reason: "NotFound", cause: undefined },
+        { reason: "BadResource", cause: { code: "ENOTDIR" } },
+      ] as const) {
+        yield* Test.test(
+          `keeps local aliases when an inherited candidate reports ${reason}`,
+        )(function* () {
+          const { root, fs, path } = yield* fixture({
+            "tsconfig.json":
+              '{"extends":"./base.json","compilerOptions":{"paths":{"local":["./value.ts"]}}}',
+          });
+          const base = path.join(root, "base.json");
+          const error = PlatformError.systemError({
+            _tag: reason,
+            module: "FileSystem",
+            method: "stat",
+            pathOrDescriptor: base,
+            cause,
+          });
+          const selected = yield* TypeScriptConfig.discover(root).pipe(
+            Effect.provideService(FileSystem.FileSystem, {
+              ...fs,
+              stat: (file) =>
+                file === base ? Effect.fail(error) : fs.stat(file),
+            }),
+          );
+          Assert.equals(
+            Option.map(selected, (config) => config.aliases),
+            Option.some(["local"]),
+          );
         });
-        const base = path.join(root, "base.json");
-        const error = PlatformError.systemError({
-          _tag: reason,
-          module: "FileSystem",
-          method: "stat",
-          pathOrDescriptor: base,
-          cause,
-        });
-        const selected = yield* TypeScriptConfig.discover(root).pipe(
-          Effect.provideService(FileSystem.FileSystem, {
-            ...fs,
-            stat: (file) =>
-              file === base ? Effect.fail(error) : fs.stat(file),
-          }),
-        );
-        expect(Option.map(selected, (config) => config.aliases)).toEqual(
-          Option.some(["local"]),
-        );
-      }).pipe(Effect.scoped),
-  );
+      }
 
-  it.effect.each([
-    { name: "absent cause", reason: "BadResource", cause: undefined },
-    { name: "null cause", reason: "BadResource", cause: null },
-    { name: "primitive cause", reason: "BadResource", cause: "ENOTDIR" },
-    { name: "another code", reason: "BadResource", cause: { code: "EACCES" } },
-    { name: "non-string code", reason: "BadResource", cause: { code: 42 } },
-    {
-      name: "another platform reason",
-      reason: "PermissionDenied",
-      cause: { code: "ENOTDIR" },
-    },
-  ] as const)(
-    "preserves the original platform failure for $name",
-    ({ reason, cause }) =>
-      Effect.gen(function* () {
-        const { root, fs, path } = yield* fixture({
-          "tsconfig.json": '{"extends":"./base.json"}',
-        });
-        const base = path.join(root, "base.json");
-        const error = PlatformError.systemError({
-          _tag: reason,
-          module: "FileSystem",
-          method: "stat",
-          pathOrDescriptor: base,
-          cause,
-        });
-        const result = yield* TypeScriptConfig.discover(root).pipe(
-          Effect.provideService(FileSystem.FileSystem, {
-            ...fs,
-            stat: (file) =>
-              file === base ? Effect.fail(error) : fs.stat(file),
-          }),
-          Effect.result,
+      for (const { name, reason, cause } of [
+        { name: "absent cause", reason: "BadResource", cause: undefined },
+        { name: "null cause", reason: "BadResource", cause: null },
+        { name: "primitive cause", reason: "BadResource", cause: "ENOTDIR" },
+        {
+          name: "another code",
+          reason: "BadResource",
+          cause: { code: "EACCES" },
+        },
+        { name: "non-string code", reason: "BadResource", cause: { code: 42 } },
+        {
+          name: "another platform reason",
+          reason: "PermissionDenied",
+          cause: { code: "ENOTDIR" },
+        },
+      ] as const) {
+        yield* Test.test(`preserves the original platform failure for ${name}`)(
+          function* () {
+            const { root, fs, path } = yield* fixture({
+              "tsconfig.json": '{"extends":"./base.json"}',
+            });
+            const base = path.join(root, "base.json");
+            const error = PlatformError.systemError({
+              _tag: reason,
+              module: "FileSystem",
+              method: "stat",
+              pathOrDescriptor: base,
+              cause,
+            });
+            const result = yield* TypeScriptConfig.discover(root).pipe(
+              Effect.provideService(FileSystem.FileSystem, {
+                ...fs,
+                stat: (file) =>
+                  file === base ? Effect.fail(error) : fs.stat(file),
+              }),
+              Effect.result,
+            );
+            Assert.ok(result._tag === "Failure");
+            Assert.strictEquals(result.failure.cause, error);
+          },
         );
-        assert(result._tag === "Failure");
-        expect(result.failure.cause).toBe(error);
-      }).pipe(Effect.scoped),
-  );
+      }
 
-  it.effect(
-    "merges repeated inheritance branches in order without dropping shared aliases",
-    () =>
-      Effect.gen(function* () {
+      yield* Test.test(
+        "merges repeated inheritance branches in order without dropping shared aliases",
+      )(function* () {
         const { root } = yield* fixture({
           "tsconfig.json": '{"extends":["./left.json","./right.json"]}',
           "left.json":
@@ -112,32 +118,30 @@ layer(NodeServices.layer)("TypeScriptConfig", (it) => {
             '{"compilerOptions":{"paths":{"shared":["./shared.ts"]}}}',
         });
         const selected = yield* TypeScriptConfig.discover(root);
-        expect(Option.map(selected, (config) => config.aliases)).toEqual(
+        Assert.equals(
+          Option.map(selected, (config) => config.aliases),
           Option.some(["shared"]),
         );
-      }).pipe(Effect.scoped),
-  );
+      });
 
-  it.effect(
-    "retains aliases through cyclic inheritance without recursing forever",
-    () =>
-      Effect.gen(function* () {
+      yield* Test.test(
+        "retains aliases through cyclic inheritance without recursing forever",
+      )(function* () {
         const { root } = yield* fixture({
           "tsconfig.json": '{"extends":"./base.json"}',
           "base.json":
             '{"extends":"./tsconfig.json","compilerOptions":{"paths":{"alias":["./value.ts"]}}}',
         });
         const selected = yield* TypeScriptConfig.discover(root);
-        expect(Option.map(selected, (config) => config.aliases)).toEqual(
+        Assert.equals(
+          Option.map(selected, (config) => config.aliases),
           Option.some(["alias"]),
         );
-      }).pipe(Effect.scoped),
-  );
+      });
 
-  it.effect(
-    "selects the lexical nearest config without loading shadowed parents",
-    () =>
-      Effect.gen(function* () {
+      yield* Test.test(
+        "selects the lexical nearest config without loading shadowed parents",
+      )(function* () {
         const { root, fs, path } = yield* fixture({
           "tsconfig.json": '{"extends":',
           "physical/entry.ts": "export const value = 1;",
@@ -153,66 +157,73 @@ layer(NodeServices.layer)("TypeScriptConfig", (it) => {
         const selected = yield* TypeScriptConfig.discover(
           path.join(root, "lexical"),
         );
-        expect(selected).toEqual(
+        Assert.equals(
+          selected,
           Option.some({
             path: path.join(root, "lexical/tsconfig.json"),
             aliases: ["chosen"],
           }),
         );
-        expect(TypeScriptConfig.buildOptions(selected)).toEqual({
+        Assert.equals(TypeScriptConfig.buildOptions(selected), {
           tsconfig: path.join(root, "lexical/tsconfig.json"),
         });
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect("preserves extends precedence and literal alias punctuation", () =>
-    Effect.gen(function* () {
-      const { root } = yield* fixture({
-        "tsconfig.json": '{"extends":["./first.json","./second.json"]}',
-        "first.json": '{"compilerOptions":{"paths":{"unused":["./wrong.ts"]}}}',
-        "second.json":
-          '{"compilerOptions":{"paths":{"@app.v1/*":["./*.ts"],"exact.name":["./value.ts"]}}}',
       });
-      const selected = yield* TypeScriptConfig.discover(root);
-      const patterns = TypeScriptConfig.aliasPatterns(selected);
-      expect(
-        Array.some(patterns, (pattern) => pattern.test("@app.v1/nested/value")),
-      ).toBe(true);
-      expect(
-        Array.some(patterns, (pattern) => pattern.test("@appXv1/nested/value")),
-      ).toBe(false);
-      expect(
-        Array.some(patterns, (pattern) => pattern.test("exact.name")),
-      ).toBe(true);
-      expect(
-        Array.some(patterns, (pattern) => pattern.test("exactXname")),
-      ).toBe(false);
-      expect(Array.some(patterns, (pattern) => pattern.test("unused"))).toBe(
-        false,
-      );
-    }).pipe(Effect.scoped),
-  );
 
-  it.effect(
-    "keeps absent configuration explicit and excludes the filesystem root",
-    () =>
-      Effect.gen(function* () {
+      yield* Test.test(
+        "preserves extends precedence and literal alias punctuation",
+      )(function* () {
+        const { root } = yield* fixture({
+          "tsconfig.json": '{"extends":["./first.json","./second.json"]}',
+          "first.json":
+            '{"compilerOptions":{"paths":{"unused":["./wrong.ts"]}}}',
+          "second.json":
+            '{"compilerOptions":{"paths":{"@app.v1/*":["./*.ts"],"exact.name":["./value.ts"]}}}',
+        });
+        const selected = yield* TypeScriptConfig.discover(root);
+        const patterns = TypeScriptConfig.aliasPatterns(selected);
+        Assert.strictEquals(
+          Array.some(patterns, (pattern) =>
+            pattern.test("@app.v1/nested/value"),
+          ),
+          true,
+        );
+        Assert.strictEquals(
+          Array.some(patterns, (pattern) =>
+            pattern.test("@appXv1/nested/value"),
+          ),
+          false,
+        );
+        Assert.strictEquals(
+          Array.some(patterns, (pattern) => pattern.test("exact.name")),
+          true,
+        );
+        Assert.strictEquals(
+          Array.some(patterns, (pattern) => pattern.test("exactXname")),
+          false,
+        );
+        Assert.strictEquals(
+          Array.some(patterns, (pattern) => pattern.test("unused")),
+          false,
+        );
+      });
+
+      yield* Test.test(
+        "keeps absent configuration explicit and excludes the filesystem root",
+      )(function* () {
         const path = yield* Path.Path;
         const selected = yield* TypeScriptConfig.discover(
           path.parse(path.resolve(".")).root,
         );
-        expect(selected).toEqual(Option.none());
-        expect(TypeScriptConfig.buildOptions(selected)).toEqual({
+        Assert.equals(selected, Option.none());
+        Assert.equals(TypeScriptConfig.buildOptions(selected), {
           tsconfigRaw: {},
         });
-        expect(TypeScriptConfig.aliasPatterns(selected)).toEqual([]);
-      }),
-  );
+        Assert.equals(TypeScriptConfig.aliasPatterns(selected), []);
+      });
 
-  it.effect(
-    "reports a configuration directory through the bundler error channel",
-    () =>
-      Effect.gen(function* () {
+      yield* Test.test(
+        "reports a configuration directory through the bundler error channel",
+      )(function* () {
         const { root } = yield* fixture({
           "tsconfig.json": "{}",
         });
@@ -223,10 +234,11 @@ layer(NodeServices.layer)("TypeScriptConfig", (it) => {
         const result = yield* TypeScriptConfig.discover(root).pipe(
           Effect.result,
         );
-        expect(Result.isFailure(result)).toBe(true);
+        Assert.strictEquals(Result.isFailure(result), true);
         if (Result.isFailure(result)) {
-          expect(result.failure._tag).toBe("BundlerError");
+          Assert.strictEquals(result.failure._tag, "BundlerError");
         }
-      }).pipe(Effect.scoped),
+      });
+    },
   );
 });

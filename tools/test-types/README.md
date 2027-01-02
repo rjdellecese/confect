@@ -21,7 +21,7 @@ pnpm --filter confect-test-types typecheck
 pnpm --filter confect-test-types typecheck:inexact
 ```
 
-These commands compile the helper and its module tests without running Vitest.
+These commands compile the helper and its `expect-type` assertions without starting etest.
 `test/CompilerOptions.test.ts` pins the result to `false` under the package's
 normal config. `test/inexact/CompilerOptions.test.ts` pins it to `true` under
 that directory's tsconfig, which also gives editors the correct setting. The

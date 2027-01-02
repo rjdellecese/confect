@@ -21,5 +21,5 @@ local-backend suites and the example app. The first run may download a Convex
 backend binary. The Packages CI workflow runs the local-backend suites in
 sequence.
 
-`vitest.local-backend.config.ts` discovers these integration tests. The ordinary
+The root `etest.local-backend.config.ts` discovers these integration tests. The ordinary
 `@confect/js` test project keeps fast client type assertions; it does not start a backend.

@@ -2,7 +2,7 @@
 
 `confect-local-backend` is a private workspace package shared by the JavaScript
 client, Effect UI, and server integration suites. It owns backend startup and shutdown,
-readiness checks, fixture codegen, and Vitest configuration. The tests stay in
+readiness checks, and fixture codegen. The tests stay in
 `packages/<package>/test/local-backend/`.
 
 Use Node 24, as pinned in the root `.node-version`. The fixture includes Node
@@ -24,19 +24,12 @@ sharing this package does not share a running process between test invocations.
 
 ## Use the harness
 
-Add `confect-local-backend` as a workspace devDependency. A package's
-`vitest.local-backend.config.ts` supplies its root, name, and the workspace's
-base configuration:
+Add `confect-local-backend` as a workspace devDependency and register the
+package in the root `etest.local-backend.config.ts`. To run one file, pass
+its name to `etest`:
 
-```ts
-import { defineLocalBackendConfig } from "confect-local-backend/vitest";
-import sharedConfig from "../../vitest.shared";
-
-export default defineLocalBackendConfig({
-  base: sharedConfig,
-  root: import.meta.dirname,
-  name: "@confect/js",
-});
+```sh
+pnpm etest --config etest.local-backend.config.ts --project @confect/js HttpClient.test.ts
 ```
 
 Tests import the scoped backend from `confect-local-backend/LocalBackend` and,
@@ -58,9 +51,11 @@ After changing fixture functions, regenerate the checked-in outputs:
 pnpm codegen:local-backend
 ```
 
-Test global setup regenerates fixtures, starts the backend once per Vitest
-invocation, and stops it after the last file. Each file gets a fresh HTTP
-client so credentials don't cross file boundaries. The explicit codegen
+The etest host regenerates fixtures and starts the backend when it builds
+the loader layer. It runs one file at a time in a fresh worker and stops the
+backend when the run ends. Each suite uses `shared: LocalBackend.layer` for
+a fresh HTTP client so credentials don't cross file boundaries. Use `layer`
+for services that must be rebuilt for each test. The explicit codegen
 command also regenerates Convex's API declarations. CI checks both the shared
 fixture output and the server's separate mock-backend fixture output.
 

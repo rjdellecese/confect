@@ -1,4 +1,4 @@
-import { expect, layer } from "@effect/vitest";
+import { Assert, Test, TestServices } from "effect/testing";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -32,42 +32,41 @@ const symlinked = Effect.fnUntraced(function* (root: string) {
 const aliasOf = (root: string) =>
   process.platform === "win32" ? shortName(root) : symlinked(root);
 
-layer(Project.layer, { excludeTestServices: true, concurrent: true })(
-  "confect run from an aliased project root",
-  (it) => {
-    it.effect(
-      "reports build errors relative to the project",
-      () =>
-        Effect.gen(function* () {
-          const project = yield* Project.make;
-          const alias = yield* aliasOf(project.root);
-          expect(alias).not.toBe(project.root);
-          yield* project.write("confect/http.ts", "export default ;");
-          const once = yield* project.start("codegen", alias);
-          const exitCode = yield* once.handle.exitCode;
-          yield* once.closed;
-          expect(exitCode).toBe(1);
-          expect(once.output()).toContain(" http.ts:1:");
-          expect(once.output()).not.toContain("../");
-        }).pipe(Effect.scoped),
-      { timeout: 30_000 },
-    );
+export default Test.root("aliasedRoot")(function* () {
+  yield* Test.suite({
+    label: "confect run from an aliased project root",
+    shared: Project.layer,
+    layer: TestServices.live,
+    concurrency: 5,
+  })(function* () {
+    yield* Test.test({
+      label: "reports build errors relative to the project",
+      timeout: 30_000,
+    })(function* () {
+      const project = yield* Project.make;
+      const alias = yield* aliasOf(project.root);
+      Assert.notStrictEquals(alias, project.root);
+      yield* project.write("confect/http.ts", "export default ;");
+      const once = yield* project.start("codegen", alias);
+      const exitCode = yield* once.handle.exitCode;
+      yield* once.closed;
+      Assert.strictEquals(exitCode, 1);
+      Assert.includes(once.output(), " http.ts:1:");
+      Assert.notIncludes(once.output(), "../");
+    });
 
-    it.effect(
-      "regenerates after a save",
-      () =>
-        Effect.gen(function* () {
-          const project = yield* Project.make;
-          const alias = yield* aliasOf(project.root);
-          expect(alias).not.toBe(project.root);
-          const watching = yield* project.start("dev", alias);
-          yield* watching.waitFor(success);
-          yield* project.write("confect/notes.impl.ts", Project.emptyImpl);
-          yield* watching.waitFor("does not implement every function");
-          yield* project.write("confect/notes.impl.ts", Project.impl);
-          yield* watching.waitFor(success);
-        }).pipe(Effect.scoped),
-      { timeout: 30_000 },
+    yield* Test.test({ label: "regenerates after a save", timeout: 30_000 })(
+      function* () {
+        const project = yield* Project.make;
+        const alias = yield* aliasOf(project.root);
+        Assert.notStrictEquals(alias, project.root);
+        const watching = yield* project.start("dev", alias);
+        yield* watching.waitFor(success);
+        yield* project.write("confect/notes.impl.ts", Project.emptyImpl);
+        yield* watching.waitFor("does not implement every function");
+        yield* project.write("confect/notes.impl.ts", Project.impl);
+        yield* watching.waitFor(success);
+      },
     );
-  },
-);
+  });
+});

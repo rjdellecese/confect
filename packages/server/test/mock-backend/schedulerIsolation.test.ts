@@ -7,18 +7,14 @@
  * operations, forcing scheduler yields mid-handler; they only succeed if every
  * yield dispatches through the microtask queue rather than timer APIs.
  *
- * Deliberately a plain async vitest test rather than `it.effect`/TestConfect:
- * `@effect/vitest` runs the outer test fiber on Effect's default scheduler,
- * which resolves `globalThis.setImmediate` at dispatch time—stubbing the
- * globals would crash the harness fiber, not just the code under test. With
- * `convexTest` used directly, the only Effect fiber alive inside the stub
- * window is the handler fiber under test.
+ * Use `Test.fn` with `convexTest` directly so the test runs outside an Effect
+ * fiber. An outer fiber could resolve `globalThis.setImmediate` at dispatch
+ * time while the timer ban is in effect.
  */
 
-import { vi } from "vitest";
+import { Assert, Test } from "effect/testing";
 import { Ref } from "@confect/core";
 import { convexTest } from "convex-test";
-import { describe, expect, it } from "@effect/vitest";
 import convexSchema from "./fixtures/confect/_generated/convexSchema";
 import refs from "./fixtures/confect/_generated/refs";
 
@@ -47,36 +43,42 @@ const ban = (name: string) => () => {
  * intercepts it.
  */
 const withConvexIsolateTimers = <A>(run: () => Promise<A>): Promise<A> => {
-  const timeout = vi
-    .spyOn(globalThis, "setTimeout")
-    .mockImplementation(ban("setTimeout"));
-  const immediate = vi
-    .spyOn(globalThis, "setImmediate")
-    .mockImplementation(ban("setImmediate"));
+  const { setTimeout, setImmediate } = globalThis;
+  Object.assign(globalThis, {
+    setTimeout: ban("setTimeout"),
+    setImmediate: ban("setImmediate"),
+  });
   return run().finally(() => {
-    timeout.mockRestore();
-    immediate.mockRestore();
+    Object.assign(globalThis, { setTimeout, setImmediate });
   });
 };
 
-describe("Effect scheduler inside the Convex isolate", () => {
-  it("runs a query handler exceeding the fiber op budget without timers", () => {
-    const t = convexTest(convexSchema, modules);
-    return withConvexIsolateTimers(() =>
-      t.query(
-        Ref.getFunctionReference(refs.public.groups.scheduling.manyOpsQuery),
-        {},
-      ),
-    ).then((result) => expect(result).toBe(expectedSum));
-  });
+export default Test.root("schedulerIsolation")(function* () {
+  yield* Test.suite("Effect scheduler inside the Convex isolate")(function* () {
+    yield* Test.fn(
+      "runs a query handler exceeding the fiber op budget without timers",
+    )(() => {
+      const t = convexTest(convexSchema, modules);
+      return withConvexIsolateTimers(() =>
+        t.query(
+          Ref.getFunctionReference(refs.public.groups.scheduling.manyOpsQuery),
+          {},
+        ),
+      ).then((result) => Assert.strictEquals(result, expectedSum));
+    });
 
-  it("runs a mutation handler exceeding the fiber op budget without timers", () => {
-    const t = convexTest(convexSchema, modules);
-    return withConvexIsolateTimers(() =>
-      t.mutation(
-        Ref.getFunctionReference(refs.public.groups.scheduling.manyOpsMutation),
-        {},
-      ),
-    ).then((result) => expect(result).toBe(expectedSum));
+    yield* Test.fn(
+      "runs a mutation handler exceeding the fiber op budget without timers",
+    )(() => {
+      const t = convexTest(convexSchema, modules);
+      return withConvexIsolateTimers(() =>
+        t.mutation(
+          Ref.getFunctionReference(
+            refs.public.groups.scheduling.manyOpsMutation,
+          ),
+          {},
+        ),
+      ).then((result) => Assert.strictEquals(result, expectedSum));
+    });
   });
 });

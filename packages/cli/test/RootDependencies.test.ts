@@ -1,7 +1,7 @@
+import { Assert, Test } from "effect/testing";
 import * as RootDependencies from "@confect/cli/RootDependencies";
 import { ConfectDirectory } from "@confect/cli/ConfectDirectory";
 import * as NodePath from "@effect/platform-node/NodePath";
-import { expect, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -49,97 +49,101 @@ const provide =
       );
     }).pipe(Effect.scoped);
 
-for (const { name, pathLayer } of [
-  { name: "posix", pathLayer: NodePath.layerPosix },
-  { name: "win32", pathLayer: NodePath.layerWin32 },
-]) {
-  layer(pathLayer)(`root dependencies, with ${name} paths`, (it) => {
-    it.effect("finds confect/dependencies.ts only when it exists", () =>
-      Effect.gen(function* () {
-        const path = yield* Path.Path;
-        const present = yield* RootDependencies.discover.pipe(
-          provide(["dependencies.ts"]),
-        );
-        expect(present).toEqual({
-          ...absent,
-          all: Option.some(path.resolve("/project/confect", "dependencies.ts")),
-        });
-        const none = yield* RootDependencies.discover.pipe(provide([]));
-        expect(none).toEqual(absent);
-      }),
-    );
-
-    it.effect(
-      "finds each file for one function type independently of the others",
-      () =>
-        Effect.gen(function* () {
+export default Test.root("RootDependencies")(function* () {
+  for (const { name, pathLayer } of [
+    { name: "posix", pathLayer: NodePath.layerPosix },
+    { name: "win32", pathLayer: NodePath.layerWin32 },
+  ]) {
+    yield* Test.suite({
+      label: `root dependencies, with ${name} paths`,
+      shared: pathLayer,
+    })(function* () {
+      yield* Test.test("finds confect/dependencies.ts only when it exists")(
+        function* () {
           const path = yield* Path.Path;
-          const all = yield* RootDependencies.discover.pipe(
-            provide(Record.values(RootDependencies.FILENAMES)),
-          );
-          expect(all).toEqual(
-            Record.map(RootDependencies.FILENAMES, (filename) =>
-              Option.some(path.resolve("/project/confect", filename)),
-            ),
-          );
-          const some = yield* RootDependencies.discover.pipe(
-            provide([
-              "dependencies.query.ts",
-              "dependencies.nodeAction.ts",
-              "dependencies.unknown.ts",
-              "dependencies.nodeaction.ts",
-            ]),
-          );
-          expect(some).toEqual({
-            ...absent,
-            query: Option.some(
-              path.resolve("/project/confect", "dependencies.query.ts"),
-            ),
-            nodeAction: Option.some(
-              path.resolve("/project/confect", "dependencies.nodeAction.ts"),
-            ),
-          });
-        }),
-    );
-
-    it.effect(
-      "addresses the module relative to each generated module with a POSIX specifier",
-      () =>
-        Effect.gen(function* () {
-          const path = yield* Path.Path;
-          const generated = path.resolve("/project/confect/_generated");
-          const importPathsFrom = (...segments: ReadonlyArray<string>) =>
-            RootDependencies.importPathsFrom(path.join(generated, ...segments));
-          const server = yield* importPathsFrom("server.ts").pipe(
+          const present = yield* RootDependencies.discover.pipe(
             provide(["dependencies.ts"]),
           );
-          expect(server).toEqual({
+          Assert.equals(present, {
             ...absent,
-            all: Option.some("../dependencies"),
+            all: Option.some(
+              path.resolve("/project/confect", "dependencies.ts"),
+            ),
           });
-          const registry = yield* importPathsFrom(
-            "registeredFunctions",
-            "notes.ts",
-          ).pipe(provide(["dependencies.ts"]));
-          expect(registry).toEqual({
-            ...absent,
-            all: Option.some("../../dependencies"),
-          });
-          const nestedRegistry = yield* importPathsFrom(
-            "registeredFunctions",
-            "groups",
-            "notes.ts",
-          ).pipe(provide(Record.values(RootDependencies.FILENAMES)));
-          expect(nestedRegistry).toEqual({
-            all: Option.some("../../../dependencies"),
-            query: Option.some("../../../dependencies.query"),
-            mutation: Option.some("../../../dependencies.mutation"),
-            action: Option.some("../../../dependencies.action"),
-            nodeAction: Option.some("../../../dependencies.nodeAction"),
-          });
-          const none = yield* importPathsFrom("server.ts").pipe(provide([]));
-          expect(none).toEqual(absent);
-        }),
-    );
-  });
-}
+          const none = yield* RootDependencies.discover.pipe(provide([]));
+          Assert.equals(none, absent);
+        },
+      );
+
+      yield* Test.test(
+        "finds each file for one function type independently of the others",
+      )(function* () {
+        const path = yield* Path.Path;
+        const all = yield* RootDependencies.discover.pipe(
+          provide(Record.values(RootDependencies.FILENAMES)),
+        );
+        Assert.equals(
+          all,
+          Record.map(RootDependencies.FILENAMES, (filename) =>
+            Option.some(path.resolve("/project/confect", filename)),
+          ),
+        );
+        const some = yield* RootDependencies.discover.pipe(
+          provide([
+            "dependencies.query.ts",
+            "dependencies.nodeAction.ts",
+            "dependencies.unknown.ts",
+            "dependencies.nodeaction.ts",
+          ]),
+        );
+        Assert.equals(some, {
+          ...absent,
+          query: Option.some(
+            path.resolve("/project/confect", "dependencies.query.ts"),
+          ),
+          nodeAction: Option.some(
+            path.resolve("/project/confect", "dependencies.nodeAction.ts"),
+          ),
+        });
+      });
+
+      yield* Test.test(
+        "addresses the module relative to each generated module with a POSIX specifier",
+      )(function* () {
+        const path = yield* Path.Path;
+        const generated = path.resolve("/project/confect/_generated");
+        const importPathsFrom = (...segments: ReadonlyArray<string>) =>
+          RootDependencies.importPathsFrom(path.join(generated, ...segments));
+        const server = yield* importPathsFrom("server.ts").pipe(
+          provide(["dependencies.ts"]),
+        );
+        Assert.equals(server, {
+          ...absent,
+          all: Option.some("../dependencies"),
+        });
+        const registry = yield* importPathsFrom(
+          "registeredFunctions",
+          "notes.ts",
+        ).pipe(provide(["dependencies.ts"]));
+        Assert.equals(registry, {
+          ...absent,
+          all: Option.some("../../dependencies"),
+        });
+        const nestedRegistry = yield* importPathsFrom(
+          "registeredFunctions",
+          "groups",
+          "notes.ts",
+        ).pipe(provide(Record.values(RootDependencies.FILENAMES)));
+        Assert.equals(nestedRegistry, {
+          all: Option.some("../../../dependencies"),
+          query: Option.some("../../../dependencies.query"),
+          mutation: Option.some("../../../dependencies.mutation"),
+          action: Option.some("../../../dependencies.action"),
+          nodeAction: Option.some("../../../dependencies.nodeAction"),
+        });
+        const none = yield* importPathsFrom("server.ts").pipe(provide([]));
+        Assert.equals(none, absent);
+      });
+    });
+  }
+});

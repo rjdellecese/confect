@@ -78,7 +78,7 @@ export const maxCacheAge = Duration.seconds(
 
 /**
  * Spawn `convex dev` from the shared `fixtures/` project with reduced UDF
- * timeouts. Vitest owns the process for one test invocation and signals it on
+ * timeouts. The etest host owns the process for one run and signals it on
  * teardown. Test files connect independently to the same deployment.
  *
  * `.convex/` and `.env.local` are intentionally preserved between runs so the

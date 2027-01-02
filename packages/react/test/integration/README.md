@@ -5,4 +5,4 @@ These tests compose Confect hooks, codecs and optimistic helpers with the real
 messages so replay, failure rollback and success reconciliation are exercised
 without a backend process. They are not backend or browser end-to-end tests.
 
-Run them with `pnpm exec vitest run --project @confect/react`.
+Run them from the repository root with `pnpm etest --project @confect/react`.

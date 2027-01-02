@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "rootDir": "node_modules",
+    "outDir": "node_modules/.cache/etest",
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "allowImportingTsExtensions": true,
+    "noCheck": true,
+    "declaration": true,
+    "emitDeclarationOnly": true
+  },
+  "include": [
+    "node_modules/effect-etest/src/testing/**/*.ts",
+    "node_modules/@effect/testing/src/**/*.ts"
+  ]
+}

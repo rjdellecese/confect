@@ -94,8 +94,39 @@ can change when a schema is evaluated, and removing `Result.getOrThrow` changes
 the return and error contracts. Keep schema construction at its existing
 evaluation boundary when replacing a wrapper.
 
+## `prefer-effect-testing`
+
+Import `Test`, `Assert`, and `Spy` from `effect/testing` in test files. The rule
+reports imports from `vitest` and `@effect/vitest`, including `vi`. The only
+automatic fix changes the source of an `expectTypeOf`-only import to
+`expect-type`. Other imports need changes at their call sites.
+
+## `prefer-test-each`
+
+Yield a test for each row from a suite or root generator. Calling `Test.fn` or
+`Test.test` builds a spec but doesn't register it. Give each row a distinct
+label so the runner can identify the test.
+
+```ts
+import { Assert, Test } from "effect/testing";
+
+export default Test.root("length")(function* () {
+  for (const row of ["a", "b"]) {
+    yield* Test.fn(`length of ${row}`)(() => {
+      Assert.strictEquals(row.length, 1);
+    });
+  }
+});
+```
+
+The rule adds `yield*` to discarded test cases in `for…of` loops inside a
+suite or root generator. It reports discarded cases in `forEach` callbacks
+without rewriting them: use a `for…of` loop to yield to the enclosing suite.
+
+## Run the tests
+
 Run the plugin's tests with:
 
 ```sh
-pnpm exec vitest run --project confect-oxlint-rules
+pnpm etest --project confect-oxlint-rules
 ```

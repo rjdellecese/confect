@@ -1,7 +1,7 @@
+import { Assert, Test } from "effect/testing";
 import * as Number from "effect/Number";
 import * as Path from "effect/Path";
 import * as NodePath from "@effect/platform-node/NodePath";
-import { expect, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -22,44 +22,6 @@ const SPECIFIER_PLATFORMS = [
   { name: "posix", pathLayer: NodePath.layerPosix, sep: "/" },
   { name: "win32", pathLayer: NodePath.layerWin32, sep: "\\" },
 ] as const;
-
-for (const { name, pathLayer, sep } of SPECIFIER_PLATFORMS) {
-  const p = (...segments: ReadonlyArray<string>) => Array.join(segments, sep);
-
-  layer(pathLayer)(`module specifiers, built from ${name} paths`, (it) => {
-    it.effect("toPosixPath rewrites the platform separator", () =>
-      Effect.gen(function* () {
-        const path = yield* Path.Path;
-        expect(toPosixPath(path, p("_generated", "tables", "notes.ts"))).toBe(
-          "_generated/tables/notes.ts",
-        );
-      }),
-    );
-
-    it.effect("toPosixPath leaves a separator-free path alone", () =>
-      Effect.gen(function* () {
-        const path = yield* Path.Path;
-        expect(toPosixPath(path, "notes.ts")).toBe("notes.ts");
-      }),
-    );
-
-    it.effect("toModuleImportPath emits a POSIX relative specifier", () =>
-      Effect.gen(function* () {
-        const actual = yield* toModuleImportPath(
-          p("..", "_generated", "schema.ts"),
-        );
-        expect(actual).toBe("../_generated/schema");
-      }),
-    );
-
-    it.effect("toModuleImportPath prefixes a bare sibling path with ./", () =>
-      Effect.gen(function* () {
-        const actual2 = yield* toModuleImportPath(p("tables", "notes.ts"));
-        expect(actual2).toBe("./tables/notes");
-      }),
-    );
-  });
-}
 
 const refusedRemoval = Effect.fnUntraced(function* (
   reason: "Busy" | "PermissionDenied",
@@ -96,33 +58,81 @@ const refusedRemoval = Effect.fnUntraced(function* (
   };
 });
 
-layer(Layer.empty)("removePathIfExists", (it) => {
-  it.effect("retries a removal refused as busy", () =>
-    Effect.gen(function* () {
-      const { exit, attempts } = yield* refusedRemoval("Busy", 2);
-      expect(exit).toEqual(Exit.void);
-      expect(attempts).toBe(3);
-    }).pipe(Effect.scoped),
-  );
+export default Test.root("utils")(function* () {
+  for (const { name, pathLayer, sep } of SPECIFIER_PLATFORMS) {
+    const p = (...segments: ReadonlyArray<string>) => Array.join(segments, sep);
 
-  it.effect("names the path once a busy removal stays refused", () =>
-    Effect.gen(function* () {
-      const { error, exit, attempts } = yield* refusedRemoval("Busy", Infinity);
-      expect(exit).toEqual(
-        Exit.fail(PathInUseError.make({ path: "generated.ts", cause: error })),
+    yield* Test.suite({
+      label: `module specifiers, built from ${name} paths`,
+      shared: pathLayer,
+    })(function* () {
+      yield* Test.test("toPosixPath rewrites the platform separator")(
+        function* () {
+          const path = yield* Path.Path;
+          Assert.strictEquals(
+            toPosixPath(path, p("_generated", "tables", "notes.ts")),
+            "_generated/tables/notes.ts",
+          );
+        },
       );
-      expect(attempts).toBe(101);
-    }).pipe(Effect.scoped),
-  );
 
-  it.effect("does not retry other refusals", () =>
-    Effect.gen(function* () {
-      const { error, exit, attempts } = yield* refusedRemoval(
-        "PermissionDenied",
-        Infinity,
+      yield* Test.test("toPosixPath leaves a separator-free path alone")(
+        function* () {
+          const path = yield* Path.Path;
+          Assert.strictEquals(toPosixPath(path, "notes.ts"), "notes.ts");
+        },
       );
-      expect(exit).toEqual(Exit.fail(error));
-      expect(attempts).toBe(1);
-    }).pipe(Effect.scoped),
+
+      yield* Test.test("toModuleImportPath emits a POSIX relative specifier")(
+        function* () {
+          const actual = yield* toModuleImportPath(
+            p("..", "_generated", "schema.ts"),
+          );
+          Assert.strictEquals(actual, "../_generated/schema");
+        },
+      );
+
+      yield* Test.test(
+        "toModuleImportPath prefixes a bare sibling path with ./",
+      )(function* () {
+        const actual2 = yield* toModuleImportPath(p("tables", "notes.ts"));
+        Assert.strictEquals(actual2, "./tables/notes");
+      });
+    });
+  }
+
+  yield* Test.suite({ label: "removePathIfExists", shared: Layer.empty })(
+    function* () {
+      yield* Test.test("retries a removal refused as busy")(function* () {
+        const { exit, attempts } = yield* refusedRemoval("Busy", 2);
+        Assert.equals(exit, Exit.void);
+        Assert.strictEquals(attempts, 3);
+      });
+
+      yield* Test.test("names the path once a busy removal stays refused")(
+        function* () {
+          const { error, exit, attempts } = yield* refusedRemoval(
+            "Busy",
+            Infinity,
+          );
+          Assert.equals(
+            exit,
+            Exit.fail(
+              PathInUseError.make({ path: "generated.ts", cause: error }),
+            ),
+          );
+          Assert.strictEquals(attempts, 101);
+        },
+      );
+
+      yield* Test.test("does not retry other refusals")(function* () {
+        const { error, exit, attempts } = yield* refusedRemoval(
+          "PermissionDenied",
+          Infinity,
+        );
+        Assert.equals(exit, Exit.fail(error));
+        Assert.strictEquals(attempts, 1);
+      });
+    },
   );
 });

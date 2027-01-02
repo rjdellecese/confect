@@ -1,42 +1,16 @@
-import type * as EvaluationModule from "@confect/cli/Evaluation";
-import { validateImplFiles } from "@confect/cli/LeafModule";
-import * as Codegen from "@confect/cli/confect/codegen";
+import { dev } from "@confect/cli/confect/dev";
 import * as Array from "effect/Array";
 import * as Command from "effect/cli/Command";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
-import { flow } from "effect/Function";
 import * as Path from "effect/Path";
 import * as TestConsole from "effect/testing/TestConsole";
 import { channel } from "node:diagnostics_channel";
-import { vi } from "vitest";
 import * as Project from "./Project";
 
-vi.mock("@confect/cli/Evaluation", (importOriginal) =>
-  importOriginal<typeof EvaluationModule>().then((Evaluation) => ({
-    ...Evaluation,
-    generateSnapshot: Codegen.generateWithSnapshot.pipe(
-      Effect.map(({ snapshot }) => snapshot),
-      Evaluation.catchAsEvaluationError,
-    ),
-    updateDeclarations: flow(
-      Codegen.updateDeclarations,
-      Evaluation.catchAsEvaluationError,
-    ),
-    validate: flow(validateImplFiles, Evaluation.catchAsEvaluationError),
-    loadPreviousFunctionPaths: Evaluation.catchAsEvaluationError(
-      Codegen.loadPreviousFunctionPaths,
-    ),
-  })),
-);
-
-export const run = Effect.promise(
-  () => import("@confect/cli/confect/dev"),
-).pipe(
-  Effect.flatMap(({ dev }) => Command.runWith(dev, { version: "test" })([])),
-);
+export const run = Command.runWith(dev, { version: "test" })([]);
 
 export const start = Effect.fnUntraced(function* (
   project: Effect.Success<typeof Project.make>,

@@ -25,5 +25,5 @@ The backend uses ports 3210 and 3211. Run this suite separately from the other
 local-backend suites and the example app. The Packages CI workflow runs the
 local-backend suites in sequence.
 
-`vitest.local-backend.config.ts` discovers these integration tests. The ordinary
+The root `etest.local-backend.config.ts` discovers these integration tests. The ordinary
 `@confect/ui` test project uses a stand-in client and does not start a backend.

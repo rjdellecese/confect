@@ -3,10 +3,9 @@
   "description": "Internal type-only helpers for Confect's test suites.",
   "version": "0.0.0",
   "devDependencies": {
-    "@effect/vitest": "4.2.0",
     "effect": "4.2.3",
-    "tsrs": "7.1.0",
-    "vitest": "5.1.2"
+    "expect-type": "1.4.0",
+    "tsrs": "7.1.0"
   },
   "exports": {
     "./CompilerOptions": "./src/CompilerOptions.ts"

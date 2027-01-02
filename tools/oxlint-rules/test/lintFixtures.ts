@@ -1,5 +1,4 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { expect } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -11,6 +10,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import { Assert } from "effect/testing";
 import { createRequire } from "node:module";
 
 const manifestPath = createRequire(import.meta.url).resolve(
@@ -79,7 +79,8 @@ export const lintFixtures = (
         rules: { [`confect/${rule}`]: "error" },
       });
       yield* fs.writeFileString(config, configText);
-      expect(new Set(Array.map(fixtures, ({ name }) => name)).size).toBe(
+      Assert.strictEquals(
+        new Set(Array.map(fixtures, ({ name }) => name)).size,
         fixtures.length,
       );
       const files = yield* Effect.forEach(
@@ -131,14 +132,17 @@ export const lintFixtures = (
               },
               { concurrency: "unbounded" },
             );
-            expect(result.stderr).toBe("");
+            Assert.strictEquals(result.stderr, "");
             const output = yield* Schema.decodeEffect(Output)(result.stdout);
-            expect(output.number_of_files).toBe(files.length);
-            expect(result.status).toBe(output.diagnostics.length === 0 ? 0 : 1);
+            Assert.strictEquals(output.number_of_files, files.length);
+            Assert.strictEquals(
+              result.status,
+              output.diagnostics.length === 0 ? 0 : 1,
+            );
             const byFile = Array.groupBy(output.diagnostics, (diagnostic) => {
               const file = path.resolve(root, diagnostic.filename);
-              expect(files).toContain(file);
-              expect(diagnostic.code).toBe(`confect(${rule})`);
+              Assert.contains(files, file);
+              Assert.strictEquals(diagnostic.code, `confect(${rule})`);
               return file;
             });
             return yield* Effect.forEach(

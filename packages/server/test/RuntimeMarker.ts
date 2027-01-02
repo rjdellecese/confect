@@ -1,8 +1,10 @@
-import { expect, vi } from "@effect/vitest";
+import { deepStrictEqual } from "node:assert/strict";
+import { Assert } from "effect/testing";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 interface MarkedErrorClass<Fields> extends Schema.Codec<any, any> {
+  new (...args: Array<never>): object;
   readonly make: (fields: Fields) => object;
   readonly is: (u: unknown) => boolean;
 }
@@ -10,11 +12,10 @@ interface MarkedErrorClass<Fields> extends Schema.Codec<any, any> {
 /**
  * Evaluates a module again, as a duplicated package or another realm would.
  */
-export const reimport = <Module>(load: () => Promise<Module>) =>
-  Effect.promise(() => {
-    vi.resetModules();
-    return load();
-  });
+export const reimport = <Module>(path: string) => {
+  const specifier = `../src/${path}.ts?copy`;
+  return Effect.promise<Module>(() => import(specifier));
+};
 
 /**
  * Checks that an error class is recognized by its runtime marker across module
@@ -31,17 +32,17 @@ export const verify = <Fields>(options: {
     const { original, copy, typeId, fields, wire } = options;
     const error = original.make(fields);
     const foreign = copy.make(fields);
-    expect(copy).not.toBe(original);
-    expect(foreign).not.toBeInstanceOf(original);
-    expect(error).toHaveProperty([typeId], typeId);
-    expect(original.is(error)).toBe(true);
-    expect(original.is(foreign)).toBe(true);
-    expect(original.is(wire)).toBe(false);
+    Assert.notStrictEquals(copy, original);
+    Assert.notInstanceOf(foreign, original);
+    Assert.propertyEquals(error, typeId, typeId);
+    Assert.isTrue(original.is(error));
+    Assert.isTrue(original.is(foreign));
+    Assert.isFalse(original.is(wire));
 
     const encoded: unknown = yield* Schema.encodeEffect(original)(error);
-    expect(encoded).toStrictEqual(wire);
+    deepStrictEqual(encoded, wire);
 
     const decoded: unknown = yield* Schema.decodeEffect(original)(wire);
-    expect(decoded).toBeInstanceOf(original);
-    expect(original.is(decoded)).toBe(true);
+    Assert.instanceOf(decoded, original);
+    Assert.isTrue(original.is(decoded));
   });

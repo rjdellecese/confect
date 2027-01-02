@@ -1,15 +1,15 @@
+import { Assert, Spy, Test } from "effect/testing";
+import { expectTypeOf } from "expect-type";
+import { format } from "node:util";
 import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
-import * as Array from "effect/Array";
 import * as DatabaseSchema from "@confect/server/DatabaseSchema";
 import * as DocumentIds from "@confect/server/DocumentIds";
 import * as Table from "@confect/server/Table";
-import { describe, expect, expectTypeOf, it } from "@effect/vitest";
 import { GenericId } from "@confect/core/GenericId";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { vi } from "vitest";
 
 const schema = DatabaseSchema.make({
   notes: Table.make(() => Schema.Struct({ text: Schema.String }))("notes"),
@@ -28,7 +28,14 @@ const normalize = <Name extends string>(
 
 const makeNative = () => {
   const native = {
-    normalizeId: normalize,
+    normalizeId: Spy.make<typeof normalize>(function (
+      this: unknown,
+      table,
+      input,
+    ) {
+      Assert.strictEquals(this, native);
+      return normalize(table, input);
+    }),
     get: () => {
       throw new Error("DocumentIds must not fetch documents");
     },
@@ -36,7 +43,14 @@ const makeNative = () => {
       throw new Error("DocumentIds must not query documents");
     },
     system: {
-      normalizeId: normalize,
+      normalizeId: Spy.make<typeof normalize>(function (
+        this: unknown,
+        table,
+        input,
+      ) {
+        Assert.strictEquals(this, native.system);
+        return normalize(table, input);
+      }),
       get: () => {
         throw new Error("DocumentIds must not fetch system documents");
       },
@@ -45,225 +59,212 @@ const makeNative = () => {
       },
     },
   };
-  vi.spyOn(native, "normalizeId");
-  vi.spyOn(native.system, "normalizeId");
   return native;
 };
 
-describe("DocumentIds", () => {
-  it.effect(
-    "keeps schemas and native calls lazy and preserves receivers",
-    () => {
-      const fields = vi.fn<() => Schema.Struct<{ text: Schema.String }>>(() =>
-        Schema.Struct({ text: Schema.String }),
+export default Test.root("DocumentIds")(function* () {
+  yield* Test.suite("DocumentIds")(function* () {
+    yield* Test.test(
+      "keeps schemas and native calls lazy and preserves receivers",
+    )(function* () {
+      const fields = Spy.make<() => Schema.Struct<{ text: Schema.String }>>(
+        () => Schema.Struct({ text: Schema.String }),
       );
       const databaseSchema = DatabaseSchema.make({
         notes: Table.make(fields)("notes"),
       });
       const native = makeNative();
       const names = [DatabaseSchema.tables(databaseSchema).notes.tableName];
-      const scan = vi.spyOn(names, Symbol.iterator);
+      const scan = Spy.make(names[Symbol.iterator]);
+      names[Symbol.iterator] = scan;
       const layer = DocumentIds.layer(names, native);
-      expect(fields).not.toHaveBeenCalled();
-      expect(native.normalizeId).not.toHaveBeenCalled();
+      Assert.strictEquals(Spy.calls(fields).length, 0);
+      Assert.strictEquals(Spy.calls(native.normalizeId).length, 0);
 
-      return Effect.gen(function* () {
-        const services = yield* Layer.build(layer);
-        const ids = Context.get(
-          services,
-          DocumentIds.DocumentIds<typeof databaseSchema>(),
-        );
-        const parsed = ids.parse("notes", "notes:id");
-        const identified = ids.identify("_storage:id");
-        expect(native.normalizeId).not.toHaveBeenCalled();
-        expect(native.system.normalizeId).not.toHaveBeenCalled();
-        const parsedResult = yield* parsed;
-        expect(parsedResult).toEqual(Option.some("notes:id"));
-        const parsedResult2 = yield* parsed;
-        expect(parsedResult2).toEqual(Option.some("notes:id"));
-        expect(native.normalizeId).toHaveBeenCalledTimes(2);
-        expect(scan).not.toHaveBeenCalled();
-        const identifiedResult = yield* identified;
-        expect(scan).toHaveBeenCalledOnce();
-        expect(identifiedResult).toEqual(
-          Option.some({ table: "_storage", id: "_storage:id" }),
-        );
-        expect(
-          Array.every(
-            vi.mocked(native.normalizeId).mock.contexts,
-            (ctx) => ctx === native,
-          ),
-        ).toBe(true);
-        expect(
-          Array.every(
-            vi.mocked(native.system.normalizeId).mock.contexts,
-            (ctx) => ctx === native.system,
-          ),
-        ).toBe(true);
-        expect(fields).not.toHaveBeenCalled();
-      });
-    },
-  );
+      const services = yield* Layer.build(layer);
+      const ids = Context.get(
+        services,
+        DocumentIds.DocumentIds<typeof databaseSchema>(),
+      );
+      const parsed = ids.parse("notes", "notes:id");
+      const identified = ids.identify("_storage:id");
+      Assert.strictEquals(Spy.calls(native.normalizeId).length, 0);
+      Assert.strictEquals(Spy.calls(native.system.normalizeId).length, 0);
+      const parsedResult = yield* parsed;
+      Assert.equals(parsedResult, Option.some("notes:id"));
+      const parsedResult2 = yield* parsed;
+      Assert.equals(parsedResult2, Option.some("notes:id"));
+      Assert.strictEquals(Spy.calls(native.normalizeId).length, 2);
+      Assert.strictEquals(Spy.calls(scan).length, 0);
+      const identifiedResult = yield* identified;
+      Assert.strictEquals(Spy.calls(scan).length, 1);
+      Assert.equals(
+        identifiedResult,
+        Option.some({
+          table: "_storage",
+          id: GenericId("_storage").make("_storage:id"),
+        }),
+      );
 
-  it.effect.each([
-    "notes",
-    "users",
-    "_storage",
-    "_scheduled_functions",
-  ] as const)(
-    "parses and identifies modern %s IDs without conversion",
-    (table) =>
-      Effect.gen(function* () {
+      Assert.strictEquals(Spy.calls(fields).length, 0);
+    });
+
+    for (const table of [
+      "notes",
+      "users",
+      "_storage",
+      "_scheduled_functions",
+    ] as const) {
+      yield* Test.test(
+        `parses and identifies modern ${table} IDs without conversion`,
+      )(function* () {
         const ids = DocumentIds.make(tableNames, makeNative());
         const input = `${table}:id`;
         const parseResult = yield* ids.parse(table, input);
-        expect(parseResult).toEqual(Option.some(input));
+        Assert.equals(parseResult, Option.some(input));
         const identifyResult = yield* ids.identify(input);
-        expect(identifyResult).toEqual(Option.some({ table, id: input }));
-      }),
-  );
+        Assert.equals(identifyResult, Option.some({ table, id: input }));
+      });
+    }
 
-  it.effect.each(["", "invalid", "unknown:id", "NOTES:ID", " notes:id"])(
-    "returns None for unrecognized input %j",
-    (input) =>
-      Effect.gen(function* () {
+    for (const input of [
+      "",
+      "invalid",
+      "unknown:id",
+      "NOTES:ID",
+      " notes:id",
+    ]) {
+      yield* Test.test(
+        `returns None for unrecognized input ${format("%j", input)}`,
+      )(function* () {
         const ids = DocumentIds.make(tableNames, makeNative());
         const parseResult2 = yield* ids.parse("notes", input);
-        expect(parseResult2).toEqual(Option.none());
+        Assert.equals(parseResult2, Option.none());
         const identifyResult2 = yield* ids.identify(input);
-        expect(identifyResult2).toEqual(Option.none());
-      }),
-  );
+        Assert.equals(identifyResult2, Option.none());
+      });
+    }
 
-  it.effect(
-    "rejects another table's ID and legacy strings requiring conversion",
-    () =>
-      Effect.gen(function* () {
-        const ids = DocumentIds.make(tableNames, makeNative());
-        const parseResult3 = yield* ids.parse("notes", "users:id");
-        expect(parseResult3).toEqual(Option.none());
-        const parseResult4 = yield* ids.parse("notes", "legacy");
-        expect(parseResult4).toEqual(Option.none());
-        const identifyResult3 = yield* ids.identify("legacy");
-        expect(identifyResult3).toEqual(Option.none());
-      }),
-  );
+    yield* Test.test(
+      "rejects another table's ID and legacy strings requiring conversion",
+    )(function* () {
+      const ids = DocumentIds.make(tableNames, makeNative());
+      const parseResult3 = yield* ids.parse("notes", "users:id");
+      Assert.equals(parseResult3, Option.none());
+      const parseResult4 = yield* ids.parse("notes", "legacy");
+      Assert.equals(parseResult4, Option.none());
+      const identifyResult3 = yield* ids.identify("legacy");
+      Assert.equals(identifyResult3, Option.none());
+    });
 
-  it.effect(
-    "searches only known tables, short-circuits, and routes system IDs separately",
-    () =>
-      Effect.gen(function* () {
-        const native = makeNative();
-        const ids = DocumentIds.make(tableNames, native);
-        const identifyResult4 = yield* ids.identify("missing");
-        expect(identifyResult4).toEqual(Option.none());
-        expect(native.normalizeId).toHaveBeenCalledTimes(2);
-        expect(vi.mocked(native.normalizeId).mock.calls).toEqual(
-          expect.arrayContaining([
-            ["notes", "missing"],
-            ["users", "missing"],
-          ]),
-        );
-        expect(native.system.normalizeId).toHaveBeenCalledTimes(2);
-        expect(vi.mocked(native.system.normalizeId).mock.calls).toEqual(
-          expect.arrayContaining([
-            ["_scheduled_functions", "missing"],
-            ["_storage", "missing"],
-          ]),
-        );
+    yield* Test.test(
+      "searches only known tables, short-circuits, and routes system IDs separately",
+    )(function* () {
+      const native = makeNative();
+      const ids = DocumentIds.make(tableNames, native);
+      const identifyResult4 = yield* ids.identify("missing");
+      Assert.equals(identifyResult4, Option.none());
+      Assert.strictEquals(Spy.calls(native.normalizeId).length, 2);
+      Assert.containsAll(Spy.args(native.normalizeId), [
+        ["notes", "missing"],
+        ["users", "missing"],
+      ]);
+      Assert.strictEquals(Spy.calls(native.system.normalizeId).length, 2);
+      Assert.containsAll(Spy.args(native.system.normalizeId), [
+        ["_scheduled_functions", "missing"],
+        ["_storage", "missing"],
+      ]);
 
-        const matchAnyTable = vi.fn<typeof normalize>((table, input) =>
-          GenericId(table).make(input),
-        );
-        vi.mocked(native.normalizeId).mockImplementation(matchAnyTable);
-        vi.mocked(native.system.normalizeId).mockImplementation(matchAnyTable);
-        const identifyResult5 = yield* ids.identify("matching-id");
-        expect(Option.isSome(identifyResult5)).toBe(true);
-        expect(matchAnyTable).toHaveBeenCalledTimes(1);
-      }),
-  );
+      const matchAnyTable = Spy.make<typeof normalize>((table, input) =>
+        GenericId(table).make(input),
+      );
+      native.normalizeId = matchAnyTable;
+      native.system.normalizeId = matchAnyTable;
+      const identifyResult5 = yield* ids.identify("matching-id");
+      Assert.strictEquals(Option.isSome(identifyResult5), true);
+      Assert.strictEquals(Spy.calls(matchAnyTable).length, 1);
+    });
 
-  it.effect("supports public system IDs with an empty application schema", () =>
-    Effect.gen(function* () {
+    yield* Test.test(
+      "supports public system IDs with an empty application schema",
+    )(function* () {
       const native = makeNative();
       const ids = DocumentIds.make([], native);
       const identifyResult6 = yield* ids.identify("_storage:id");
-      expect(identifyResult6).toEqual(
-        Option.some({ table: "_storage", id: "_storage:id" }),
+      Assert.equals(
+        identifyResult6,
+        Option.some({
+          table: "_storage",
+          id: GenericId("_storage").make("_storage:id"),
+        }),
       );
-      expect(native.normalizeId).not.toHaveBeenCalled();
+      Assert.strictEquals(Spy.calls(native.normalizeId).length, 0);
       expectTypeOf<Parameters<typeof ids.parse>[0]>().toEqualTypeOf<
         "_storage" | "_scheduled_functions"
       >();
-    }),
-  );
+    });
 
-  it.effect("preserves unexpected native failures as defects", () =>
-    Effect.gen(function* () {
-      const failure = new Error("native lookup failed");
-      const native = makeNative();
-      vi.mocked(native.normalizeId).mockImplementation(() => {
-        throw failure;
-      });
-      vi.mocked(native.system.normalizeId).mockImplementation(() => {
-        throw failure;
-      });
-      const ids = DocumentIds.make(tableNames, native);
-      const pipeResult = yield* ids
-        .parse("notes", "notes:id")
-        .pipe(Effect.catchDefect(Effect.succeed));
-      expect(pipeResult).toBe(failure);
-      const pipeResult2 = yield* ids
-        .identify("notes:id")
-        .pipe(Effect.catchDefect(Effect.succeed));
-      expect(pipeResult2).toBe(failure);
-      const pipeResult3 = yield* ids
-        .parse("_storage", "_storage:id")
-        .pipe(Effect.catchDefect(Effect.succeed));
-      expect(pipeResult3).toBe(failure);
-    }),
-  );
+    yield* Test.test("preserves unexpected native failures as defects")(
+      function* () {
+        const failure = new Error("native lookup failed");
+        const native = makeNative();
+        native.normalizeId = () => {
+          throw failure;
+        };
+        native.system.normalizeId = native.normalizeId;
+        const ids = DocumentIds.make(tableNames, native);
+        const pipeResult = yield* ids
+          .parse("notes", "notes:id")
+          .pipe(Effect.catchDefect(Effect.succeed));
+        Assert.strictEquals(pipeResult, failure);
+        const pipeResult2 = yield* ids
+          .identify("notes:id")
+          .pipe(Effect.catchDefect(Effect.succeed));
+        Assert.strictEquals(pipeResult2, failure);
+        const pipeResult3 = yield* ids
+          .parse("_storage", "_storage:id")
+          .pipe(Effect.catchDefect(Effect.succeed));
+        Assert.strictEquals(pipeResult3, failure);
+      },
+    );
 
-  it.effect(
-    "preserves table-specific IDs and correlated identification results",
-    () =>
-      Effect.gen(function* () {
-        const services = yield* Layer.build(
-          DocumentIds.layer(tableNames, makeNative()),
-        );
-        const ids = Context.get(
-          services,
-          DocumentIds.DocumentIds<typeof schema>(),
-        );
-        expectTypeOf(ids.parse("notes", "input")).toEqualTypeOf<
-          Effect.Effect<Option.Option<GenericId<"notes">>>
-        >();
-        expectTypeOf(ids.parse("_storage", "input")).toEqualTypeOf<
-          Effect.Effect<Option.Option<GenericId<"_storage">>>
-        >();
-        expectTypeOf<"unknown">().not.toExtend<
-          Parameters<typeof ids.parse>[0]
-        >();
-        expectTypeOf<keyof typeof ids>().toEqualTypeOf<"parse" | "identify">();
-        const identified = yield* ids.identify("users:id");
-        expectTypeOf(identified).toEqualTypeOf<
-          Option.Option<
-            | { readonly table: "notes"; readonly id: GenericId<"notes"> }
-            | { readonly table: "users"; readonly id: GenericId<"users"> }
-            | {
-                readonly table: "_storage";
-                readonly id: GenericId<"_storage">;
-              }
-            | {
-                readonly table: "_scheduled_functions";
-                readonly id: GenericId<"_scheduled_functions">;
-              }
-          >
-        >();
-        expect(Option.isSome(identified)).toBe(true);
-        if (Option.isSome(identified) && identified.value.table === "users") {
-          expectTypeOf(identified.value.id).toEqualTypeOf<GenericId<"users">>();
-        }
-      }),
-  );
+    yield* Test.test(
+      "preserves table-specific IDs and correlated identification results",
+    )(function* () {
+      const services = yield* Layer.build(
+        DocumentIds.layer(tableNames, makeNative()),
+      );
+      const ids = Context.get(
+        services,
+        DocumentIds.DocumentIds<typeof schema>(),
+      );
+      expectTypeOf(ids.parse("notes", "input")).toEqualTypeOf<
+        Effect.Effect<Option.Option<GenericId<"notes">>>
+      >();
+      expectTypeOf(ids.parse("_storage", "input")).toEqualTypeOf<
+        Effect.Effect<Option.Option<GenericId<"_storage">>>
+      >();
+      expectTypeOf<"unknown">().not.toExtend<Parameters<typeof ids.parse>[0]>();
+      expectTypeOf<keyof typeof ids>().toEqualTypeOf<"parse" | "identify">();
+      const identified = yield* ids.identify("users:id");
+      expectTypeOf(identified).toEqualTypeOf<
+        Option.Option<
+          | { readonly table: "notes"; readonly id: GenericId<"notes"> }
+          | { readonly table: "users"; readonly id: GenericId<"users"> }
+          | {
+              readonly table: "_storage";
+              readonly id: GenericId<"_storage">;
+            }
+          | {
+              readonly table: "_scheduled_functions";
+              readonly id: GenericId<"_scheduled_functions">;
+            }
+        >
+      >();
+      Assert.strictEquals(Option.isSome(identified), true);
+      if (Option.isSome(identified) && identified.value.table === "users") {
+        expectTypeOf(identified.value.id).toEqualTypeOf<GenericId<"users">>();
+      }
+    });
+  });
 });

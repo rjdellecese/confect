@@ -1,71 +1,10 @@
-// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
-
-exports[`declaration emit > refs.ts emits a declaration without TS7056 > generated declaration 1`] = `
-"import { Refs } from "@confect/core";
-import spec from "./spec";
-/**
- * Typed function references grouped by path and function name. Pass a leaf
- * reference to a Confect client, runner, or scheduler rather than calling it
- * directly.
- *
- * **Details**
- *
- * The \`public\` view exposes client-callable references and \`internal\` exposes
- * server-only references. Each view omits groups with no matching functions.
- * Each Confect reference carries its argument, result, and declared error types,
- * including errors from attached middleware. Codecs are evaluated lazily.
- *
- * **Gotchas**
- *
- * Both views share one tree at runtime. Convex enforces visibility on the
- * deployed functions.
- *
- * @category references
- */
-declare const refs: Refs.FromSpec<typeof spec>;
-export default refs;
-"
-`;
-
-exports[`declaration emit > schema.ts emits a declaration without TS7056 > generated declaration 1`] = `
-"import { DatabaseSchema as DatabaseSchema_ } from "@confect/server";
-import commitLogTable from "./tables/commitLog";
-import eventsTable from "./tables/events";
-import notesTable from "./tables/notes";
-import parcelsTable from "./tables/parcels";
-import tagsTable from "./tables/tags";
-import usersTable from "./tables/users";
-/**
- * Registry of all application table handles. Import its type when a service or
- * helper needs the full database model.
- *
- * **Gotchas**
- *
- * A value import loads every table module. In handlers, import individual handles
- * from \`_generated/tables\` instead.
- *
- * @category schemas
- */
-declare const databaseSchema: DatabaseSchema_.DatabaseSchema<{
-    readonly commitLog: typeof commitLogTable;
-    readonly events: typeof eventsTable;
-    readonly notes: typeof notesTable;
-    readonly parcels: typeof parcelsTable;
-    readonly tags: typeof tagsTable;
-    readonly users: typeof usersTable;
-}>;
-export default databaseSchema;
-"
-`;
-
-exports[`declaration emit > services.d.ts prints public types by name > generated service types 1`] = `
-"import { ActionCtx as ActionCtx_, Auth as Auth_, type DataModel, DatabaseReader as DatabaseReader_, DatabaseWriter as DatabaseWriter_, DocumentIds as DocumentIds_, ExecutionMetadata as ExecutionMetadata_, MutationAuth as MutationAuth_, MutationCtx as MutationCtx_, MutationRunner as MutationRunner_, MutationTransactionContext as MutationTransactionContext_, QueryCtx as QueryCtx_, QueryRunner as QueryRunner_, QueryTransactionContext as QueryTransactionContext_, RequestMetadata as RequestMetadata_, Storage as Storage_, StorageActionWriter as StorageActionWriter_, StorageReader as StorageReader_, StorageWriter as StorageWriter_, TransactionMetadata as TransactionMetadata_, VectorSearch as VectorSearch_ } from "@confect/server";
+import { ActionCtx as ActionCtx_, Auth as Auth_, type DataModel, DatabaseReader as DatabaseReader_, DatabaseWriter as DatabaseWriter_, DocumentIds as DocumentIds_, ExecutionMetadata as ExecutionMetadata_, MutationAuth as MutationAuth_, MutationCtx as MutationCtx_, MutationRunner as MutationRunner_, MutationTransactionContext as MutationTransactionContext_, QueryCtx as QueryCtx_, QueryRunner as QueryRunner_, QueryTransactionContext as QueryTransactionContext_, RequestMetadata as RequestMetadata_, Storage as Storage_, StorageActionWriter as StorageActionWriter_, StorageReader as StorageReader_, StorageWriter as StorageWriter_, TransactionMetadata as TransactionMetadata_, VectorSearch as VectorSearch_ } from "@confect/server";
 import type schemaDefinition from "./schema";
 import type { Docs } from "./docs";
 /**
  * Service tag for reading the caller's identity in queries, mutations, actions,
- * and HTTP handlers. The service's \`userIdentity\` Effect fails with
- * \`NoUserIdentityFoundError\` when the caller is unauthenticated.
+ * and HTTP handlers. The service's `userIdentity` Effect fails with
+ * `NoUserIdentityFoundError` when the caller is unauthenticated.
  *
  * @category tags
  */
@@ -77,8 +16,8 @@ export declare const Auth: typeof Auth_.Auth;
  */
 export type Auth = typeof Auth.Identifier;
 /**
- * Service tag for signing deployment JWTs in mutations. Pass \`SignJwtOptions\` to
- * the service's \`signJwt\` method; signing failures are defects.
+ * Service tag for signing deployment JWTs in mutations. Pass `SignJwtOptions` to
+ * the service's `signJwt` method; signing failures are defects.
  *
  * @category tags
  */
@@ -130,8 +69,8 @@ export declare const TransactionMetadata: typeof TransactionMetadata_.Transactio
 export type TransactionMetadata = typeof TransactionMetadata.Identifier;
 /**
  * Service tag for scheduling mutations and actions from mutations, actions, and
- * HTTP handlers. Schedule a reference after an Effect \`Duration\` or at a
- * \`DateTime\`; use the returned scheduled-function ID to cancel the job.
+ * HTTP handlers. Schedule a reference after an Effect `Duration` or at a
+ * `DateTime`; use the returned scheduled-function ID to cancel the job.
  *
  * **Gotchas**
  *
@@ -157,7 +96,7 @@ export type Scheduler = typeof Scheduler.Identifier;
 /**
  * Service tag for working with files in Convex storage. Queries, mutations,
  * actions, and HTTP handlers can resolve a storage ID to a URL; a missing file
- * fails with \`BlobNotFoundError\`.
+ * fails with `BlobNotFoundError`.
  *
  * **Details**
  *
@@ -176,7 +115,7 @@ export declare const Storage: typeof Storage_.Storage;
 export type Storage = typeof Storage.Identifier;
 /**
  * Compatibility tag for resolving storage IDs to URLs in queries, mutations,
- * actions, and HTTP handlers. A missing file fails with \`BlobNotFoundError\`.
+ * actions, and HTTP handlers. A missing file fails with `BlobNotFoundError`.
  *
  * @see {@link Storage} for the storage API recommended for new code.
  * @category tags
@@ -192,7 +131,7 @@ export type StorageReader = typeof StorageReader.Identifier;
 /**
  * Compatibility tag for generating upload URLs and deleting stored files in
  * mutations, actions, and HTTP handlers. The service reports deletion failures as
- * \`BlobNotFoundError\`.
+ * `BlobNotFoundError`.
  *
  * @see {@link Storage} for the storage API recommended for new code.
  * @category tags
@@ -207,7 +146,7 @@ export declare const StorageWriter: typeof StorageWriter_.StorageWriter;
 export type StorageWriter = typeof StorageWriter.Identifier;
 /**
  * Compatibility tag for reading and storing blobs in mutations, actions, and HTTP
- * handlers. A missing blob fails with \`BlobNotFoundError\`; storing a blob accepts
+ * handlers. A missing blob fails with `BlobNotFoundError`; storing a blob accepts
  * an optional SHA-256 checksum and returns a storage ID.
  *
  * @see {@link Storage} for the storage API recommended for new code.
@@ -242,13 +181,13 @@ export declare const VectorSearch: VectorSearch_.VectorSearchTag<DataModel.FromD
  */
 export type VectorSearch = typeof VectorSearch.Identifier;
 /**
- * Service tag for validating document IDs in queries and mutations. Use \`parse\` to
- * check a string against one table or \`identify\` to find its table among the
+ * Service tag for validating document IDs in queries and mutations. Use `parse` to
+ * check a string against one table or `identify` to find its table among the
  * application's tables and Convex's system tables.
  *
  * **Gotchas**
  *
- * Both methods return \`None\` for an invalid ID. A match does not prove a document
+ * Both methods return `None` for an invalid ID. A match does not prove a document
  * exists.
  *
  * @public
@@ -264,12 +203,12 @@ export declare const DocumentIds: DocumentIds_.DocumentIdsTag<typeof schemaDefin
 export type DocumentIds = typeof DocumentIds.Identifier;
 /**
  * Service tag for reading decoded documents in queries and mutations. Pass a
- * generated application table handle or a system table handle to \`reader.table\`.
+ * generated application table handle or a system table handle to `reader.table`.
  *
  * **Gotchas**
  *
- * A decoding failure is a typed \`DocumentDecodeError\`. Looking up a missing
- * document with \`get(id)\` fails with \`GetByIdFailure\` rather than returning an
+ * A decoding failure is a typed `DocumentDecodeError`. Looking up a missing
+ * document with `get(id)` fails with `GetByIdFailure` rather than returning an
  * empty result.
  *
  * @public
@@ -285,7 +224,7 @@ export declare const DatabaseReader: DatabaseReader_.DatabaseReaderTag<typeof sc
 export type DatabaseReader = typeof DatabaseReader.Identifier;
 /**
  * Service tag for writing documents in mutations. Pass a generated application
- * table handle to \`writer.table\` to insert, patch, replace, or delete documents.
+ * table handle to `writer.table` to insert, patch, replace, or delete documents.
  * Inserts, patches, and replacements encode values through the table schema.
  *
  * @see {@link DatabaseReader} for reading application and system tables.
@@ -330,13 +269,13 @@ export declare const MutationTransactionContext: typeof MutationTransactionConte
 export type MutationTransactionContext = typeof MutationTransactionContext.Identifier;
 /**
  * Service tag for calling queries from queries, mutations, actions, and HTTP
- * handlers. Pass a query reference and decoded arguments to \`runQuery\` to get the
- * decoded result. Declared errors and \`SchemaError\` are typed failures.
+ * handlers. Pass a query reference and decoded arguments to `runQuery` to get the
+ * decoded result. Declared errors and `SchemaError` are typed failures.
  *
  * **Gotchas**
  *
  * Transaction limits require a query or mutation context. Supplying
- * \`useStaleSnapshot\`, even when false, requires a mutation.
+ * `useStaleSnapshot`, even when false, requires a mutation.
  *
  * @category tags
  */
@@ -371,8 +310,8 @@ export declare const QueryRunner: import("effect/Context").Service<{
 export type QueryRunner = typeof QueryRunner.Identifier;
 /**
  * Service tag for calling mutations from mutations, actions, and HTTP handlers.
- * Pass a mutation reference and decoded arguments to \`runMutation\` to get the
- * decoded result. Declared errors and \`SchemaError\` are typed failures.
+ * Pass a mutation reference and decoded arguments to `runMutation` to get the
+ * decoded result. Declared errors and `SchemaError` are typed failures.
  *
  * **Gotchas**
  *
@@ -400,8 +339,8 @@ export declare const MutationRunner: import("effect/Context").Service<{
 export type MutationRunner = typeof MutationRunner.Identifier;
 /**
  * Service tag for calling actions from actions and HTTP handlers. Pass an action
- * reference and decoded arguments to \`runAction\` to get the decoded result.
- * Declared errors and \`SchemaError\` are typed failures.
+ * reference and decoded arguments to `runAction` to get the decoded result.
+ * Declared errors and `SchemaError` are typed failures.
  *
  * @category tags
  */
@@ -464,38 +403,3 @@ export declare const ActionCtx: ActionCtx_.ActionCtxTag<DataModel.ToConvexDataMo
  * @category context
  */
 export type ActionCtx = typeof ActionCtx.Identifier;
-"
-`;
-
-exports[`declaration emit > spec.ts emits a declaration without TS7056 > generated declaration 1`] = `
-"import { GroupSpec as GroupSpec_, Spec } from "@confect/core";
-import databaseReaderSpec from "../databaseReader.spec";
-import groups_aliasImporterSpec from "../groups/aliasImporter.spec";
-import groups_cjsImporterSpec from "../groups/cjsImporter.spec";
-import groups_commitTimestampsSpec from "../groups/commitTimestamps.spec";
-import groups_middlewareHelpersSpec from "../groups/middlewareHelpers.spec";
-import groups_middlewareOptionsSpec from "../groups/middlewareOptions.spec";
-import groups_middlewareOrderSpec from "../groups/middlewareOrder.spec";
-import groups_middlewareSpec from "../groups/middleware.spec";
-import groups_notesSpec from "../groups/notes.spec";
-import groups_randomSpec from "../groups/random.spec";
-import groups_random_statsSpec from "../groups/random/stats.spec";
-import groups_runnersSpec from "../groups/runners.spec";
-import groups_schedulingSpec from "../groups/scheduling.spec";
-import groups_typedErrorsSpec from "../groups/typedErrors.spec";
-import typedErrorsNodeSpec from "../typedErrorsNode.spec";
-/**
- * Function contract for the application, assembled from its group specs. Use it
- * to inspect the complete function tree without loading handler implementations
- * or evaluating the functions' schema factories.
- *
- * @category models
- */
-declare const spec: Spec.Spec<{
-    readonly databaseReader: GroupSpec_.NamedAt<typeof databaseReaderSpec, "databaseReader">;
-    readonly groups: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "groups", never, GroupSpec_.NamedAt<typeof groups_aliasImporterSpec, "aliasImporter"> | GroupSpec_.NamedAt<typeof groups_cjsImporterSpec, "cjsImporter"> | GroupSpec_.NamedAt<typeof groups_commitTimestampsSpec, "commitTimestamps"> | GroupSpec_.NamedAt<typeof groups_middlewareSpec, "middleware"> | GroupSpec_.NamedAt<typeof groups_middlewareHelpersSpec, "middlewareHelpers"> | GroupSpec_.NamedAt<typeof groups_middlewareOptionsSpec, "middlewareOptions"> | GroupSpec_.NamedAt<typeof groups_middlewareOrderSpec, "middlewareOrder"> | GroupSpec_.NamedAt<typeof groups_notesSpec, "notes"> | GroupSpec_.NamedAt<GroupSpec_.AddGroups<typeof groups_randomSpec, GroupSpec_.NamedAt<typeof groups_random_statsSpec, "stats">>, "random"> | GroupSpec_.NamedAt<typeof groups_runnersSpec, "runners"> | GroupSpec_.NamedAt<typeof groups_schedulingSpec, "scheduling"> | GroupSpec_.NamedAt<typeof groups_typedErrorsSpec, "typedErrors">>, "groups">;
-    readonly typedErrorsNode: GroupSpec_.NamedAt<typeof typedErrorsNodeSpec, "typedErrorsNode">;
-}>;
-export default spec;
-"
-`;

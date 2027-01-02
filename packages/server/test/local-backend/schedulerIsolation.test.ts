@@ -8,7 +8,7 @@
  */
 
 import { Ref } from "@confect/core";
-import { expect, layer } from "@effect/vitest";
+import { Assert, Test } from "effect/testing";
 import * as Effect from "effect/Effect";
 import refs from "confect-local-backend/refs";
 import * as LocalBackend from "confect-local-backend/LocalBackend";
@@ -16,11 +16,13 @@ import * as LocalBackend from "confect-local-backend/LocalBackend";
 // The fixtures sum 1..5000.
 const expectedSum = (5000 * 5001) / 2;
 
-layer(LocalBackend.layer, { timeout: "120 seconds" })(
-  "Effect scheduler inside the Convex isolate",
-  (it) => {
-    it.effect("a query exceeding the fiber op budget succeeds", () =>
-      Effect.gen(function* () {
+export default Test.root("schedulerIsolation")(function* () {
+  yield* Test.suite({
+    label: "Effect scheduler inside the Convex isolate",
+    shared: LocalBackend.layer,
+  })(function* () {
+    yield* Test.test("a query exceeding the fiber op budget succeeds")(
+      function* () {
         const { client } = yield* LocalBackend.LocalBackend;
         const result = yield* Effect.promise(() =>
           client.query(
@@ -30,12 +32,12 @@ layer(LocalBackend.layer, { timeout: "120 seconds" })(
             {},
           ),
         );
-        expect(result).toBe(expectedSum);
-      }),
+        Assert.strictEquals(result, expectedSum);
+      },
     );
 
-    it.effect("a mutation exceeding the fiber op budget succeeds", () =>
-      Effect.gen(function* () {
+    yield* Test.test("a mutation exceeding the fiber op budget succeeds")(
+      function* () {
         const { client } = yield* LocalBackend.LocalBackend;
         const result = yield* Effect.promise(() =>
           client.mutation(
@@ -45,8 +47,8 @@ layer(LocalBackend.layer, { timeout: "120 seconds" })(
             {},
           ),
         );
-        expect(result).toBe(expectedSum);
-      }),
+        Assert.strictEquals(result, expectedSum);
+      },
     );
-  },
-);
+  });
+});

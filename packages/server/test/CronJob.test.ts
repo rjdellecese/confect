@@ -1,8 +1,8 @@
+import { Assert, Test } from "effect/testing";
 import { FunctionSpec, Ref } from "@confect/core";
 import * as Cron from "effect/Cron";
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
-import { describe, expect, test } from "@effect/vitest";
 import * as CronJob from "@confect/server/CronJob";
 import * as CronWindow from "@confect/server/CronWindow";
 
@@ -15,85 +15,89 @@ const makeMutationRef = (functionNamespace: string, name: string) =>
     }),
   );
 
-describe("CronJob.make", () => {
-  test("keeps window, ref and args identities without evaluating schemas", () => {
-    const builds = { args: 0, returns: 0, error: 0 };
-    const ref = Ref.make(
-      "tasks",
-      FunctionSpec.internalMutation({
-        name: "count",
-        args: () => {
-          builds.args++;
-          return { count: Schema.FiniteFromString };
-        },
-        returns: () => {
-          builds.returns++;
-          return Schema.Void;
-        },
-        error: () => {
-          builds.error++;
-          return Schema.String;
-        },
-      }),
-    );
-    const schedule = CronWindow.daily({ hourUtc: 17 });
-    const args = { count: 42 };
-    const job = CronJob.make("count", schedule, ref, args);
+export default Test.root("CronJob")(function* () {
+  yield* Test.suite("CronJob.make")(function* () {
+    yield* Test.fn(
+      "keeps window, ref and args identities without evaluating schemas",
+    )(() => {
+      const builds = { args: 0, returns: 0, error: 0 };
+      const ref = Ref.make(
+        "tasks",
+        FunctionSpec.internalMutation({
+          name: "count",
+          args: () => {
+            builds.args++;
+            return { count: Schema.FiniteFromString };
+          },
+          returns: () => {
+            builds.returns++;
+            return Schema.Void;
+          },
+          error: () => {
+            builds.error++;
+            return Schema.String;
+          },
+        }),
+      );
+      const schedule = CronWindow.daily({ hourUtc: 17 });
+      const args = { count: 42 };
+      const job = CronJob.make("count", schedule, ref, args);
 
-    expect(job.schedule).toBe(schedule);
-    expect(job.ref).toBe(ref);
-    expect(job.args).toBe(args);
-    expect(builds).toEqual({ args: 0, returns: 0, error: 0 });
-  });
-
-  test("creates a CronJob with a Cron schedule", () => {
-    const ref = makeMutationRef("tasks", "cleanup");
-    const cron = Cron.make({
-      minutes: [0],
-      hours: [4],
-      days: [],
-      months: [],
-      weekdays: [],
+      Assert.strictEquals(job.schedule, schedule);
+      Assert.strictEquals(job.ref, ref);
+      Assert.strictEquals(job.args, args);
+      Assert.equals(builds, { args: 0, returns: 0, error: 0 });
     });
 
-    const job = CronJob.make("cleanup", cron, ref);
+    yield* Test.fn("creates a CronJob with a Cron schedule")(() => {
+      const ref = makeMutationRef("tasks", "cleanup");
+      const cron = Cron.make({
+        minutes: [0],
+        hours: [4],
+        days: [],
+        months: [],
+        weekdays: [],
+      });
 
-    expect(job.identifier).toBe("cleanup");
-    expect(Cron.isCron(job.schedule)).toBe(true);
-    expect(job.ref).toBe(ref);
-    expect(job.args).toEqual({});
+      const job = CronJob.make("cleanup", cron, ref);
+
+      Assert.strictEquals(job.identifier, "cleanup");
+      Assert.strictEquals(Cron.isCron(job.schedule), true);
+      Assert.strictEquals(job.ref, ref);
+      Assert.equals(job.args, {});
+    });
+
+    yield* Test.fn("creates a CronJob with a Duration schedule")(() => {
+      const ref = makeMutationRef("health", "ping");
+      const schedule = Duration.seconds(30);
+
+      const job = CronJob.make("ping", schedule, ref);
+
+      Assert.strictEquals(job.identifier, "ping");
+      Assert.strictEquals(Duration.isDuration(job.schedule), true);
+      Assert.strictEquals(job.ref, ref);
+      Assert.equals(job.args, {});
+    });
   });
 
-  test("creates a CronJob with a Duration schedule", () => {
-    const ref = makeMutationRef("health", "ping");
-    const schedule = Duration.seconds(30);
+  yield* Test.suite("CronJob.isCronJob")(function* () {
+    yield* Test.fn("returns true for a CronJob")(() => {
+      const ref = makeMutationRef("tasks", "cleanup");
+      const job = CronJob.make("cleanup", Duration.seconds(10), ref);
 
-    const job = CronJob.make("ping", schedule, ref);
+      Assert.strictEquals(CronJob.isCronJob(job), true);
+    });
 
-    expect(job.identifier).toBe("ping");
-    expect(Duration.isDuration(job.schedule)).toBe(true);
-    expect(job.ref).toBe(ref);
-    expect(job.args).toEqual({});
-  });
-});
+    yield* Test.fn("returns false for a plain object")(() => {
+      Assert.strictEquals(CronJob.isCronJob({ identifier: "x" }), false);
+    });
 
-describe("CronJob.isCronJob", () => {
-  test("returns true for a CronJob", () => {
-    const ref = makeMutationRef("tasks", "cleanup");
-    const job = CronJob.make("cleanup", Duration.seconds(10), ref);
+    yield* Test.fn("returns false for null")(() => {
+      Assert.strictEquals(CronJob.isCronJob(null), false);
+    });
 
-    expect(CronJob.isCronJob(job)).toBe(true);
-  });
-
-  test("returns false for a plain object", () => {
-    expect(CronJob.isCronJob({ identifier: "x" })).toBe(false);
-  });
-
-  test("returns false for null", () => {
-    expect(CronJob.isCronJob(null)).toBe(false);
-  });
-
-  test("returns false for undefined", () => {
-    expect(CronJob.isCronJob(undefined)).toBe(false);
+    yield* Test.fn("returns false for undefined")(() => {
+      Assert.strictEquals(CronJob.isCronJob(undefined), false);
+    });
   });
 });

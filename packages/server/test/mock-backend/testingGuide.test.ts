@@ -1,5 +1,5 @@
+import { Assert, Test } from "effect/testing";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { assert, expect, it } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -22,7 +22,7 @@ const GuideSetup = Layer.unwrap(
       ),
     );
     const snippet = setupSnippet.exec(guide)?.[1];
-    assert.isDefined(
+    Assert.defined(
       snippet,
       "The Testing guide has no test/TestConfect.ts snippet",
     );
@@ -38,20 +38,30 @@ const GuideSetup = Layer.unwrap(
     const file = path.join(app, "test", "TestConfect.ts");
     yield* fs.writeFileString(file, snippet);
 
-    const loaded: unknown = yield* Effect.promise(() => import(file));
+    const url = yield* path.toFileUrl(file);
+    const loaded: unknown = yield* Effect.promise(
+      () => import(/* @vite-ignore */ url.href),
+    );
     return (loaded as typeof SuiteTestConfect).layer;
   }),
 ).pipe(Layer.provide(NodeServices.layer));
 
-it.layer(GuideSetup)("Testing guide", (test) => {
-  test.effect("runs functions through the setup snippet's layer", () =>
-    Effect.gen(function* () {
-      const c = yield* SuiteTestConfect.TestConfect;
+export default Test.root("testingGuide")(function* () {
+  yield* Test.suite({ label: "Testing guide", shared: GuideSetup })(
+    function* () {
+      yield* Test.test("runs functions through the setup snippet's layer")(
+        function* () {
+          const c = yield* SuiteTestConfect.TestConfect;
 
-      yield* c.mutation(refs.public.groups.notes.insert, { text: "Hello" });
-      const notes = yield* c.query(refs.public.groups.notes.list);
+          yield* c.mutation(refs.public.groups.notes.insert, { text: "Hello" });
+          const notes = yield* c.query(refs.public.groups.notes.list);
 
-      expect(Array.map(notes, (note) => note.text)).toEqual(["Hello"]);
-    }),
+          Assert.equals(
+            Array.map(notes, (note) => note.text),
+            ["Hello"],
+          );
+        },
+      );
+    },
   );
 });

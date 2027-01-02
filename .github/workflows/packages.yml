@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/confect-setup
-      - run: pnpm exec vitest run --project scripts
+      - run: pnpm etest --project scripts
 
   format:
     name: Format
@@ -59,7 +59,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/confect-setup
-      - run: pnpm exec vitest run --project @confect/core --project @confect/js --project @confect/react --project @confect/server --project @confect/ui --coverage
+      - run: pnpm test:coverage --project @confect/core --project @confect/js --project @confect/react --project @confect/server --project @confect/ui
 
   test-cli:
     name: Test (cli, ${{ matrix.os }})
@@ -71,7 +71,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/confect-setup
-      - run: pnpm --filter @confect/cli test
+      - run: pnpm test:coverage --project @confect/cli
 
   test-oxlint-rules:
     name: Test (oxlint-rules)
@@ -79,7 +79,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/confect-setup
-      - run: pnpm exec vitest run --project confect-oxlint-rules
+      - run: pnpm etest --project confect-oxlint-rules
 
   test-mock-backend:
     name: Test (mock-backend, ${{ matrix.os }})

@@ -1,8 +1,8 @@
+import { Assert, Test } from "effect/testing";
 import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
 import type { StorageReader as ConvexStorageReader } from "convex/server";
 import { GenericId } from "@confect/core/GenericId";
-import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { BlobNotFoundError } from "@confect/server/BlobNotFoundError";
 import * as StorageReader from "@confect/server/StorageReader";
@@ -18,9 +18,9 @@ const fakeConvexStorageReader = (url: string | null) =>
     getMetadata: () => Promise.resolve(null),
   }) satisfies ConvexStorageReader;
 
-describe("StorageReader", () => {
-  it.effect("getUrl decodes the string Convex returns", () =>
-    Effect.gen(function* () {
+export default Test.root("StorageReader")(function* () {
+  yield* Test.suite("StorageReader")(function* () {
+    yield* Test.test("getUrl decodes the string Convex returns")(function* () {
       const services = yield* Layer.build(
         StorageReader.layer(fakeConvexStorageReader(blobUrl)),
       );
@@ -28,27 +28,22 @@ describe("StorageReader", () => {
 
       const url = yield* storageReader.getUrl(storageId);
 
-      expect(url).toBeInstanceOf(URL);
-      expect(url.href).toBe(blobUrl);
-    }),
-  );
+      Assert.instanceOf(url, URL);
+      Assert.strictEquals(url.href, blobUrl);
+    });
 
-  it.effect(
-    "getUrl fails with BlobNotFoundError when Convex returns null",
-    () =>
-      Effect.gen(function* () {
-        const services = yield* Layer.build(
-          StorageReader.layer(fakeConvexStorageReader(null)),
-        );
-        const storageReader = Context.get(
-          services,
-          StorageReader.StorageReader,
-        );
+    yield* Test.test(
+      "getUrl fails with BlobNotFoundError when Convex returns null",
+    )(function* () {
+      const services = yield* Layer.build(
+        StorageReader.layer(fakeConvexStorageReader(null)),
+      );
+      const storageReader = Context.get(services, StorageReader.StorageReader);
 
-        const error = yield* Effect.flip(storageReader.getUrl(storageId));
+      const error = yield* Effect.flip(storageReader.getUrl(storageId));
 
-        expect(error).toBeInstanceOf(BlobNotFoundError);
-        expect(error.id).toBe(storageId);
-      }),
-  );
+      Assert.instanceOf(error, BlobNotFoundError);
+      Assert.strictEquals(error.id, storageId);
+    });
+  });
 });

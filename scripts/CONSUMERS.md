@@ -87,7 +87,7 @@ artifacts before publication. That is separate from the PR and daily checks:
 release acceptance should run both managers and both lanes for every claimed
 profile against those exact artifacts.
 
-Run `pnpm exec vitest run --project scripts` for the fast regression tests in
+Run `pnpm etest --project scripts` for the fast regression tests in
 `consumerCompatibility.test.ts` and `checkConsumers.test.ts`. They cover the
 exact-pinned host peer conflict, transitive-minimum drift, warning-only installers,
 unpublished cohort rewriting, nested resolution, and configuration isolation.
