@@ -57,7 +57,9 @@ const Environment = Resource.Resource<
 
 interface Run {
   readonly project?: string;
+  readonly formerProject?: string;
   readonly observedProjectName?: string;
+  readonly projectNameAtApply?: string;
   readonly projectNameRevision?: boolean;
   readonly renameBetweenReads?: boolean;
   readonly interruption?: {
@@ -136,8 +138,10 @@ const harness = Effect.gen(function* () {
     const issue = vi.fn<(text: string) => void>();
     const route = vi.fn<(path: string) => void>();
     const beginApply = vi.fn<() => void>();
-    const readProjectName = vi.fn<() => string | undefined>(
-      () => options.observedProjectName,
+    const readProjectName = vi.fn<() => string | undefined>(() =>
+      beginApply.mock.calls.length === 0
+        ? options.observedProjectName
+        : (options.projectNameAtApply ?? options.observedProjectName),
     );
     if (options.renameBetweenReads === true) {
       readProjectName
@@ -358,7 +362,10 @@ const harness = Effect.gen(function* () {
           if (options.remove === true) {
             return {};
           }
-          const project = yield* Cloud.Project(options.project ?? "Notes");
+          const declaration = Cloud.Project(options.project ?? "Notes");
+          const project = yield* options.formerProject === undefined
+            ? declaration
+            : declaration.pipe(Alchemy.renamedFrom(options.formerProject));
           const backend = yield* Cloud.Deployment("Backend", {
             project,
             type: options.type ?? "dev",
@@ -566,6 +573,42 @@ layer(NodeServices.layer)("Cloud lifecycle", (it) => {
             );
           }
         }
+      }),
+  );
+  it.effect(
+    "propagates a name read at apply when a project moves to another logical ID",
+    () =>
+      Effect.gen(function* () {
+        const run = yield* harness;
+        const created = yield* run({ projectNameRevision: true });
+        yield* created.outcome;
+        const move = {
+          project: "Moved",
+          formerProject: "Notes",
+          projectNameRevision: true,
+        };
+        const moved = yield* run({ ...move, projectNameAtApply: "renamed" });
+        const outputs = yield* moved.outcome;
+        expect(outputs).toMatchObject({ projectName: "renamed" });
+        expect(moved.projectRow).toMatchObject({
+          attr: { projectId: 12, teamId: 8, name: "renamed" },
+        });
+        expect(moved.syncEnvironment).toHaveBeenCalledExactlyOnceWith(
+          "renamed",
+        );
+        expect(moved.upload).toHaveBeenCalledTimes(3);
+        expect(moved.row).toMatchObject({
+          attr: { configurationRevision: "renamed" },
+        });
+        const settled = yield* run({ ...move, observedProjectName: "renamed" });
+        yield* settled.outcome;
+        expect(settled.description?.resources).toContainEqual(
+          expect.objectContaining({ fqn: "Moved", action: "noop" }),
+        );
+        expect(settled.syncEnvironment).not.toHaveBeenCalled();
+        expect(settled.upload).not.toHaveBeenCalled();
+        expect(settled.createProject).toHaveBeenCalledTimes(1);
+        expect(settled.createDeployment).toHaveBeenCalledTimes(1);
       }),
   );
   it.effect(

@@ -14,6 +14,8 @@ import type { ManagementApi } from "@confect/platform";
 import * as Diff from "alchemy/Diff";
 import * as Provider from "alchemy/Provider";
 import * as Resource from "alchemy/Resource";
+import * as Stack from "alchemy/Stack";
+import * as State from "alchemy/State";
 import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -166,7 +168,8 @@ export const release = (artifact: Artifact.Artifact): Release => ({
 
 type Inspection = Effect.Effect<
   Diff.Diff,
-  CloudError.IdentityError | CloudError.ManagementError
+  CloudError.IdentityError | CloudError.ManagementError | State.StateStoreError,
+  State.State
 >;
 
 const inspectOncePerPlan = (field: "project" | "deployment") => {
@@ -193,13 +196,40 @@ const inspectOncePerPlan = (field: "project" | "deployment") => {
   });
 };
 
+const isProjectMove = Effect.fnUntraced(function* (
+  resourceName: ResourceName.ResourceName,
+  instanceId: State.ResourceState["instanceId"],
+) {
+  const stack = yield* Stack.CurrentStack;
+  if (
+    stack === undefined ||
+    (stack.resources[resourceName]?.FormerFqns?.length ?? 0) === 0
+  ) {
+    return false;
+  }
+  const state = yield* yield* State.State;
+  const current = yield* state.get({
+    stack: stack.name,
+    stage: stack.stage,
+    fqn: resourceName,
+  });
+  return (
+    current === undefined ||
+    State.isActionState(current) ||
+    current.instanceId !== instanceId
+  );
+});
+
 const inspectProject = Effect.fnUntraced(function* (
   client: ManagementClient.Service,
+  resourceName: ResourceName.ResourceName,
+  instanceId: State.ResourceState["instanceId"],
   output: ProjectAttributes,
 ) {
   const { project } = yield* CloudManagement.verifyProject(client, output);
+  const moved = yield* isProjectMove(resourceName, instanceId);
   return {
-    action: project.name === output.name ? "noop" : "update",
+    action: moved || project.name !== output.name ? "update" : "noop",
     stables: ["projectId", "teamId"],
   } satisfies Diff.Diff;
 });
@@ -207,13 +237,14 @@ const inspectProject = Effect.fnUntraced(function* (
 const projectProvider = (client: ManagementClient.Service) => {
   const inspect = inspectOncePerPlan("project");
   return Provider.succeed(projectResource, {
-    diff: Effect.fn("Project.diff")(function* ({ fqn, output }) {
+    diff: Effect.fn("Project.diff")(function* ({ fqn, instanceId, output }) {
       if (output === undefined) {
         return undefined;
       }
+      const resourceName = ResourceName.ResourceName.make(fqn);
       return yield* inspect(
-        ResourceName.ResourceName.make(fqn),
-        inspectProject(client, output),
+        resourceName,
+        inspectProject(client, resourceName, instanceId, output),
       );
     }),
     reconcile: Effect.fn("Project.reconcile")(function* ({
