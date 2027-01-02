@@ -77,6 +77,19 @@ NodeAssert.deepEqual(configuration, { issuer: "checked", AsyncLocalStorage: glob
     30_000,
   );
   it.effect.each(ProjectFixture.Runtime.literals)(
+    "cancels superseded bundles and preserves watch diagnostics on %s",
+    (runtime) =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        yield* ProjectFixture.checkCommand(runtime, [
+          ...ProjectFixture.runtimeArguments(runtime),
+          path.join(import.meta.dirname, "watch.ts"),
+          runtime,
+        ]);
+      }),
+    30_000,
+  );
+  it.effect.each(ProjectFixture.Runtime.literals)(
     "packages handwritten functions and component graphs on %s",
     (runtime) =>
       Effect.gen(function* () {
