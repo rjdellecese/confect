@@ -178,13 +178,16 @@ const inspectOncePerPlan = (field: "project" | "deployment") => {
   );
   return Effect.fnUntraced(function* (
     resourceName: ResourceName.ResourceName,
+    instanceId: State.ResourceState["instanceId"],
     inspection: Inspection,
   ) {
     const plan = yield* Effect.serviceOption(Scope.Scope);
     if (Option.isNone(plan)) {
       return yield* CloudError.IdentityError.make({ field });
     }
-    const inspect = yield* Effect.cached(inspection);
+    const inspect = yield* Effect.cached(
+      inspectInstance(resourceName, instanceId, inspection),
+    );
     const inspections = yield* Ref.updateAndGet(
       inspectionsByPlan(plan.value),
       (current) =>
@@ -196,16 +199,18 @@ const inspectOncePerPlan = (field: "project" | "deployment") => {
   });
 };
 
-const isProjectMove = Effect.fnUntraced(function* (
+const inspectInstance = Effect.fnUntraced(function* (
   resourceName: ResourceName.ResourceName,
   instanceId: State.ResourceState["instanceId"],
+  inspection: Inspection,
 ) {
+  const diff = yield* inspection;
+  if (diff.action !== "noop") {
+    return diff;
+  }
   const stack = yield* Stack.CurrentStack;
-  if (
-    stack === undefined ||
-    (stack.resources[resourceName]?.FormerFqns?.length ?? 0) === 0
-  ) {
-    return false;
+  if (stack === undefined) {
+    return { ...diff, action: "update" } satisfies Diff.Diff;
   }
   const state = yield* yield* State.State;
   const current = yield* state.get({
@@ -213,23 +218,23 @@ const isProjectMove = Effect.fnUntraced(function* (
     stage: stack.stage,
     fqn: resourceName,
   });
-  return (
-    current === undefined ||
-    State.isActionState(current) ||
-    current.instanceId !== instanceId
-  );
+  const settled =
+    current !== undefined &&
+    !State.isActionState(current) &&
+    current.instanceId === instanceId &&
+    (current.status === "created" ||
+      current.status === "updated" ||
+      current.status === "replaced");
+  return settled ? diff : ({ ...diff, action: "update" } satisfies Diff.Diff);
 });
 
 const inspectProject = Effect.fnUntraced(function* (
   client: ManagementClient.Service,
-  resourceName: ResourceName.ResourceName,
-  instanceId: State.ResourceState["instanceId"],
   output: ProjectAttributes,
 ) {
   const { project } = yield* CloudManagement.verifyProject(client, output);
-  const moved = yield* isProjectMove(resourceName, instanceId);
   return {
-    action: moved || project.name !== output.name ? "update" : "noop",
+    action: project.name === output.name ? "noop" : "update",
     stables: ["projectId", "teamId"],
   } satisfies Diff.Diff;
 });
@@ -241,10 +246,10 @@ const projectProvider = (client: ManagementClient.Service) => {
       if (output === undefined) {
         return undefined;
       }
-      const resourceName = ResourceName.ResourceName.make(fqn);
       return yield* inspect(
-        resourceName,
-        inspectProject(client, resourceName, instanceId, output),
+        ResourceName.ResourceName.make(fqn),
+        instanceId,
+        inspectProject(client, output),
       );
     }),
     reconcile: Effect.fn("Project.reconcile")(function* ({
@@ -310,7 +315,8 @@ const sameDeployment: Equivalence.Equivalence<CloudTarget.Properties> =
 
 const inspectDeployment = Effect.fnUntraced(function* (
   client: ManagementClient.Service,
-  news: CloudTarget.Properties,
+  previousProjectFqn: ResourceName.ResourceName,
+  news: CloudTarget.DeploymentProperties,
   output: CloudTarget.Attributes,
 ) {
   yield* CloudManagement.verifyProject(client, news);
@@ -352,7 +358,11 @@ const inspectDeployment = Effect.fnUntraced(function* (
     return yield* CloudError.IdentityError.make({ field: "deployment" });
   }
   return {
-    action: current.expiresAt === output.expiresAt ? "noop" : "update",
+    action:
+      news.projectFqn === previousProjectFqn &&
+      current.expiresAt === output.expiresAt
+        ? "noop"
+        : "update",
     stables: [
       "teamId",
       "projectId",
@@ -370,7 +380,13 @@ const inspectDeployment = Effect.fnUntraced(function* (
 const deploymentProvider = (client: ManagementClient.Service) => {
   const inspect = inspectOncePerPlan("deployment");
   return Provider.succeed(deploymentResource, {
-    diff: Effect.fn("Deployment.diff")(function* ({ fqn, news, olds, output }) {
+    diff: Effect.fn("Deployment.diff")(function* ({
+      fqn,
+      instanceId,
+      news,
+      olds,
+      output,
+    }) {
       if (output === undefined) {
         return undefined;
       }
@@ -392,7 +408,8 @@ const deploymentProvider = (client: ManagementClient.Service) => {
       }
       return yield* inspect(
         ResourceName.ResourceName.make(fqn),
-        inspectDeployment(client, news, output),
+        instanceId,
+        inspectDeployment(client, olds.projectFqn, news, output),
       );
     }),
     reconcile: Effect.fn("Deployment.reconcile")(function* ({

@@ -681,6 +681,74 @@ layer(NodeServices.layer)("Cloud lifecycle", (it) => {
       }),
   );
   it.effect(
+    "retries an interrupted deployment metadata update without pushing",
+    () =>
+      Effect.gen(function* () {
+        const run = yield* harness;
+        const created = yield* run();
+        yield* created.outcome;
+        const move = { project: "Moved", formerProject: "Notes" };
+        const interrupted = yield* run({ ...move, mismatch: { id: 2 } });
+        expect(Exit.isFailure(interrupted.outcome)).toBe(true);
+        const recovered = yield* run(move);
+        yield* recovered.outcome;
+        expect(recovered.createDeployment).toHaveBeenCalledTimes(1);
+        expect(recovered.upload.mock.calls.length).toBe(0);
+      }),
+  );
+  it.effect(
+    "replaces the backend when a new project reuses a former logical ID",
+    () =>
+      Effect.gen(function* () {
+        const run = yield* harness;
+        const created = yield* run();
+        yield* created.outcome;
+        const moved = yield* run({ project: "Moved", formerProject: "Notes" });
+        yield* moved.outcome;
+        expect(moved.upload).not.toHaveBeenCalled();
+        expect(moved.createDeployment).toHaveBeenCalledTimes(1);
+        const replacement = yield* run({ project: "Notes" });
+        expect(replacement.description?.resources).toContainEqual(
+          expect.objectContaining({ fqn: "Backend", action: "replace" }),
+        );
+        yield* replacement.outcome;
+        expect(replacement.createProject).toHaveBeenCalledTimes(2);
+        expect(replacement.createDeployment).toHaveBeenCalledTimes(2);
+        expect(replacement.row).toMatchObject({ attr: { deploymentId: 2 } });
+      }),
+  );
+  it.effect.each([true, false])(
+    "keeps the backend after a moved project's failed rename reverts (keep renamedFrom: %s)",
+    (keepFormerProject) =>
+      Effect.gen(function* () {
+        const run = yield* harness;
+        const created = yield* run();
+        yield* created.outcome;
+        const move = { project: "Moved", formerProject: "Notes" };
+        const moved = yield* run(move);
+        yield* moved.outcome;
+        const declaration = keepFormerProject ? move : { project: "Moved" };
+        const failed = yield* run({
+          ...declaration,
+          observedProjectName: "temporary",
+          failProjectReconcile: true,
+        });
+        expect(Exit.isFailure(failed.outcome)).toBe(true);
+        expect(failed.projectRow).toMatchObject({ status: "updating" });
+        const recovered = yield* run(declaration);
+        yield* recovered.outcome;
+        expect(recovered.projectRow).toMatchObject({ status: "updated" });
+        expect(recovered.description?.resources).toContainEqual(
+          expect.objectContaining({ fqn: "Backend", action: "noop" }),
+        );
+        expect(recovered.createProject).toHaveBeenCalledTimes(1);
+        expect(recovered.createDeployment).toHaveBeenCalledTimes(1);
+        expect(recovered.acquire).not.toHaveBeenCalled();
+        expect(recovered.upload).not.toHaveBeenCalled();
+        expect(recovered.row).toMatchObject({ attr: { deploymentId: 1 } });
+      }),
+  );
+  it.effect(
     "replaces on a known type change while the same project is recovering",
     () =>
       Effect.gen(function* () {
