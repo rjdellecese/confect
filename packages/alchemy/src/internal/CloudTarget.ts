@@ -1,5 +1,7 @@
 import type { Deployment as Direct } from "@confect/deploy";
-import type { ManagementApi } from "@confect/platform";
+import type { DeploymentIdentifier } from "../Functions";
+import type { DeploymentApi, ManagementApi } from "@confect/platform";
+import type * as ResourceName from "./ResourceName";
 import type * as Provider from "alchemy/Provider";
 import type * as Report from "alchemy/Report";
 import * as Context from "effect/Context";
@@ -18,7 +20,7 @@ export interface Properties {
  * @internal
  */
 export interface DeploymentProperties extends Properties {
-  readonly projectFqn: string;
+  readonly projectFqn: ResourceName.ResourceName;
 }
 
 /**
@@ -35,9 +37,9 @@ export interface Identity extends Properties {
  */
 export interface Attributes extends Identity {
   readonly deploymentId: ManagementApi.DeploymentId;
-  readonly url: string;
-  readonly siteUrl: string;
-  readonly expiresAt: number | null;
+  readonly url: ManagementApi.DeploymentUrl;
+  readonly siteUrl: DeploymentApi.SiteUrl;
+  readonly expiresAt: ManagementApi.TimestampMillis | null;
 }
 
 /**
@@ -47,8 +49,8 @@ export class WithDeployKey extends Context.Service<
   WithDeployKey,
   (
     target: Identity,
-    deploymentId: number,
-    origin: string,
+    deploymentId: DeploymentIdentifier & number,
+    origin: Direct.Origin,
     session: Report.ScopedPlanStatusSession,
     push: Effect.Effect<Direct.Commit, Direct.PushError, Direct.Target>,
   ) => Effect.Effect<Direct.Commit, Provider.ProviderError>

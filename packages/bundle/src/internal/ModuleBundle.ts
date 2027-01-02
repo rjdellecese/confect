@@ -1,3 +1,5 @@
+import * as BundleFile from "./BundleFile";
+import * as Source from "@confect/compiler/Source";
 import type * as ConvexApp from "@confect/compiler/ConvexApp";
 import * as ConvexModules from "@confect/compiler/ConvexModules";
 import * as Project from "@confect/compiler/Project";
@@ -53,7 +55,7 @@ export class ModuleBuildError extends Schema.TaggedError<ModuleBuildError>()(
   "ModuleBuildError",
   {
     diagnostics: Schema.NonEmptyArray(Diagnostic),
-    entryPoints: Schema.NonEmptyArray(Schema.String),
+    entryPoints: Schema.NonEmptyArray(Source.FileSystemPath),
   },
 ) {
   readonly [ModuleBuildErrorTypeId] = ModuleBuildErrorTypeId;
@@ -82,7 +84,7 @@ const BundlerErrorTypeId = "~@confect/bundle/Bundle/BundlerError";
 export class BundlerError extends Schema.TaggedError<BundlerError>()(
   "BundlerError",
   {
-    entryPoints: Schema.NonEmptyArray(Schema.String),
+    entryPoints: Schema.NonEmptyArray(Source.FileSystemPath),
     cause: Schema.Defect(),
   },
 ) {
@@ -106,7 +108,7 @@ const MissingOutputFileErrorTypeId =
  */
 export class MissingOutputFileError extends Schema.TaggedError<MissingOutputFileError>()(
   "MissingOutputFileError",
-  { path: Schema.String },
+  { path: BundleFile.ModulePath },
 ) {
   readonly [MissingOutputFileErrorTypeId] = MissingOutputFileErrorTypeId;
   static is(value: unknown): value is MissingOutputFileError {
@@ -127,7 +129,7 @@ const UnsupportedOutputErrorTypeId =
  */
 export class UnsupportedOutputError extends Schema.TaggedError<UnsupportedOutputError>()(
   "UnsupportedOutputError",
-  { path: Schema.String },
+  { path: BundleFile.ModulePath },
 ) {
   readonly [UnsupportedOutputErrorTypeId] = UnsupportedOutputErrorTypeId;
   static is(value: unknown): value is UnsupportedOutputError {
@@ -148,7 +150,7 @@ const MissingBundledImportErrorTypeId =
  */
 export class MissingBundledImportError extends Schema.TaggedError<MissingBundledImportError>()(
   "MissingBundledImportError",
-  { path: Schema.String, importedPath: Schema.String },
+  { path: BundleFile.ModulePath, importedPath: BundleFile.ModulePath },
 ) {
   readonly [MissingBundledImportErrorTypeId] = MissingBundledImportErrorTypeId;
   static is(value: unknown): value is MissingBundledImportError {
@@ -173,14 +175,12 @@ class ModuleProto {
  */
 export type Module = Exclude<CompiledModule, { role: "definition" }>;
 
-type CompiledModule = ModuleProto & {
-  readonly path: string;
-  readonly source: string;
-  readonly sourceMap: string;
-  readonly staticImports: ReadonlyArray<string>;
-  readonly dynamicImports: ReadonlyArray<string>;
-  readonly externalImports: ReadonlyArray<string>;
-} & EntryBatch.ModuleIdentity;
+type CompiledModule = ModuleProto &
+  BundleFile.BundleFile & {
+    readonly staticImports: ReadonlyArray<BundleFile.ModulePath>;
+    readonly dynamicImports: ReadonlyArray<BundleFile.ModulePath>;
+    readonly externalImports: ReadonlyArray<Source.ModuleSpecifier>;
+  } & EntryBatch.ModuleIdentity;
 
 class ModuleBundleProto {
   declare protected readonly moduleBundle: void;
@@ -191,7 +191,7 @@ class ModuleBundleProto {
  */
 export interface ModuleBundle extends ModuleBundleProto {
   readonly modules: ReadonlyArray<Module>;
-  readonly dependencyPaths: ReadonlyArray<string>;
+  readonly dependencyPaths: ReadonlyArray<Source.FileSystemPath>;
   readonly warnings: ReadonlyArray<Diagnostic>;
 }
 
@@ -216,13 +216,15 @@ const collectModules = (
         "/",
       );
     const relativeModulePath = (output: { readonly path: string }) =>
-      outputPath(output.path);
-    const filesByPath = Record.fromIterableBy(outputFiles, relativeModulePath);
+      BundleFile.ModulePath.make(outputPath(output.path));
+    const filesByPath = Record.fromIterableBy(outputFiles, (output) =>
+      outputPath(output.path),
+    );
     const metadataByPath = Record.fromEntries(
       Array.flatMap(Record.toEntries(metafile.outputs), ([file, metadata]) =>
         String.endsWith(file, ".map")
           ? []
-          : [[outputPath(file), metadata] as const],
+          : [[BundleFile.ModulePath.make(outputPath(file)), metadata] as const],
       ),
     );
     const identitiesByPath = yield* EntryBatch.outputIdentities(
@@ -240,7 +242,10 @@ const collectModules = (
         if (output === undefined || sourceMap === undefined) {
           return Result.fail(
             MissingOutputFileError.make({
-              path: output === undefined ? modulePath : `${modulePath}.map`,
+              path:
+                output === undefined
+                  ? modulePath
+                  : BundleFile.ModulePath.make(`${modulePath}.map`),
             }),
           );
         }
@@ -269,12 +274,14 @@ const collectModules = (
         return Result.succeed(
           Object.assign(new ModuleProto(), identitiesByPath[modulePath], {
             path: modulePath,
-            source: output.text,
-            sourceMap: sourceMap.text,
+            source: Source.SourceText.make(output.text),
+            sourceMap: BundleFile.SourceMapText.make(sourceMap.text),
             staticImports: Array.map(staticImports, relativeModulePath),
             dynamicImports: Array.map(dynamicImports, relativeModulePath),
             externalImports: Array.flatMap(metadata.imports, (edge) =>
-              edge.external === true ? [edge.path] : [],
+              edge.external === true
+                ? [Source.ModuleSpecifier.make(edge.path)]
+                : [],
             ),
           }),
         );
@@ -291,7 +298,7 @@ const watchLoads = (inputs: Project.BundleInputs): Esbuild.Plugin => ({
   setup(build) {
     build.onLoad({ filter: /.*/, namespace: "file" }, ({ path: filePath }) =>
       inputs
-        .observeFile(filePath)
+        .observeFile(Source.FileSystemPath.make(filePath))
         .pipe(Effect.as(undefined), Effect.runPromise),
     );
   },
@@ -410,13 +417,13 @@ export const fromEntryBatch = Effect.fn("ModuleBundle.fromEntryBatch")(
 export const fromConvexApp = Effect.fn("ModuleBundle.fromConvexApp")(function* (
   convexApp: ConvexApp.ConvexApp,
 ) {
-  const dependencies = yield* Queue.unbounded<string>();
+  const dependencies = yield* Queue.unbounded<Source.FileSystemPath>();
   const renderedConvexModules = ConvexModules.fromConvexApp(convexApp);
   const virtualModules = VirtualModules.fromConvexApp(
     convexApp,
     renderedConvexModules,
     (filePath) => {
-      Queue.offerUnsafe(dependencies, filePath);
+      Queue.offerUnsafe(dependencies, Source.FileSystemPath.make(filePath));
     },
   );
   const results = yield* Effect.forEach(

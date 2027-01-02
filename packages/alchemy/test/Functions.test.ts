@@ -1,7 +1,8 @@
 import * as Confect from "@confect/alchemy";
+import { Deployment } from "@confect/deploy";
 import type { Artifact } from "@confect/bundle";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { expect, layer } from "@effect/vitest";
+import { expect, expectTypeOf, test, layer } from "@effect/vitest";
 import * as Alchemy from "alchemy";
 import * as Namespace from "alchemy/Namespace";
 import * as Output from "alchemy/Output";
@@ -25,6 +26,19 @@ import {
   push,
   withCopiedDigest,
 } from "./fixtures/Release";
+
+test("keeps receipt fields distinct and carries the checked artifact digest", () => {
+  expectTypeOf<Confect.Receipt["digest"]>().toEqualTypeOf<
+    Artifact.Artifact["digest"]
+  >();
+  expectTypeOf<Confect.Receipt["digest"]>().not.toExtend<
+    Confect.Receipt["configurationRevision"]
+  >();
+  expectTypeOf<Confect.Receipt["origin"]>().not.toExtend<
+    Confect.Receipt["deploymentId"]
+  >();
+  expectTypeOf<string>().not.toExtend<Confect.Receipt["origin"]>();
+});
 
 const url = "http://127.0.0.1:3210";
 const target = { url, adminKey: Redacted.make("synthetic-private-key") };
@@ -55,9 +69,15 @@ const harness = Effect.gen(function* () {
         }
         const code = yield* release === null
           ? Resource.Resource<Confect.Functions>("Confect.Functions")("Code", {
-              deploymentId: identity.deploymentId,
-              origin: identity.url,
-              configurationRevision,
+              deploymentId: Output.map(deployment.deploymentId, (id) =>
+                Confect.DeploymentIdentifier(id),
+              ),
+              origin: Output.map(deployment.url, (origin) =>
+                Deployment.Origin.make(origin),
+              ),
+              configurationRevision: Confect.ConfigurationRevision.make(
+                configurationRevision,
+              ),
             })
           : Confect.Functions("Code", {
               deployment: identity,
@@ -218,6 +238,91 @@ layer(NodeServices.layer)("Alchemy lifecycle", (it) => {
         yield* apply(rotatedStack, rotationPlan, rotated, "noop");
         const forced = yield* plan(rotatedStack, true);
         yield* apply(rotatedStack, forced, rotated, "update");
+      }),
+  );
+
+  it.effect(
+    "shares one computed revision across separate Functions modules",
+    () =>
+      Effect.gen(function* () {
+        const other = yield* Effect.promise(() =>
+          vi.importActual<typeof Confect>("../src/Functions.ts?second"),
+        );
+        expect(other.Functions).not.toBe(Confect.Functions);
+        const release = { target, artifact: yield* artifact(1) };
+        const declaration = {
+          deployment,
+          release,
+          configurationRevision: Output.literal("v1"),
+        };
+        yield* Alchemy.Stack(
+          "SharedRevision",
+          { providers: Confect.providers(), state: Alchemy.inMemoryState() },
+          Effect.gen(function* () {
+            const first = yield* Confect.Functions("Code", declaration);
+            const second = yield* other.Functions("Code", declaration);
+            expect(second).toBe(first);
+          }),
+        ).pipe(Effect.provideService(Alchemy.Stage, "test"));
+      }),
+  );
+
+  it.effect("reuses a stored revision across declarations", () =>
+    Effect.gen(function* () {
+      const release = { target, artifact: yield* artifact(1) };
+      const declare = (
+        id: string,
+        configurationRevision: string | Output.Output<string, never>,
+      ) =>
+        Confect.Functions(id, { deployment, release, configurationRevision });
+      yield* Alchemy.Stack(
+        "StoredRevision",
+        { providers: Confect.providers(), state: Alchemy.inMemoryState() },
+        Effect.gen(function* () {
+          const first = yield* declare("A", Output.literal("v1"));
+          const stored = first.Props.configurationRevision;
+          const second = yield* declare("B", stored);
+          yield* declare("B", Output.literal("v1"));
+          yield* declare("A", second.Props.configurationRevision);
+        }),
+      ).pipe(Effect.provideService(Alchemy.Stage, "test"));
+    }),
+  );
+
+  it.effect(
+    "accepts a reused revision expression but not two different computations",
+    () =>
+      Effect.gen(function* () {
+        const release = { target, artifact: yield* artifact(1) };
+        const compile = (
+          ...revisions: ReadonlyArray<Output.Output<string, never>>
+        ) =>
+          Alchemy.Stack(
+            "Revisions",
+            { providers: Confect.providers(), state: Alchemy.inMemoryState() },
+            Effect.forEach(
+              revisions,
+              (configurationRevision) =>
+                Confect.Functions("Code", {
+                  deployment,
+                  release,
+                  configurationRevision,
+                }),
+              { concurrency: 1, discard: true },
+            ),
+          ).pipe(Effect.provideService(Alchemy.Stage, "test"));
+        const revision = Output.literal("v1");
+        const compute = () => Output.map(revision, (value) => value);
+        const shared = compute();
+        yield* compile(shared, shared);
+        yield* compile(revision, Output.literal("v1"));
+        const result = yield* Effect.exit(compile(shared, compute()));
+        expect(Exit.isFailure(result)).toBe(true);
+        if (Exit.isFailure(result)) {
+          expect(Cause.pretty(result.cause)).toContain(
+            "Multiple Confect releases claimed Code",
+          );
+        }
       }),
   );
 

@@ -37,7 +37,7 @@ const ModuleReadErrorTypeId = "~@confect/compiler/ConfectApp/ModuleReadError";
 export class ModuleReadError extends Schema.TaggedError<ModuleReadError>()(
   "ModuleReadError",
   {
-    absoluteFilePath: Schema.String,
+    absoluteFilePath: Source.FileSystemPath,
     cause: Schema.String,
     position: Schema.optionalKey(
       Schema.Struct({ line: Schema.Int, column: Schema.Int }),
@@ -64,10 +64,10 @@ const ImportElisionConflictErrorTypeId =
 export class ImportElisionConflictError extends Schema.TaggedError<ImportElisionConflictError>()(
   "ImportElisionConflictError",
   {
-    absoluteFilePath: Schema.String,
-    configurationFilePath: Schema.String,
+    absoluteFilePath: Source.FileSystemPath,
+    configurationFilePath: Source.FileSystemPath,
     appVerbatimModuleSyntax: Schema.Boolean,
-    configurationPaths: Schema.Array(Schema.String),
+    configurationPaths: Schema.Array(Source.FileSystemPath),
   },
 ) {
   readonly [ImportElisionConflictErrorTypeId] =
@@ -81,8 +81,8 @@ export class ImportElisionConflictError extends Schema.TaggedError<ImportElision
 }
 
 const importFields = {
-  importerFilePath: Schema.String,
-  moduleSpecifier: Schema.String,
+  importerFilePath: Source.FileSystemPath,
+  moduleSpecifier: Source.ModuleSpecifier,
   line: Schema.Int,
   column: Schema.Int,
 };
@@ -95,7 +95,7 @@ const UnsupportedJsxErrorTypeId =
  */
 export class UnsupportedJsxError extends Schema.TaggedError<UnsupportedJsxError>()(
   "UnsupportedJsxError",
-  { ...importFields, absoluteFilePath: Schema.String },
+  { ...importFields, absoluteFilePath: Source.FileSystemPath },
 ) {
   readonly [UnsupportedJsxErrorTypeId] = UnsupportedJsxErrorTypeId;
   static is(value: unknown): value is UnsupportedJsxError {
@@ -118,7 +118,7 @@ export class UnresolvedImportError extends Schema.TaggedError<UnresolvedImportEr
   "UnresolvedImportError",
   {
     ...importFields,
-    candidateFilePaths: Schema.Array(Schema.String),
+    candidateFilePaths: Schema.Array(Source.FileSystemPath),
   },
 ) {
   readonly [UnresolvedImportErrorTypeId] = UnresolvedImportErrorTypeId;
@@ -139,7 +139,7 @@ const UnsupportedSdkImportErrorTypeId =
  */
 export class UnsupportedSdkImportError extends Schema.TaggedError<UnsupportedSdkImportError>()(
   "UnsupportedSdkImportError",
-  { ...importFields, sdkDirectory: Schema.String },
+  { ...importFields, sdkDirectory: Source.FileSystemPath },
 ) {
   readonly [UnsupportedSdkImportErrorTypeId] = UnsupportedSdkImportErrorTypeId;
   static is(value: unknown): value is UnsupportedSdkImportError {
@@ -159,7 +159,7 @@ const MissingSdkExportErrorTypeId =
  */
 export class MissingSdkExportError extends Schema.TaggedError<MissingSdkExportError>()(
   "MissingSdkExportError",
-  { ...importFields, exportName: Schema.String },
+  { ...importFields, exportName: Source.ExportName },
 ) {
   readonly [MissingSdkExportErrorTypeId] = MissingSdkExportErrorTypeId;
   static is(value: unknown): value is MissingSdkExportError {
@@ -181,7 +181,7 @@ export class MissingSdkError extends Schema.TaggedError<MissingSdkError>()(
   "MissingSdkError",
   {
     ...importFields,
-    sdkDirectory: Schema.String,
+    sdkDirectory: Source.FileSystemPath,
   },
 ) {
   readonly [MissingSdkErrorTypeId] = MissingSdkErrorTypeId;
@@ -228,7 +228,7 @@ export class MissingHelperExportError extends Schema.TaggedError<MissingHelperEx
   "MissingHelperExportError",
   {
     ...importFields,
-    exportName: Schema.String,
+    exportName: Source.ExportName,
   },
 ) {
   readonly [MissingHelperExportErrorTypeId] = MissingHelperExportErrorTypeId;
@@ -533,7 +533,9 @@ export const resolvesFromConfig = Effect.fn("ModuleGraph.resolvesFromConfig")(
 );
 
 const sdkJavaScriptPath = (candidatePath: string) =>
-  String.replace(candidatePath, /(?:\.[jt]s)?$/u, ".js");
+  Source.FileSystemPath.make(
+    String.replace(candidatePath, /(?:\.[jt]s)?$/u, ".js"),
+  );
 const componentTypeSpecifier = Effect.fn("ModuleGraph.componentTypeSpecifier")(
   function* (
     project: WatchBatch.Declarations,
@@ -582,7 +584,7 @@ const componentTypeSpecifier = Effect.fn("ModuleGraph.componentTypeSpecifier")(
         if (batch !== undefined) {
           yield* batch.inputs.observeFile(typeFilePath);
         }
-        return typeSpecifier;
+        return Source.ModuleSpecifier.make(typeSpecifier);
       }
       if (batch !== undefined && !ModulePath.isInstalled(componentFilePath)) {
         yield* resolveAppPackageTarget(
@@ -613,25 +615,27 @@ const componentTypeSpecifier = Effect.fn("ModuleGraph.componentTypeSpecifier")(
     );
     return Match.valueTags(typeExtension, {
       Some: () =>
-        `./${Array.join(String.split(path.relative(generatedDirectory, componentPath), path.sep), "/")}.js`,
+        Source.ModuleSpecifier.make(
+          `./${Array.join(String.split(path.relative(generatedDirectory, componentPath), path.sep), "/")}.js`,
+        ),
       None: () => undefined,
     });
   },
 );
 
 interface ComponentOrigin {
-  readonly componentDefinitionPath: string;
-  readonly typeSpecifier: string | undefined;
+  readonly componentDefinitionPath: Source.FileSystemPath;
+  readonly typeSpecifier: Source.ModuleSpecifier | undefined;
 }
 
 interface ResolvedImport {
-  readonly workspacePackageRoot?: string;
+  readonly workspacePackageRoot?: Source.PackageRoot;
   readonly resolution: typeof RuntimeImports.Resolution.Type;
-  readonly absoluteFilePath: string;
+  readonly absoluteFilePath: Source.FileSystemPath;
   readonly urlSuffix: string;
   readonly moduleImport: ModuleImport.ModuleImport;
   readonly appSource: boolean;
-  readonly workerSpecifier: string | undefined;
+  readonly workerSpecifier: Source.ModuleSpecifier | undefined;
 }
 
 type TraversalTarget = Data.TaggedEnum<{
@@ -641,7 +645,7 @@ type TraversalTarget = Data.TaggedEnum<{
   Deployment: Pick<ModuleGraph, "checkedModules" | "configuration"> & {
     readonly platform: DeploymentPlatform;
     readonly inspectableByFilePath: Readonly<
-      Record<string, Source.Inspectable>
+      Record<Source.FileSystemPath, Source.Inspectable>
     >;
   };
 }>;
@@ -656,8 +660,8 @@ type Dependency = Data.TaggedEnum<{
   Helper: ResolvedImport;
   Sdk: ResolvedImport;
   Component: ResolvedImport & {
-    readonly wrapperPath: string;
-    readonly typeSpecifier: string | undefined;
+    readonly wrapperPath: Source.FileSystemPath;
+    readonly typeSpecifier: Source.ModuleSpecifier | undefined;
   };
 }>;
 const Dependency = Data.taggedEnum<Dependency>();
@@ -665,7 +669,9 @@ const Dependency = Data.taggedEnum<Dependency>();
 class ServerOnly extends Data.TaggedClass("ServerOnly")<{
   readonly moduleImport: ModuleImport.ModuleImport;
 }> {
-  readonly workerSpecifier = "data:text/javascript,export{}";
+  readonly workerSpecifier = Source.ModuleSpecifier.make(
+    "data:text/javascript,export{}",
+  );
 }
 
 /**
@@ -678,26 +684,28 @@ interface Module {
   readonly hasPlatformImports: boolean;
   readonly dependencies: ReadonlyArray<Dependency>;
   readonly hasDefaultExport: boolean;
-  readonly helperExportNames: ReadonlyArray<string>;
-  readonly workerSourceText: string | undefined;
-  readonly applicationSourceText: string | undefined;
-  readonly configurationPaths: ReadonlyArray<string>;
+  readonly helperExportNames: ReadonlyArray<Source.ExportName>;
+  readonly workerSourceText: Source.SourceText | undefined;
+  readonly applicationSourceText: Source.SourceText | undefined;
+  readonly configurationPaths: ReadonlyArray<Source.FileSystemPath>;
   readonly nodeRequirement: RuntimeImports.NodeRequirement | undefined;
 }
 
 interface Traversal {
-  readonly modules: HashMap.HashMap<string, Module>;
+  readonly modules: HashMap.HashMap<Source.FileSystemPath, Module>;
   readonly hasImportCycle: boolean;
 }
 
 interface TraversalPaths {
-  readonly physicalPath: (filePath: string) => string;
-  readonly generatedDirectory: string;
+  readonly physicalPath: (filePath: string) => Source.FileSystemPath;
+  readonly generatedDirectory: Source.FileSystemPath;
   readonly tableSourceByGeneratedPath: HashMap.HashMap<
-    string,
+    Source.FileSystemPath,
     typeof Source.Table.Type
   >;
-  readonly physicalTableSourcePaths: Effect.Effect<HashSet.HashSet<string>>;
+  readonly physicalTableSourcePaths: Effect.Effect<
+    HashSet.HashSet<Source.FileSystemPath>
+  >;
 }
 
 /**
@@ -709,15 +717,15 @@ export interface ModuleGraph extends Evaluation.WorkerLoader {
     | undefined;
   readonly checkedModules: Traversal["modules"];
   readonly usesPackageMaps: boolean;
-  readonly workspacePackageRoots: ReadonlyArray<string>;
+  readonly workspacePackageRoots: ReadonlyArray<Source.PackageRoot>;
   readonly runtimeImports: Omit<
     RuntimeImports.RuntimeImports,
     "deploymentGraphs"
   >;
-  readonly refsFilePath: string;
+  readonly refsFilePath: Source.FileSystemPath;
   readonly virtualSources: Overlay.Overlay;
   readonly componentOrigins: ReadonlyArray<ComponentOrigin>;
-  readonly dependencyPaths: ReadonlyArray<string>;
+  readonly dependencyPaths: ReadonlyArray<Source.FileSystemPath>;
 }
 
 const requiresClientValidation = (module: Module, source: Source.Source) =>
@@ -752,7 +760,7 @@ export class SourceError extends Schema.TaggedError<SourceError>()(
       Source.ApplicationDefinition,
     ]),
     cause: GraphError,
-    configurationPaths: Schema.Array(Schema.String),
+    configurationPaths: Schema.Array(Source.FileSystemPath),
   },
 ) {
   readonly [SourceErrorTypeId] = SourceErrorTypeId;
@@ -764,7 +772,7 @@ export class SourceError extends Schema.TaggedError<SourceError>()(
 const isWorkspaceExport = (
   scope: string,
   appPackageRoot: string,
-  absoluteFilePath: string,
+  absoluteFilePath: Source.FileSystemPath,
   moduleSpecifier: string,
 ) =>
   Project.readPackageOwner(scope, appPackageRoot).pipe(
@@ -782,7 +790,7 @@ const isWorkspaceExport = (
   );
 
 const packageRoot = Effect.fn("ModuleGraph.packageRoot")(function* (
-  absoluteFilePath: string,
+  absoluteFilePath: Source.FileSystemPath,
 ) {
   const path = yield* Path.Path;
   return yield* Project.findPackageRoot(path.dirname(absoluteFilePath)).pipe(
@@ -839,7 +847,10 @@ export const nodeRequirementFromAnalysis = ({
       );
 
 const configurationReadError = (absoluteFilePath: string) => (cause: unknown) =>
-  ModuleReadError.make({ absoluteFilePath, cause: globalThis.String(cause) });
+  ModuleReadError.make({
+    absoluteFilePath: Source.FileSystemPath.make(absoluteFilePath),
+    cause: globalThis.String(cause),
+  });
 
 const readConfiguration = (configurationFilePath: string) =>
   Effect.try({
@@ -850,7 +861,7 @@ const readConfiguration = (configurationFilePath: string) =>
 const checkImportElision = Effect.fn("ModuleGraph.checkImportElision")(
   function* (
     appPackageRoot: string,
-    absoluteFilePath: string,
+    absoluteFilePath: Source.FileSystemPath,
     appVerbatimModuleSyntax: boolean,
   ) {
     const path = yield* Path.Path;
@@ -860,10 +871,12 @@ const checkImportElision = Effect.fn("ModuleGraph.checkImportElision")(
     );
     const candidates = Array.reverse(
       Array.map(directories, (_, index) =>
-        path.join(
-          appPackageRoot,
-          ...Array.take(directories, index + 1),
-          "tsconfig.json",
+        Source.FileSystemPath.make(
+          path.join(
+            appPackageRoot,
+            ...Array.take(directories, index + 1),
+            "tsconfig.json",
+          ),
         ),
       ),
     );
@@ -878,7 +891,9 @@ const checkImportElision = Effect.fn("ModuleGraph.checkImportElision")(
     const configuration = yield* readConfiguration(nearest.value);
     const configurationPaths = [
       ...candidates,
-      ...Array.map(configuration.sources ?? [], ModulePath.normalize),
+      ...Array.map(configuration.sources ?? [], (sourcePath) =>
+        Source.FileSystemPath.make(ModulePath.normalize(sourcePath)),
+      ),
     ];
     if (
       (configuration.config.compilerOptions?.verbatimModuleSyntax === true) !==
@@ -905,7 +920,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
     tableSourceByGeneratedPath,
     physicalTableSourcePaths,
   }: TraversalPaths,
-  absoluteFilePath: string,
+  absoluteFilePath: Source.FileSystemPath,
   activeConditions: ReadonlyArray<string> | undefined,
   configuration: ModuleGraph["configuration"],
   appSource: boolean,
@@ -936,9 +951,14 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         ? { position: { line: cause.loc.line, column: cause.loc.column + 1 } }
         : null),
     });
-  const sdkDirectory = path.join(project.functionsDirectory, "_generated");
+  const sdkDirectory = Source.FileSystemPath.make(
+    path.join(project.functionsDirectory, "_generated"),
+  );
   const sdkPrefix = physicalPath(sdkDirectory) + path.sep;
-  const hasVirtualSdk = Record.has(virtualSources, sdkPrefix + "api.js");
+  const hasVirtualSdk = Record.has(
+    virtualSources,
+    Source.FileSystemPath.make(sdkPrefix + "api.js"),
+  );
   const virtualText = Overlay.contents(virtualSources, absoluteFilePath);
   const batch = yield* WatchBatch.current;
   if (batch !== undefined && virtualText === undefined) {
@@ -950,7 +970,9 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
   ) {
     return yield* ModuleImport.PackageBoundaryError.make({
       importerFilePath: absoluteFilePath,
-      moduleSpecifier: rootSource.logicalModulePath,
+      moduleSpecifier: Source.ModuleSpecifier.make(
+        rootSource.logicalModulePath,
+      ),
       absoluteFilePath,
       line: 1,
       column: 1,
@@ -1157,7 +1179,9 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         Option.isSome(candidate) &&
         String.startsWith(candidate.value, sdkPrefix)
       ) {
-        const sdkFilePath = sdkJavaScriptPath(candidate.value);
+        const sdkFilePath = Source.FileSystemPath.make(
+          sdkJavaScriptPath(candidate.value),
+        );
         if (
           !Record.has(virtualSources, sdkFilePath) ||
           candidates.urlSuffix !== "" ||
@@ -1288,9 +1312,13 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
       ) {
         yield* batch.inputs.observeFile(resolved);
       }
-      const resolvedFilePath = String.startsWith(resolved, generatedDirectory)
-        ? resolved
-        : yield* fileSystem.realPath(resolved).pipe(Effect.mapError(readError));
+      const resolvedFilePath = Source.FileSystemPath.make(
+        String.startsWith(resolved, generatedDirectory)
+          ? resolved
+          : yield* fileSystem
+              .realPath(resolved)
+              .pipe(Effect.mapError(readError)),
+      );
       if (
         hasVirtualSdk &&
         (String.startsWith(resolved, sdkPrefix) ||
@@ -1375,11 +1403,13 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         const wrapperBasePath = `${resolvedFilePath}.confect-component`;
         const componentWrapper = Match.value(moduleImport).pipe(
           Match.tag("Require", () => ({
-            wrapperPath: `${wrapperBasePath}.cjs`,
+            wrapperPath: Source.FileSystemPath.make(`${wrapperBasePath}.cjs`),
             workerSpecifier: undefined,
           })),
           Match.tag("Static", "Dynamic", () => {
-            const wrapperPath = `${wrapperBasePath}.ts`;
+            const wrapperPath = Source.FileSystemPath.make(
+              `${wrapperBasePath}.ts`,
+            );
             return {
               wrapperPath,
               workerSpecifier: Overlay.specifier(wrapperPath),
@@ -1437,7 +1467,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         ...(appSource &&
         owner !== undefined &&
         String.startsWith(owner, project.packageRoot + path.sep)
-          ? { workspacePackageRoot: owner }
+          ? { workspacePackageRoot: Source.PackageRoot.make(owner) }
           : null),
         resolution,
         absoluteFilePath: resolvedFilePath,
@@ -1445,20 +1475,22 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         moduleImport,
         appSource: local,
         workerSpecifier: useResolvedTarget
-          ? Match.value(activeConditions).pipe(
-              Match.when(
-                undefined,
-                () =>
-                  resolvedFilePath +
-                  String.replace(candidates.urlSuffix, /^#/u, "?#"),
+          ? Source.ModuleSpecifier.make(
+              Match.value(activeConditions).pipe(
+                Match.when(
+                  undefined,
+                  () =>
+                    resolvedFilePath +
+                    String.replace(candidates.urlSuffix, /^#/u, "?#"),
+                ),
+                Match.when(
+                  Match.defined,
+                  () =>
+                    NodeUrl.pathToFileURL(resolvedFilePath).href +
+                    candidates.urlSuffix,
+                ),
+                Match.exhaustive,
               ),
-              Match.when(
-                Match.defined,
-                () =>
-                  NodeUrl.pathToFileURL(resolvedFilePath).href +
-                  candidates.urlSuffix,
-              ),
-              Match.exhaustive,
             )
           : undefined,
       };
@@ -1531,8 +1563,13 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
     helperExportNames: exportNames,
     dependencies: resolvedDependencies,
     configurationPaths,
-    workerSourceText,
-    applicationSourceText: appSource ? sourceText : undefined,
+    workerSourceText:
+      workerSourceText === undefined
+        ? undefined
+        : Source.SourceText.make(workerSourceText),
+    applicationSourceText: appSource
+      ? Source.SourceText.make(sourceText)
+      : undefined,
   };
 });
 
@@ -1553,7 +1590,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
     physicalConfectDirectory: confectDirectory,
     physicalFunctionsDirectory: functionsDirectory,
   } = project;
-  const physicalPath = Match.type<string>().pipe(
+  const resolvePhysicalPath = Match.type<string>().pipe(
     Match.when(
       (filePath) =>
         confectDirectory !== project.confectDirectory &&
@@ -1576,6 +1613,8 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
     ),
     Match.orElse((filePath) => filePath),
   );
+  const physicalPath = (filePath: string) =>
+    Source.FileSystemPath.make(resolvePhysicalPath(filePath));
   const virtualSources =
     confectDirectory === project.confectDirectory
       ? generatedSources
@@ -1585,13 +1624,16 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
             ([filePath, text]) => [physicalPath(filePath), text] as const,
           ),
         );
-  const generatedDirectory =
-    physicalPath(path.join(project.confectDirectory, "_generated")) + path.sep;
+  const generatedDirectory = Source.FileSystemPath.make(
+    physicalPath(path.join(project.confectDirectory, "_generated")) + path.sep,
+  );
   const generatedTableEntries = Array.map(
     project.tables,
     ({ tableName, tableSource }) =>
       [
-        path.join(generatedDirectory, "tables", `${tableName}.ts`),
+        Source.FileSystemPath.make(
+          path.join(generatedDirectory, "tables", `${tableName}.ts`),
+        ),
         tableSource,
       ] as const,
   );
@@ -1628,13 +1670,15 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
           execArgv: [],
         };
   const configurationPaths = [
-    configurationPath,
-    ...Array.map(configuration?.sources ?? [], ModulePath.normalize),
+    Source.FileSystemPath.make(configurationPath),
+    ...Array.map(configuration?.sources ?? [], (sourcePath) =>
+      Source.FileSystemPath.make(ModulePath.normalize(sourcePath)),
+    ),
   ];
   const visit = (
     traversal: Traversal,
     rootSource: Source.Source,
-    absoluteFilePath: string,
+    absoluteFilePath: Source.FileSystemPath,
     appSource: boolean,
     ancestors = HashSet.empty<string>(),
   ): Effect.Effect<Traversal, SourceError, FileSystem.FileSystem | Path.Path> =>
@@ -1707,7 +1751,9 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
           ),
       );
     });
-  const refsFilePath = path.join(confectDirectory, "_generated", "refs.ts");
+  const refsFilePath = Source.FileSystemPath.make(
+    path.join(confectDirectory, "_generated", "refs.ts"),
+  );
   const sourceTraversal = yield* Effect.reduce(
     sources,
     (): Traversal => ({ modules: HashMap.empty(), hasImportCycle: false }),
@@ -1988,7 +2034,10 @@ module.exports = definition === component ? mount : { ...component, default: mou
             Match.tag("Static", "Dynamic", () => renderEsmWrapper("")),
             Match.exhaustive,
           );
-          return [wrapperPath, wrapperSourceText] as const;
+          return [
+            wrapperPath,
+            Source.SourceText.make(wrapperSourceText),
+          ] as const;
         },
       ),
     ]),

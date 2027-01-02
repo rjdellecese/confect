@@ -9,6 +9,19 @@ import * as String from "effect/String";
 import { WebCrypto } from "effect/crypto";
 import * as Hex from "effect/encoding/Hex";
 
+it("keeps artifact identities separate from module and mount paths", () => {
+  expectTypeOf<string>().not.toExtend<Artifact.Artifact["digest"]>();
+  expectTypeOf<Artifact.ModuleChange["modulePath"]>().not.toExtend<
+    Artifact.ModuleChange["definitionPath"]
+  >();
+  expectTypeOf<Artifact.MountChange["componentPath"]>().not.toExtend<
+    Artifact.ModuleChange["definitionPath"]
+  >();
+  expectTypeOf<Artifact.Contents["modules"][number]["source"]>().not.toExtend<
+    Artifact.Contents["modules"][number]["sourceMap"]
+  >();
+});
+
 const sourceMap =
   '{"version":3,"sources":["private-source.ts"],"mappings":"AAAA","names":[]}';
 const file = <FilePath extends string>(path: FilePath, code: string) => ({
@@ -28,7 +41,7 @@ const schema = {
   staticImports: [],
   dynamicImports: [],
 } as const;
-const contents: Artifact.Contents = {
+const contents: Artifact.EncodedContents = {
   version: 1,
   options: {
     functionsDirectory: "convex",
@@ -539,12 +552,12 @@ it.effect(
     }),
 );
 
-const checkedArtifact = (payload: Artifact.Contents) =>
+const checkedArtifact = (payload: Artifact.EncodedContents) =>
   encode(payload).pipe(Effect.map(utf8), Effect.flatMap(Artifact.decode));
 
 const parentDefinition = (
   dependencies: ReadonlyArray<string>,
-  mounts: Artifact.Contents["definition"]["mounts"],
+  mounts: Artifact.EncodedContents["definition"]["mounts"],
 ) => ({
   ...file(
     "convex.config.js",

@@ -64,7 +64,9 @@ const ConvexPackage = Schema.Struct({
  * @internal
  */
 export const DeploymentOptions = Schema.Struct({
-  functionsDirectory: RelativeFilePath,
+  functionsDirectory: RelativeFilePath.pipe(
+    Schema.brand("@confect/bundle/RelativeFunctionsDirectory"),
+  ),
   convexVersion: ExternalPackage.Version,
   nodeVersion: Schema.NullOr(NodeVersion),
   nodeDefaultMemoryMb: Schema.NullOr(Memory),
@@ -136,7 +138,9 @@ export const fromProject = Effect.fn("DeploymentOptions.fromProject")(
       "/",
     );
     if (
-      !Schema.is(RelativeFilePath)(relativeDirectory) ||
+      !Schema.is(DeploymentOptions.fields.functionsDirectory)(
+        relativeDirectory,
+      ) ||
       path.resolve(packageRoot, configuration.functions ?? "convex") !==
         functionsDirectory
     ) {

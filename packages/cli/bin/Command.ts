@@ -197,8 +197,18 @@ const generateHelpers = Effect.fn("Command.generateHelpers")(function* () {
   yield* reportReady(convexApp);
 }, Effect.mapError(reportFailure));
 
+const ArtifactOutputPath = Schema.String.pipe(
+  Schema.brand("@confect/cli/ArtifactOutputPath"),
+);
+const ArtifactInputPath = Schema.String.pipe(
+  Schema.brand("@confect/cli/ArtifactInputPath"),
+);
+const DeploymentUrl = Schema.String.pipe(
+  Schema.brand("@confect/cli/DeploymentUrl"),
+);
+
 const saveArtifact = Effect.fn("Command.saveArtifact")(function* (
-  outputPath: string,
+  outputPath: typeof ArtifactOutputPath.Type,
 ) {
   yield* reportRuntime;
   const { Artifact, ProjectBundle } = yield* Effect.promise(
@@ -232,7 +242,7 @@ const BuildTarget = Schema.Literals(["convex", "bundle"]);
 interface BuildOptions {
   readonly target: typeof BuildTarget.Type;
   readonly watch: boolean;
-  readonly out: Option.Option<string>;
+  readonly out: Option.Option<typeof ArtifactOutputPath.Type>;
 }
 
 const build = ({ target, watch: followEdits, out }: BuildOptions) =>
@@ -246,7 +256,7 @@ const build = ({ target, watch: followEdits, out }: BuildOptions) =>
       followEdits
         ? Effect.fail(userError("--watch requires --target convex."))
         : out.pipe(
-            Option.getOrElse(() => "deployment.json"),
+            Option.getOrElse(() => ArtifactOutputPath.make("deployment.json")),
             saveArtifact,
           ),
     ),
@@ -254,7 +264,7 @@ const build = ({ target, watch: followEdits, out }: BuildOptions) =>
   );
 
 const readArtifact = Effect.fn("Command.readArtifact")(function* (
-  artifactPath: string,
+  artifactPath: typeof ArtifactInputPath.Type,
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
   const bytes = yield* fileSystem
@@ -271,15 +281,15 @@ const readArtifact = Effect.fn("Command.readArtifact")(function* (
 });
 
 interface DeployOptions {
-  readonly url: Option.Option<string>;
-  readonly artifact: Option.Option<string>;
+  readonly url: Option.Option<typeof DeploymentUrl.Type>;
+  readonly artifact: Option.Option<typeof ArtifactInputPath.Type>;
 }
 
 const deploymentTarget = Effect.fn("Command.deploymentTarget")(function* (
   prefix: "CONFECT_DEPLOY" | "CONFECT_DEV",
-  assertedUrl: Option.Option<string>,
+  assertedUrl: Option.Option<typeof DeploymentUrl.Type>,
 ) {
-  const url = yield* Config.String(`${prefix}_URL`).pipe(
+  const url = yield* Config.schema(DeploymentUrl, `${prefix}_URL`).pipe(
     Effect.mapError(() =>
       userError(
         `Set ${prefix}_URL alongside ${prefix}_KEY to pin the intended deployment.`,
@@ -326,7 +336,7 @@ const deploy = Effect.fn("Command.deploy")(function* ({
 });
 
 const watchDirect = Effect.fn("Command.watchDirect")(function* (
-  assertedUrl: Option.Option<string>,
+  assertedUrl: Option.Option<typeof DeploymentUrl.Type>,
 ) {
   const target = yield* deploymentTarget("CONFECT_DEV", assertedUrl);
   const { Deployment } = yield* Effect.promise(() => import("@confect/deploy"));
@@ -383,6 +393,7 @@ const confect = Command.make("confect").pipe(
           ),
         ),
         out: Flag.String("out").pipe(
+          Flag.map((value) => ArtifactOutputPath.make(value)),
           Flag.withDescription(
             "New artifact file (default: deployment.json). Avoid shared or public folders. On Windows, choose a private directory first; files inherit its permissions.",
           ),
@@ -410,12 +421,14 @@ const confect = Command.make("confect").pipe(
       "deploy",
       {
         url: Flag.String("url").pipe(
+          Flag.map((value) => DeploymentUrl.make(value)),
           Flag.withDescription(
             "Optional check: must match CONFECT_DEPLOY_URL exactly; never overrides it.",
           ),
           Flag.optional,
         ),
         artifact: Flag.String("artifact").pipe(
+          Flag.map((value) => ArtifactInputPath.make(value)),
           Flag.withDescription(
             "Trusted saved artifact instead of building from source",
           ),
@@ -438,6 +451,7 @@ const confect = Command.make("confect").pipe(
           ),
         ),
         url: Flag.String("url").pipe(
+          Flag.map((value) => DeploymentUrl.make(value)),
           Flag.withDescription(
             "Optional check for direct development: must match CONFECT_DEV_URL exactly; never overrides it.",
           ),

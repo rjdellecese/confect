@@ -1,12 +1,27 @@
 import { Project } from "@confect/compiler";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { expect, expectTypeOf, layer } from "@effect/vitest";
+import { expect, expectTypeOf, test, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Match from "effect/Match";
 import * as String from "effect/String";
 import * as ProjectFixture from "./ProjectFixture";
+
+test("distinguishes discovered names, directories and source identities", () => {
+  expectTypeOf<Project.Group["groupName"]>().not.toExtend<
+    Project.Table["tableName"]
+  >();
+  expectTypeOf<Project.Project["confectDirectory"]>().not.toExtend<
+    Project.Project["functionsDirectory"]
+  >();
+  expectTypeOf<Project.Group["groupImpl"]["logicalModulePath"]>().not.toExtend<
+    Project.Project["dependencyPaths"][number]
+  >();
+  expectTypeOf<string>().not.toExtend<
+    Project.Project["dependencyPaths"][number]
+  >();
+});
 
 layer(NodeServices.layer)("Project.discover", (it) => {
   it.effect(

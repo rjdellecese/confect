@@ -1,7 +1,7 @@
 import * as Array from "effect/Array";
 import * as Match from "effect/Match";
 import type * as ConfectApp from "../ConfectApp";
-import type * as Source from "../Source";
+import * as Source from "../Source";
 import type * as ConfigImport from "./ConfigImport";
 import * as ModulePath from "./ModulePath";
 
@@ -33,8 +33,8 @@ export type OutputDirectories = Pick<
  * @category Models
  */
 export interface FileOrigin {
-  readonly absoluteFilePath: string;
-  readonly logicalModulePath: string;
+  readonly absoluteFilePath: Source.FileSystemPath;
+  readonly logicalModulePath: Source.LogicalModulePath;
 }
 type Table = ConfectApp.ConfectApp["tables"][number] & {
   readonly handle: FileOrigin;
@@ -158,7 +158,9 @@ type ModuleContract =
         | {
             readonly role: "functions";
             readonly registry: FileOrigin;
-            readonly exportNames: Array.NonEmptyReadonlyArray<string>;
+            readonly exportNames: Array.NonEmptyReadonlyArray<
+              Source.FunctionName | "experimental_reuseContext"
+            >;
           }
       ));
 
@@ -169,8 +171,10 @@ const fileOrigin = (
   { path, packageRoot }: ConfectApp.ConfectApp,
   absoluteFilePath: string,
 ) => ({
-  absoluteFilePath,
-  logicalModulePath: ModulePath.relative(path, packageRoot, absoluteFilePath),
+  absoluteFilePath: Source.FileSystemPath.make(absoluteFilePath),
+  logicalModulePath: Source.LogicalModulePath.make(
+    ModulePath.relative(path, packageRoot, absoluteFilePath),
+  ),
 });
 
 const generatedFile = (app: ConfectApp.ConfectApp, fileName: string) =>
@@ -351,25 +355,26 @@ export const groupModules = (
 /**
  * @internal
  */
-export const isolateRootPaths: (module: ConvexModule) => ReadonlyArray<string> =
-  Match.type<ConvexModule>().pipe(
-    Match.when({ runtime: "Node" }, () => []),
-    Match.discriminator("role")("convexSchema", ({ tables }) =>
-      Array.map(tables, ({ tableSource }) => tableSource.absoluteFilePath),
-    ),
-    Match.discriminator("role")("auth", "http", "crons", ({ source }) => [
-      source.absoluteFilePath,
-    ]),
-    Match.discriminator("role")(
-      "registration",
-      ({ groupImpl, dependencyProviders }) => [
-        groupImpl.absoluteFilePath,
-        ...Array.map(
-          dependencyProviders,
-          (provider) => provider.absoluteFilePath,
-        ),
-      ],
-    ),
-    Match.discriminator("role")("config", "schema", "functions", () => []),
-    Match.exhaustive,
-  );
+export const isolateRootPaths: (
+  module: ConvexModule,
+) => ReadonlyArray<Source.FileSystemPath> = Match.type<ConvexModule>().pipe(
+  Match.when({ runtime: "Node" }, () => []),
+  Match.discriminator("role")("convexSchema", ({ tables }) =>
+    Array.map(tables, ({ tableSource }) => tableSource.absoluteFilePath),
+  ),
+  Match.discriminator("role")("auth", "http", "crons", ({ source }) => [
+    source.absoluteFilePath,
+  ]),
+  Match.discriminator("role")(
+    "registration",
+    ({ groupImpl, dependencyProviders }) => [
+      groupImpl.absoluteFilePath,
+      ...Array.map(
+        dependencyProviders,
+        (provider) => provider.absoluteFilePath,
+      ),
+    ],
+  ),
+  Match.discriminator("role")("config", "schema", "functions", () => []),
+  Match.exhaustive,
+);

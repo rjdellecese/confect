@@ -8,13 +8,14 @@ import * as Option from "effect/Option";
 import * as Record from "effect/Record";
 import * as RegExp from "effect/RegExp";
 import * as Schema from "effect/Schema";
+import * as Source from "../Source.ts";
 
 /**
  * Module sources indexed by their original absolute file paths.
  *
  * @internal
  */
-export const Overlay = Schema.Record(Schema.String, Schema.String);
+export const Overlay = Schema.Record(Source.FileSystemPath, Source.SourceText);
 
 /**
  * @internal
@@ -115,8 +116,8 @@ export const originalPosition = (
 export const WorkerData = Schema.Struct({
   overlay: Overlay,
   requireWrapperPathByComponentPath: Schema.Record(
-    Schema.String,
-    Schema.String,
+    Source.FileSystemPath,
+    Source.FileSystemPath,
   ),
   request: Schema.Unknown,
 });
@@ -128,7 +129,9 @@ export const WorkerData = Schema.Struct({
  * @internal
  */
 export const specifier = (absoluteFilePath: string) =>
-  `confect-overlay-${encodeURIComponent(NodeUrl.pathToFileURL(absoluteFilePath).href)}.ts`;
+  Source.ModuleSpecifier.make(
+    `confect-overlay-${encodeURIComponent(NodeUrl.pathToFileURL(absoluteFilePath).href)}.ts`,
+  );
 
 /**
  * @internal
@@ -138,7 +141,9 @@ export const resolve = (overlay: Overlay, moduleSpecifier: string) => {
   if (match === null) {
     return undefined;
   }
-  const absoluteFilePath = NodeUrl.fileURLToPath(decodeURIComponent(match[1]));
+  const absoluteFilePath = Source.FileSystemPath.make(
+    NodeUrl.fileURLToPath(decodeURIComponent(match[1])),
+  );
   return Record.has(overlay, absoluteFilePath) ? absoluteFilePath : undefined;
 };
 
@@ -146,12 +151,17 @@ export const resolve = (overlay: Overlay, moduleSpecifier: string) => {
  * @internal
  */
 export const contents = (overlay: Overlay, absoluteFilePath: string) =>
-  Option.getOrUndefined(Record.get(overlay, absoluteFilePath));
+  Option.getOrUndefined(
+    Record.get(overlay, Source.FileSystemPath.make(absoluteFilePath)),
+  );
 
 /**
  * @internal
  */
-export const fileFilter = (overlay: Overlay, exact = false) =>
+export const fileFilter = (
+  overlay: Readonly<Record<Source.FileSystemPath, unknown>>,
+  exact = false,
+) =>
   new globalThis.RegExp(
     `^(?:${Array.join(Array.map(Record.keys(overlay), RegExp.escape), "|")})${exact ? "" : String.raw`(?:\?.*)?`}$`,
   );

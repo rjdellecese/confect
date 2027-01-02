@@ -3,7 +3,13 @@
  * without putting credentials in Alchemy state.
  */
 import type { Artifact } from "@confect/bundle";
-import { ManagementClient } from "@confect/platform";
+import * as Equivalence from "effect/Equivalence";
+import * as ResourceName from "./internal/ResourceName";
+import {
+  DeploymentReference,
+  ManagementClient,
+  ProjectName,
+} from "@confect/platform";
 import type { ManagementApi } from "@confect/platform";
 import * as Diff from "alchemy/Diff";
 import * as Provider from "alchemy/Provider";
@@ -43,7 +49,7 @@ export {
 export interface ProjectAttributes {
   readonly projectId: ManagementApi.ProjectId;
   readonly teamId: ManagementApi.TeamId;
-  readonly name: string;
+  readonly name: ManagementApi.ProjectName;
 }
 
 /**
@@ -118,7 +124,7 @@ export const Deployment = (
   Effect.gen(function* () {
     const { project, type } = declaration;
     const deployment = yield* deploymentResource(id, {
-      projectFqn: project.FQN,
+      projectFqn: ResourceName.ResourceName.make(project.FQN),
       projectId: project.projectId,
       teamId: project.teamId,
       type,
@@ -129,7 +135,7 @@ export const Deployment = (
     ) {
       return yield* Effect.die(
         CloudError.ConflictingDeploymentError.make({
-          resourceName: deployment.FQN,
+          resourceName: ResourceName.ResourceName.make(deployment.FQN),
         }),
       );
     }
@@ -179,7 +185,9 @@ const projectProvider = (client: ManagementClient.Service) =>
         return output;
       }
       const { teamId } = yield* CloudManagement.teamToken(client);
-      const name = `${String.slice(0, 24)(id)}-${instanceId}`;
+      const name = ProjectName.ProjectName.make(
+        `${String.slice(0, 24)(id)}-${instanceId}`,
+      );
       const matches = yield* CloudManagement.request(
         "listProjects",
         client.streamProjects(teamId).pipe(
@@ -213,13 +221,12 @@ const projectProvider = (client: ManagementClient.Service) =>
     delete: () => Effect.void,
   });
 
-const sameDeployment = (
-  properties: CloudTarget.Properties,
-  output: CloudTarget.Attributes,
-) =>
-  properties.type === output.type &&
-  properties.projectId === output.projectId &&
-  properties.teamId === output.teamId;
+const sameDeployment: Equivalence.Equivalence<CloudTarget.Properties> =
+  Equivalence.Struct({
+    type: Equivalence.strictEqual<ManagementApi.CreateDeploymentType>(),
+    projectId: Equivalence.strictEqual<ManagementApi.ProjectId>(),
+    teamId: Equivalence.strictEqual<ManagementApi.TeamId>(),
+  });
 
 const inspectDeployment = Effect.fnUntraced(function* (
   client: ManagementClient.Service,
@@ -283,7 +290,9 @@ const inspectDeployment = Effect.fnUntraced(function* (
 const deploymentProvider = (client: ManagementClient.Service) => {
   const inspectionsByPlan = Function.memoize((_plan: Scope.Scope) =>
     Ref.makeUnsafe<
-      Readonly<Record<string, ReturnType<typeof inspectDeployment>>>
+      Readonly<
+        Record<ResourceName.ResourceName, ReturnType<typeof inspectDeployment>>
+      >
     >({}),
   );
   return Provider.succeed(deploymentResource, {
@@ -314,14 +323,15 @@ const deploymentProvider = (client: ManagementClient.Service) => {
       const inspect = yield* Effect.cached(
         inspectDeployment(client, news, output),
       );
+      const resourceName = ResourceName.ResourceName.make(fqn);
       const inspections = yield* Ref.updateAndGet(
         inspectionsByPlan(plan.value),
         (current) =>
-          Record.has(current, fqn)
+          Record.has(current, resourceName)
             ? current
-            : Record.set(current, fqn, inspect),
+            : Record.set(current, resourceName, inspect),
       );
-      return yield* inspections[fqn];
+      return yield* inspections[resourceName];
     }),
     reconcile: Effect.fn("Deployment.reconcile")(function* ({
       news,
@@ -342,8 +352,9 @@ const deploymentProvider = (client: ManagementClient.Service) => {
       }
       yield* CloudManagement.verifyProject(client, news);
       const identifier = `confect-${instanceId}`;
-      const reference =
-        news.type === "preview" ? `preview/${identifier}` : identifier;
+      const reference = DeploymentReference.DeploymentReference.make(
+        news.type === "preview" ? `preview/${identifier}` : identifier,
+      );
       const deployments = yield* CloudManagement.request(
         "listDeployments",
         client.listDeployments(news.projectId),

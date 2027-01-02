@@ -525,7 +525,10 @@ const checkOptionalRequire = Effect.gen(function* () {
     const projectBundle = yield* ProjectBundle.fromProject(project);
     NodeAssert.ok(
       Array.some(projectBundle.root.modules, (module) =>
-        Array.contains(module.externalImports, "@fixture/accelerator"),
+        Array.some(
+          module.externalImports,
+          (specifier) => specifier === "@fixture/accelerator",
+        ),
       ),
     );
     const artifact = yield* Artifact.fromProjectBundle(projectBundle);

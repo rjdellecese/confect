@@ -1758,9 +1758,11 @@ export const make = (
     Effect.service,
     Effect.map((httpClient): Service => {
       const request = Client.make(
-        options?.baseUrl === undefined
-          ? "https://api.convex.dev/v1"
-          : Client.normalizeBaseUrl(options.baseUrl),
+        Client.normalizeBaseUrl(
+          options?.baseUrl === undefined
+            ? "https://api.convex.dev/v1"
+            : options.baseUrl,
+        ),
         (baseUrl) =>
           ManagementApi.make(
             Client.authorize(httpClient, baseUrl, "Bearer", token),

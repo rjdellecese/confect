@@ -1,3 +1,4 @@
+import * as Source from "../Source.ts";
 import * as Array from "effect/Array";
 import * as Bytes from "effect/Bytes";
 import * as Effect from "effect/Effect";
@@ -26,7 +27,10 @@ const ModifiedOutputErrorTypeId =
  */
 export class ModifiedOutputError extends Schema.TaggedError<ModifiedOutputError>()(
   "ModifiedOutputError",
-  { absoluteFilePath: Schema.String, manifestFilePath: Schema.String },
+  {
+    absoluteFilePath: Source.FileSystemPath,
+    manifestFilePath: Source.FileSystemPath,
+  },
 ) {
   readonly [ModifiedOutputErrorTypeId] = ModifiedOutputErrorTypeId;
   static is(value: unknown): value is ModifiedOutputError {
@@ -51,7 +55,7 @@ const InvalidManifestErrorTypeId =
  */
 export class InvalidManifestError extends Schema.TaggedError<InvalidManifestError>()(
   "InvalidManifestError",
-  { manifestFilePath: Schema.String },
+  { manifestFilePath: Source.FileSystemPath },
 ) {
   readonly [InvalidManifestErrorTypeId] = InvalidManifestErrorTypeId;
   static is(value: unknown): value is InvalidManifestError {
@@ -65,7 +69,7 @@ export class InvalidManifestError extends Schema.TaggedError<InvalidManifestErro
   }
 }
 
-const ModulePath = Schema.String.check(
+const ModulePath = Source.LogicalModulePath.check(
   Schema.isPattern(/^(?!\/|[A-Za-z]:|.*\\|(?:.*\/)?\.\.?(?:\/|$)).+\.ts$/u),
 );
 
@@ -74,13 +78,17 @@ const ModulePath = Schema.String.check(
  */
 export const isModulePath = Schema.is(ModulePath);
 
+/**
+ * @internal
+ */
+export const OutputDigest = Schema.String.check(
+  Schema.isPattern(/^[a-f0-9]{64}$/u),
+).pipe(Schema.brand("@confect/compiler/OutputDigest"));
+
 const Manifest = Schema.fromJsonString(
   Schema.Struct({
     format: Schema.Literal("@confect/compiler/2"),
-    files: Schema.Record(
-      ModulePath,
-      Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u)),
-    ),
+    files: Schema.Record(ModulePath, OutputDigest),
   }),
 );
 
@@ -92,13 +100,16 @@ interface OutputManifest {
 /**
  * @internal
  */
-export type InstalledFiles = HashMap.HashMap<string, string>;
+export type InstalledFiles = HashMap.HashMap<
+  Source.LogicalModulePath,
+  typeof OutputDigest.Type
+>;
 
 /**
  * @internal
  */
 export const digest = Effect.fnUntraced(function* (
-  logicalModulePath: string,
+  logicalModulePath: Source.LogicalModulePath,
   contents: Uint8Array | string,
 ) {
   const crypto = yield* WebCrypto.WebCrypto;
@@ -113,7 +124,7 @@ export const digest = Effect.fnUntraced(function* (
   const checksum = yield* Effect.promise(() =>
     crypto.subtle.digest("SHA-256", bytes),
   );
-  return Hex.encode(new Uint8Array(checksum));
+  return OutputDigest.make(Hex.encode(new Uint8Array(checksum)));
 });
 
 /**
@@ -121,8 +132,8 @@ export const digest = Effect.fnUntraced(function* (
  */
 export const verify = Effect.fn("OutputManifest.verify")(function* (
   { absoluteFilePath, logicalModulePath }: ConvexModule.FileOrigin,
-  expectedDigest: string,
-  manifestFilePath: string,
+  expectedDigest: typeof OutputDigest.Type,
+  manifestFilePath: Source.FileSystemPath,
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
   const contents = yield* fileSystem.readFile(absoluteFilePath);
@@ -138,13 +149,15 @@ export const verify = Effect.fn("OutputManifest.verify")(function* (
  * @internal
  */
 export const filePath = (path: Path.Path, confectDirectory: string) =>
-  path.join(confectDirectory, "_generated", ".confect-outputs.json");
+  Source.FileSystemPath.make(
+    path.join(confectDirectory, "_generated", ".confect-outputs.json"),
+  );
 
 /**
  * @internal
  */
 export const encode = (
-  manifestFilePath: string,
+  manifestFilePath: Source.FileSystemPath,
   installedFiles: InstalledFiles,
 ) =>
   Schema.encodeEffect(Manifest)({
@@ -170,7 +183,7 @@ export const encode = (
  * @internal
  */
 export const read = Effect.fn("OutputManifest.read")(function* (
-  manifestFilePath: string,
+  manifestFilePath: Source.FileSystemPath,
 ): Effect.fn.Return<
   OutputManifest,
   InvalidManifestError | PlatformError.PlatformError,

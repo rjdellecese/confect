@@ -3,39 +3,48 @@ import * as Data from "effect/Data";
 import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
 import * as Record from "effect/Record";
+import * as Schema from "effect/Schema";
+import * as DefinitionGraph from "./DefinitionGraph";
 import * as String from "effect/String";
 import type * as Artifact from "../Artifact";
+
+/**
+ * @internal
+ */
+export const ComponentPath = Schema.String.pipe(
+  Schema.brand("@confect/bundle/ComponentPath"),
+);
 
 type Contents = Artifact.Contents;
 type Definition = Contents["definition"];
 type Module = Contents["modules"][number];
 type Component = Pick<Contents, "definition" | "modules"> & {
-  readonly definitionPath: string;
+  readonly definitionPath: Artifact.DefinitionPath;
 };
 
 const componentsFromContents = (
   contents: Contents,
 ): ReadonlyArray<Component> => [
   {
-    definitionPath: "",
+    definitionPath: DefinitionGraph.rootPath,
     definition: contents.definition,
     modules: contents.modules,
   },
   ...contents.components,
 ];
 
-const indexBy = <Value>(
+const indexBy = <Value, Key extends string>(
   values: ReadonlyArray<Value>,
-  key: (value: Value) => string,
+  key: (value: Value) => Key,
 ) =>
   Record.fromEntries(
     Array.map(values, (value) => [key(value), value] as const),
   );
 
-const pairsBy = <Value>(
+const pairsBy = <Value, Key extends string>(
   previous: ReadonlyArray<Value>,
   next: ReadonlyArray<Value>,
-  key: (value: Value) => string,
+  key: (value: Value) => Key,
 ) => {
   const previousByKey = indexBy(previous, key);
   const nextByKey = indexBy(next, key);
@@ -166,8 +175,8 @@ const externalPackages = (
 
 const mountLimit = 1024;
 interface Instance {
-  readonly componentPath: string;
-  readonly definitionPath: string;
+  readonly componentPath: Artifact.ComponentPath;
+  readonly definitionPath: Artifact.DefinitionPath;
 }
 
 const expandMounts = (components: ReadonlyArray<Component>) => {
@@ -176,7 +185,12 @@ const expandMounts = (components: ReadonlyArray<Component>) => {
     byPath[instance.definitionPath].definition.mounts;
   const levels = Array.unfold(
     {
-      parents: [{ componentPath: "", definitionPath: "" }],
+      parents: [
+        {
+          componentPath: ComponentPath.make(""),
+          definitionPath: DefinitionGraph.rootPath,
+        },
+      ],
       remaining: mountLimit,
     },
     ({ parents, remaining }) => {
@@ -196,10 +210,11 @@ const expandMounts = (components: ReadonlyArray<Component>) => {
       }
       const children = Array.flatMap(parents, (parent) =>
         Array.map(mounts(parent), ({ name, definitionPath }) => ({
-          componentPath:
+          componentPath: ComponentPath.make(
             parent.componentPath === ""
               ? name
               : `${parent.componentPath}/${name}`,
+          ),
           definitionPath,
         })),
       );

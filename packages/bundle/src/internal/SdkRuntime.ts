@@ -1,3 +1,4 @@
+import * as CompilerSource from "@confect/compiler/Source";
 import * as ConfectApp from "@confect/compiler/ConfectApp";
 import type * as ConvexApp from "@confect/compiler/ConvexApp";
 import * as Array from "effect/Array";
@@ -11,8 +12,8 @@ import type * as Esbuild from "esbuild";
  * @internal
  */
 export interface Source {
-  readonly sourceText: string;
-  readonly absoluteFilePath: string;
+  readonly sourceText: CompilerSource.SourceText;
+  readonly absoluteFilePath: CompilerSource.FileSystemPath;
 }
 
 const analyze = (
@@ -56,7 +57,7 @@ const isFileSpecifier = (
 const sourceRuntime = (
   { path, runtimeImports }: ConvexApp.ConvexApp,
   packaged: boolean,
-  sdkDirectory: string,
+  sdkDirectory: CompilerSource.FileSystemPath,
   source: Source,
 ) =>
   Result.gen(function* () {
@@ -174,7 +175,9 @@ export const make = (
   sdkResolveDirectory: string,
 ): SdkRuntime => {
   const { path } = convexApp;
-  const sdkDirectory = path.join(physicalFunctionsDirectory, "_generated");
+  const sdkDirectory = CompilerSource.FileSystemPath.make(
+    path.join(physicalFunctionsDirectory, "_generated"),
+  );
   const packagedModel = (target: string) =>
     packaged && target === path.join(sdkDirectory, "dataModel.js");
   const sdkPlugin: Esbuild.Plugin = {

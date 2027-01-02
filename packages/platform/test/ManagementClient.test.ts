@@ -1,3 +1,12 @@
+import * as TimestampMillis from "@confect/platform/TimestampMillis";
+import {
+  ProjectName,
+  PreviewDeploymentIdentifier,
+  DeploymentUrl,
+  DeployKeyName,
+  DeviceName,
+  ProposedTeamName,
+} from "@confect/platform";
 import type { ManagementApi } from "@confect/platform";
 import * as ManagementClient from "@confect/platform/ManagementClient";
 import * as PlatformError from "@confect/platform/PlatformError";
@@ -261,14 +270,17 @@ it.effect(
 const project = {
   id: ProjectId.ProjectId.make(7),
   slug: ProjectSlug.ProjectSlug.make("project-a"),
-  name: "Project A",
+  name: ProjectName.ProjectName.make("Project A"),
   teamId: TeamId.TeamId.make(17),
   teamSlug: TeamSlug.TeamSlug.make("team-a"),
-  createTime: 100,
+  createTime: TimestampMillis.TimestampMillis.make(100),
   tags: ["billing"],
 } satisfies ManagementApi.ProjectResponse;
 
-const previewIdentifier = "confect-0123456789abcdef0123456789abcdef";
+const previewIdentifier =
+  PreviewDeploymentIdentifier.PreviewDeploymentIdentifier.make(
+    "confect-0123456789abcdef0123456789abcdef",
+  );
 const previewDeployment = {
   kind: "cloud",
   id: DeploymentId.DeploymentId.make(32),
@@ -280,9 +292,11 @@ const previewDeployment = {
   ),
   deploymentType: "preview",
   region: "aws-eu-west-1",
-  deploymentUrl: "https://happy-otter-123.eu-west-1.convex.cloud",
+  deploymentUrl: DeploymentUrl.DeploymentUrl.make(
+    "https://happy-otter-123.eu-west-1.convex.cloud",
+  ),
   class: "s16",
-  createTime: 100,
+  createTime: TimestampMillis.TimestampMillis.make(100),
   isDefault: false,
 } satisfies ManagementClient.CloudDeployment;
 
@@ -322,7 +336,7 @@ it.effect(
       expect(deployment.reference).toBe(`preview/${previewIdentifier}`);
       expect(deployment.deploymentUrl).toBe(previewDeployment.deploymentUrl);
       const { deployKey } = yield* client.createDeployKey(deployment.name, {
-        name: "test-release",
+        name: DeployKeyName.DeployKeyName.make("test-release"),
         allowedActions: ["deployment:deploy"],
       });
       expect(Redacted.value(deployKey)).toBe(privateDetail);
@@ -427,7 +441,10 @@ it.effect.each([
         Promise.resolve(new Response(null, { status: 400 })),
       );
       const client = yield* connect(fetch);
-      const options = { name: "release", expiresAt };
+      const options = {
+        name: DeployKeyName.DeployKeyName.make("release"),
+        expiresAt,
+      };
       const failures = yield* Effect.all(
         [
           Effect.flip(
@@ -580,7 +597,7 @@ it.effect(
       );
       const key = yield* Effect.flip(
         client.createDeployKey(previewDeployment.name, {
-          name: "release",
+          name: DeployKeyName.DeployKeyName.make("release"),
           // @ts-expect-error The newer backup action is only for reads.
           allowedActions: ["deployment:backups:configureSchedule"],
         }),
@@ -672,10 +689,10 @@ it.effect(
         name: DeploymentName.DeploymentName.make("local-dev"),
         projectId: project.id,
         deploymentType: "dev",
-        createTime: 1,
+        createTime: TimestampMillis.TimestampMillis.make(1),
         creator: MemberId.MemberId.make(42),
         port: 3210,
-        deviceName: "laptop",
+        deviceName: DeviceName.DeviceName.make("laptop"),
         isActive: true,
       } satisfies ManagementApi.PlatformDeploymentResponse;
       const fetch = vi
@@ -756,7 +773,9 @@ it.effect.each(["", "bad token", "bad\nheader"])(
       );
       const client = yield* connect(fetch);
       const failure = yield* Effect.flip(
-        client.createDeployKey(previewDeployment.name, { name: "release" }),
+        client.createDeployKey(previewDeployment.name, {
+          name: DeployKeyName.DeployKeyName.make("release"),
+        }),
       );
       expect(PlatformError.InvalidResponse.is(failure)).toBe(true);
       expect(fetch).toHaveBeenCalledTimes(1);
@@ -855,7 +874,7 @@ it.effect(
         id: project.id,
         name: project.name,
         slug: project.slug,
-        deletedAt: 200,
+        deletedAt: TimestampMillis.TimestampMillis.make(200),
         recoverableUntil: 300,
       } satisfies ManagementApi.DeletedProject;
       const pages: Record<string, ReadonlyArray<unknown>> = {
@@ -958,13 +977,13 @@ it.effect(
       const key = yield* client.createDeployKey(
         DeploymentName.DeploymentName.make("test-deployment"),
         {
-          name: "ci",
+          name: DeployKeyName.DeployKeyName.make("ci"),
         },
       );
       const preview = yield* client.createPreviewDeployKey(
         ProjectId.ProjectId.make(7),
         {
-          name: "preview",
+          name: DeployKeyName.DeployKeyName.make("preview"),
         },
       );
       const personal = yield* client.createPersonalAccessToken({ name: "ci" });
@@ -1003,7 +1022,7 @@ it.effect(
         personal.accessToken,
         team.accessToken,
       ]) {
-        expect(Redacted.value(secret)).toBe(privateDetail);
+        expect(Redacted.value<string>(secret)).toBe(privateDetail);
         expect(Inspectable.toStringUnknown(secret)).not.toContain(
           privateDetail,
         );
@@ -1317,14 +1336,16 @@ it.effect.each([
     const client = yield* connect(fetch);
     const { delays, skipDelays } = yield* ClockStub.recordDelays;
     yield* client
-      .createProject(project.teamId, { projectName: "project" })
+      .createProject(project.teamId, {
+        projectName: ProjectName.ProjectName.make("project"),
+      })
       .pipe(skipDelays, Effect.flip);
     yield* client
       .createDeployment(project.id, { type: "dev" })
       .pipe(skipDelays, Effect.flip);
     yield* client
       .createDeployKey(DeploymentName.DeploymentName.make("happy-otter-123"), {
-        name: "ci",
+        name: DeployKeyName.DeployKeyName.make("ci"),
       })
       .pipe(skipDelays, Effect.flip);
     expect(fetch).toHaveBeenCalledTimes(3);
@@ -1340,7 +1361,9 @@ const attemptsByOperation = {
   createProject: {
     attempts: sentOnce,
     run: (client) =>
-      client.createProject(project.teamId, { projectName: "project" }),
+      client.createProject(project.teamId, {
+        projectName: ProjectName.ProjectName.make("project"),
+      }),
   },
   getProject: {
     attempts: retriedTwice,
@@ -1348,7 +1371,10 @@ const attemptsByOperation = {
   },
   updateProject: {
     attempts: retriedTwice,
-    run: (client) => client.updateProject(project.id, { name: "renamed" }),
+    run: (client) =>
+      client.updateProject(project.id, {
+        name: ProjectName.ProjectName.make("renamed"),
+      }),
   },
   listProjects: {
     attempts: retriedTwice,
@@ -1437,7 +1463,10 @@ const attemptsByOperation = {
   },
   createDeployKey: {
     attempts: sentOnce,
-    run: (client) => client.createDeployKey(otterDeployment, { name: "ci" }),
+    run: (client) =>
+      client.createDeployKey(otterDeployment, {
+        name: DeployKeyName.DeployKeyName.make("ci"),
+      }),
   },
   listDeployKeys: {
     attempts: retriedTwice,
@@ -1450,7 +1479,9 @@ const attemptsByOperation = {
   createPreviewDeployKey: {
     attempts: sentOnce,
     run: (client) =>
-      client.createPreviewDeployKey(project.id, { name: "preview" }),
+      client.createPreviewDeployKey(project.id, {
+        name: DeployKeyName.DeployKeyName.make("preview"),
+      }),
   },
   listPreviewDeployKeys: {
     attempts: retriedTwice,
@@ -1512,7 +1543,10 @@ const attemptsByOperation = {
   createTeam: {
     attempts: sentOnce,
     run: (client) =>
-      client.createTeam({ name: "team", defaultRegion: "aws-us-east-1" }),
+      client.createTeam({
+        name: ProposedTeamName.ProposedTeamName.make("team"),
+        defaultRegion: "aws-us-east-1",
+      }),
   },
   createTeamAccessToken: {
     attempts: sentOnce,
@@ -1864,7 +1898,7 @@ it.effect(
         withoutRetries,
       );
       const createTeam = client.createTeam({
-        name: "team",
+        name: ProposedTeamName.ProposedTeamName.make("team"),
         defaultRegion: "aws-us-east-1",
       });
       const createToken = client.createTeamAccessToken(project.teamId);
@@ -2109,7 +2143,10 @@ it.effect(
         ),
       );
       const error = yield* client
-        .createTeam({ name: "team", defaultRegion: "aws-us-east-1" })
+        .createTeam({
+          name: ProposedTeamName.ProposedTeamName.make("team"),
+          defaultRegion: "aws-us-east-1",
+        })
         .pipe(Effect.flip);
       expect(error).toBeInstanceOf(PlatformError.InvalidTeamConfiguration);
       expect(error).toMatchObject({ status: 400 });
@@ -2126,7 +2163,10 @@ it.effect.each([400, 403, 500])(
         Promise.resolve(new Response(privateDetail, { status })),
       );
       const team = yield* client
-        .createTeam({ name: "team", defaultRegion: "aws-us-east-1" })
+        .createTeam({
+          name: ProposedTeamName.ProposedTeamName.make("team"),
+          defaultRegion: "aws-us-east-1",
+        })
         .pipe(Effect.flip);
       expect(team).toMatchObject({
         operation: "createTeam",
@@ -2152,7 +2192,9 @@ it.effect.each([400, 403, 500])(
               : "InternalServerError",
       });
       const projectError = yield* client
-        .createProject(TeamId.TeamId.make(17), { projectName: "project" })
+        .createProject(TeamId.TeamId.make(17), {
+          projectName: ProjectName.ProjectName.make("project"),
+        })
         .pipe(Effect.flip);
       expect(projectError).toMatchObject({
         operation: "createProject",
@@ -2262,9 +2304,12 @@ const checkManagementRequestTypes = (client: ManagementClient.Service) => {
   const teamSlug = TeamSlug.TeamSlug.make("team");
   const projectSlug = ProjectSlug.ProjectSlug.make("project");
   const reference = DeploymentReference.DeploymentReference.make("staging");
+  expectTypeOf<ManagementApi.DeployKey>().not.toExtend<ManagementApi.AccessToken>();
+  expectTypeOf<ManagementApi.ProjectName>().not.toExtend<ManagementApi.DeployKeyName>();
+  expectTypeOf<ManagementApi.PreviewDeploymentIdentifier>().not.toExtend<ManagementApi.DeploymentReference>();
   const tokenRequest = client.createTeamAccessToken(teamId);
   expectTypeOf<Effect.Success<typeof tokenRequest>>().toEqualTypeOf<{
-    readonly accessToken: Redacted.Redacted<string>;
+    readonly accessToken: Redacted.Redacted<ManagementApi.AccessToken>;
     readonly tokenType: string;
   }>();
   expectTypeOf<Effect.Error<typeof tokenRequest>>().toEqualTypeOf<
@@ -2329,32 +2374,35 @@ const checkManagementRequestTypes = (client: ManagementClient.Service) => {
   void client.updateProject(projectId, { slug: "renamed" });
   // @ts-expect-error Selecting a project for creation requires a body.
   void client.createProject(teamId);
-  void client.createProject(teamId, { projectName: "project", tags: ["a"] });
+  void client.createProject(teamId, {
+    projectName: ProjectName.ProjectName.make("project"),
+    tags: ["a"],
+  });
   // @ts-expect-error Omitting `tags` already leaves a new project untagged.
   void client.createProject(teamId, { projectName: "project", tags: null });
   void client.createDeployKey(deploymentName, {
-    name: "ci",
+    name: DeployKeyName.DeployKeyName.make("ci"),
     // @ts-expect-error Unknown scopes may appear in metadata but aren't accepted in writes.
     allowedActions: ["deployment:future-read-action"],
   });
   void client.createProject(teamId, {
-    projectName: "project",
+    projectName: ProjectName.ProjectName.make("project"),
     // @ts-expect-error Provisioning accepts only deployment types known to the SDK.
     deploymentType: "other",
   });
   void client.createProject(teamId, {
-    projectName: "project",
+    projectName: ProjectName.ProjectName.make("project"),
     deploymentType: "prod",
     deploymentRegion: "aws-eu-west-1",
   });
   void client.createProject(teamId, {
-    projectName: "project",
+    projectName: ProjectName.ProjectName.make("project"),
     // @ts-expect-error Creating a project provisions only a dev or prod deployment.
     deploymentType: "preview",
   });
   // @ts-expect-error A region applies only to a deployment that is provisioned.
   void client.createProject(teamId, {
-    projectName: "project",
+    projectName: ProjectName.ProjectName.make("project"),
     deploymentRegion: "aws-eu-west-1",
   });
   // @ts-expect-error A project name cannot be unset.

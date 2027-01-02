@@ -1,4 +1,4 @@
-import type { Artifact } from "@confect/bundle";
+import { Artifact } from "@confect/bundle";
 import type * as Functions from "@distilled.cloud/convex/unstable/functions";
 import * as Array from "effect/Array";
 import * as HashSet from "effect/HashSet";
@@ -6,7 +6,8 @@ import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
-import type * as Redacted from "effect/Redacted";
+import type * as Push from "./Push";
+import { Source } from "@confect/compiler";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as PushError from "./PushError";
@@ -29,7 +30,7 @@ const moduleConfig = ({
 const definitionConfig = (
   { path, source, sourceMap, dependencies }: Definition,
   modules: Modules,
-  udfServerVersion: string,
+  udfServerVersion: Artifact.Contents["options"]["convexVersion"],
 ) => ({
   definition: { path, source, sourceMap, environment: "isolate" },
   dependencies: [...dependencies],
@@ -50,7 +51,7 @@ const functions = (modules: Modules) =>
 
 const startRequest = (
   { contents: { definition, modules, components, options } }: Artifact.Artifact,
-  adminKey: Redacted.Redacted<string>,
+  adminKey: Push.AdminKey,
 ): Functions.StartPushRequest => ({
   adminKey,
   functions: `${options.functionsDirectory}/`,
@@ -85,7 +86,7 @@ const startRequest = (
  */
 export const fromArtifact = (
   artifact: Artifact.Artifact,
-  adminKey: Redacted.Redacted<string>,
+  adminKey: Push.AdminKey,
 ) => {
   const mountName =
     PushError.UnsupportedMountNameError.fields.mountName.literal;
@@ -98,23 +99,26 @@ export const fromArtifact = (
 };
 
 const SchemaIds = Schema.Record(
-  Schema.String,
-  Schema.NullOr(Schema.NonEmptyString),
+  Artifact.ComponentPath,
+  Schema.NullOr(
+    Schema.NonEmptyString.pipe(Schema.brand("@confect/deploy/SchemaId")),
+  ),
 );
-const ComponentIds = Schema.Record(Schema.String, Schema.String);
-const ObjectMap = Schema.Record(
-  Schema.String,
-  Schema.Record(Schema.String, Schema.Unknown),
+const ComponentIds = Schema.Record(
+  Artifact.ComponentPath,
+  Schema.String.pipe(Schema.brand("@confect/deploy/ComponentId")),
 );
+const ObjectFields = Schema.Record(Schema.String, Schema.Unknown);
+const DefinitionPackages = Schema.Record(Artifact.DefinitionPath, ObjectFields);
 const Component = Schema.Struct({
-  definitionPath: Schema.String,
-  componentPath: Schema.String,
-  childComponents: ObjectMap,
+  definitionPath: Artifact.DefinitionPath,
+  componentPath: Artifact.ComponentPath,
+  childComponents: Schema.Record(Source.MountName, ObjectFields),
 });
 const Analysis = Schema.Record(
-  Schema.String,
+  Artifact.DefinitionPath,
   Schema.Struct({
-    functions: ObjectMap,
+    functions: Schema.Record(Artifact.ModulePath, ObjectFields),
     udfConfig: Schema.Struct({ serverVersion: Schema.String }),
     schema: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
   }),
@@ -151,8 +155,8 @@ const matchesInstances = (
   );
   const visit = (
     component: SubmittedComponent,
-    definitionPath: string,
-    componentPath: string,
+    definitionPath: Artifact.DefinitionPath,
+    componentPath: Artifact.ComponentPath,
     instance: unknown,
   ): number => {
     const { definition, modules } = component;
@@ -194,8 +198,9 @@ const matchesInstances = (
       if (count === 0) {
         return 0;
       }
-      const path =
-        componentPath === "" ? mount.name : `${componentPath}/${mount.name}`;
+      const path = Artifact.ComponentPath.make(
+        componentPath === "" ? mount.name : `${componentPath}/${mount.name}`,
+      );
       const mountedCount = visit(
         definitions[mount.definitionPath],
         mount.definitionPath,
@@ -205,7 +210,12 @@ const matchesInstances = (
       return mountedCount === 0 ? 0 : count + mountedCount;
     });
   };
-  const count = visit(contents, "", "", app);
+  const count = visit(
+    contents,
+    Artifact.DefinitionPath.make(""),
+    Artifact.ComponentPath.make(""),
+    app,
+  );
   return count > 0 && count === Record.size(schemaIds);
 };
 
@@ -221,11 +231,11 @@ export const matchesSchemaChange = (
   Schema.is(ComponentIds)(allocatedComponentIds) &&
   matchesInstances(contents, schemaIds, app) &&
   Array.every(Record.keys(allocatedComponentIds), (path) =>
-    Record.has(schemaIds, path),
+    Record.has(schemaIds, Artifact.ComponentPath.make(path)),
   ) &&
   (indexDiffs === undefined ||
     Array.every(Record.keys(indexDiffs), (path) =>
-      Record.has(schemaIds, path),
+      Record.has(schemaIds, Artifact.ComponentPath.make(path)),
     ));
 
 const StartBody = Schema.fromJsonString(Schema.Unknown);
@@ -264,13 +274,16 @@ export const matchesStart = (
       ? externalDepsId !== null
       : !Schema.is(Schema.NonEmptyString)(externalDepsId)) ||
     !Schema.is(Analysis)(analysis) ||
-    !Schema.is(ObjectMap)(componentDefinitionPackages) ||
+    !Schema.is(DefinitionPackages)(componentDefinitionPackages) ||
     !Schema.is(Component)(app) ||
     !matchesSchemaChange(contents, schemaChange, app)
   ) {
     return false;
   }
-  const matchesDefinition = (definitionPath: string, modules: Modules) => {
+  const matchesDefinition = (
+    definitionPath: Artifact.DefinitionPath,
+    modules: Modules,
+  ) => {
     const entries = Array.filter(
       modules,
       ({ role }) => role !== "schema" && role !== "chunk",
@@ -288,7 +301,7 @@ export const matchesStart = (
   return (
     Record.size(analysis) === contents.components.length + 1 &&
     Record.size(componentDefinitionPackages) === Record.size(analysis) &&
-    matchesDefinition("", contents.modules) &&
+    matchesDefinition(Artifact.DefinitionPath.make(""), contents.modules) &&
     Array.every(contents.components, (component) =>
       matchesDefinition(component.definitionPath, component.modules),
     )
@@ -301,14 +314,14 @@ const SchemaStatus = Schema.Union([
   Schema.Struct({ type: Schema.Literal("raceDetected") }),
   Schema.Struct({
     type: Schema.Literal("failed"),
-    componentPath: Schema.String,
+    componentPath: Artifact.ComponentPath,
     error: Schema.String,
-    tableName: Schema.NullOr(Schema.String),
+    tableName: Schema.NullOr(Source.TableName),
   }),
   Schema.Struct({
     type: Schema.Literal("inProgress"),
     components: Schema.Record(
-      Schema.String,
+      Artifact.ComponentPath,
       Schema.Struct({
         schemaValidationComplete: Schema.Boolean,
         indexesComplete: IndexCount,
@@ -360,7 +373,7 @@ export const matchesFinish = (
 ) =>
   Schema.is(SchemaIds)(schemaIds) &&
   Schema.is(ComponentIds)(allocatedComponentIds) &&
-  Schema.is(ObjectMap)(componentDefinitionPackages) &&
+  Schema.is(DefinitionPackages)(componentDefinitionPackages) &&
   matchesInstances(contents, schemaIds, app, componentDiffs) &&
   Array.every(Record.keys(componentDefinitionPackages), (path) =>
     Record.has(definitionDiffs, path),
@@ -373,7 +386,7 @@ export const matchesFinish = (
   Array.every(
     Record.keys(componentDiffs),
     (path) =>
-      Record.has(schemaIds, path) ||
+      Record.has(schemaIds, Artifact.ComponentPath.make(path)) ||
       (componentDiffs[path]?.diffType.type === "unmount" &&
         componentDiffs[path].moduleDiff.added.length === 0),
   );

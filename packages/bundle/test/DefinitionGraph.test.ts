@@ -3,7 +3,18 @@ import * as Array from "effect/Array";
 import * as HashSet from "effect/HashSet";
 import * as Record from "effect/Record";
 import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import * as DefinitionGraph from "../src/internal/DefinitionGraph";
+
+const Dependencies = Schema.Record(
+  DefinitionGraph.DefinitionPath,
+  Schema.Array(DefinitionGraph.DefinitionPath),
+);
+const checkCycles = (input: typeof Dependencies.Encoded) =>
+  Schema.decodeResult(Dependencies)(input).pipe(
+    Result.getOrThrow,
+    DefinitionGraph.checkCycles,
+  );
 
 const definitionPaths = Array.makeBy(2000, (index) => `local/${index}`);
 const chain = Record.fromEntries(
@@ -15,13 +26,13 @@ const chain = Record.fromEntries(
 );
 
 it("finishes a deep chain without exhausting the call stack", () => {
-  const finished = Result.getOrThrow(DefinitionGraph.checkCycles(chain));
+  const finished = Result.getOrThrow(checkCycles(chain));
   expect(HashSet.size(finished)).toBe(definitionPaths.length);
 });
 
 it("reports the full path to a deep back edge", () => {
   const repeated = definitionPaths[1000];
-  const failure = DefinitionGraph.checkCycles({
+  const failure = checkCycles({
     ...chain,
     [Array.lastNonEmpty(definitionPaths)]: [repeated],
   }).pipe(Result.flip, Result.getOrThrow);
@@ -31,7 +42,7 @@ it("reports the full path to a deep back edge", () => {
 
 it("accepts shared dependencies across siblings and roots", () => {
   const finished = Result.getOrThrow(
-    DefinitionGraph.checkCycles({
+    checkCycles({
       A: ["B", "C"],
       B: ["D"],
       C: ["D"],
@@ -43,7 +54,7 @@ it("accepts shared dependencies across siblings and roots", () => {
 });
 
 it("reports the first cycle in root and dependency order with its prefix", () => {
-  const failure = DefinitionGraph.checkCycles({
+  const failure = checkCycles({
     A: ["leaf", "B", "Alternative"],
     "0other": ["0other"],
     Alternative: ["Alternative"],

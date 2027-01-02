@@ -1,6 +1,5 @@
-import type { Source } from "@confect/compiler";
 import type * as Compiler from "@confect/compiler";
-import { ConfectApp } from "@confect/compiler";
+import { ConfectApp, Source } from "@confect/compiler";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, expectTypeOf, it, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -10,19 +9,23 @@ import * as Schema from "effect/Schema";
 import * as Evaluation from "../src/internal/Evaluation";
 import * as Inspection from "../src/internal/Inspection";
 
-const groupSpec = {
-  role: "spec",
-  absoluteFilePath: "/app/confect/jobs.spec.ts",
-  logicalModulePath: "confect/jobs.spec.ts",
-  exportName: "default",
-} as const;
+const groupSpec = Result.getOrThrow(
+  Schema.decodeResult(Source.Spec)({
+    role: "spec",
+    absoluteFilePath: "/app/confect/jobs.spec.ts",
+    logicalModulePath: "confect/jobs.spec.ts",
+    exportName: "default",
+  }),
+);
 
-const tableSource = {
-  role: "table",
-  absoluteFilePath: "/app/confect/tables/items.ts",
-  logicalModulePath: "confect/tables/items.ts",
-  exportName: "default",
-} as const;
+const tableSource = Result.getOrThrow(
+  Schema.decodeResult(Source.Table)({
+    role: "table",
+    absoluteFilePath: "/app/confect/tables/items.ts",
+    logicalModulePath: "confect/tables/items.ts",
+    exportName: "default",
+  }),
+);
 
 const declarationKind = Match.type<Evaluation.Declaration>().pipe(
   Match.discriminatorsExhaustive("role")({
@@ -336,11 +339,11 @@ it.effect(
   "checks roles even when the same logical path fits both declaration shapes",
   () =>
     Effect.gen(function* () {
-      const tableWithSpecSuffix = {
+      const tableWithSpecSuffix = yield* Schema.decodeEffect(Source.Table)({
         ...tableSource,
         absoluteFilePath: "/app/confect/tables/jobs.spec.ts",
         logicalModulePath: "confect/tables/jobs.spec.ts",
-      } as const;
+      });
       const groupDeclaration = {
         role: "spec",
         logicalModulePath: tableWithSpecSuffix.logicalModulePath,

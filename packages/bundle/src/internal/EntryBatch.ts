@@ -1,3 +1,5 @@
+import * as BundleFile from "./BundleFile";
+import * as Source from "@confect/compiler/Source";
 import type * as ConvexModules from "@confect/compiler/ConvexModules";
 import * as Array from "effect/Array";
 import * as Data from "effect/Data";
@@ -22,9 +24,9 @@ const EntryPointErrorTypeId = "~@confect/bundle/Bundle/EntryPointError";
 export class EntryPointError extends Schema.TaggedError<EntryPointError>()(
   "EntryPointError",
   {
-    path: Schema.String,
-    expectedSource: Schema.String,
-    actualSource: Schema.UndefinedOr(Schema.String),
+    path: BundleFile.ModulePath,
+    expectedSource: Source.FileSystemPath,
+    actualSource: Schema.UndefinedOr(Source.FileSystemPath),
   },
 ) {
   readonly [EntryPointErrorTypeId] = EntryPointErrorTypeId;
@@ -46,9 +48,9 @@ const EntryExportsErrorTypeId = "~@confect/bundle/Bundle/EntryExportsError";
 export class EntryExportsError extends Schema.TaggedError<EntryExportsError>()(
   "EntryExportsError",
   {
-    path: Schema.String,
-    missing: Schema.Array(Schema.String),
-    unexpected: Schema.Array(Schema.String),
+    path: BundleFile.ModulePath,
+    missing: Schema.Array(Source.ExportName),
+    unexpected: Schema.Array(Source.ExportName),
   },
 ) {
   readonly [EntryExportsErrorTypeId] = EntryExportsErrorTypeId;
@@ -72,8 +74,8 @@ const UnexpectedChunkErrorTypeId =
 export class UnexpectedChunkError extends Schema.TaggedError<UnexpectedChunkError>()(
   "UnexpectedChunkError",
   {
-    path: Schema.String,
-    entryPoints: Schema.NonEmptyArray(Schema.String),
+    path: BundleFile.ModulePath,
+    entryPoints: Schema.NonEmptyArray(Source.FileSystemPath),
   },
 ) {
   readonly [UnexpectedChunkErrorTypeId] = UnexpectedChunkErrorTypeId;
@@ -95,8 +97,12 @@ type Runtime = RenderedEntry["runtime"];
  * @internal
  */
 export type Entry = {
-  readonly absoluteFilePath: string;
-  readonly exportNames: ReadonlyArray<string> | undefined;
+  readonly absoluteFilePath: Source.FileSystemPath;
+  readonly exportNames:
+    | ReadonlyArray<
+        Source.FunctionName | "default" | "experimental_reuseContext"
+      >
+    | undefined;
   readonly allowAdditionalExports?: true;
 } & (
   | EntryIdentity
@@ -125,7 +131,7 @@ const EntryBatch = Data.taggedEnum<EntryBatch>();
 /**
  * @internal
  */
-export const definition = (absoluteFilePath: string) =>
+export const definition = (absoluteFilePath: Source.FileSystemPath) =>
   EntryBatch.Standalone({
     entries: [
       {
@@ -285,25 +291,29 @@ export const outputIdentities = (
     physicalPath,
     functionsDirectory,
   }: VirtualModules.VirtualModules,
-  outputs: Esbuild.Metafile["outputs"],
+  outputs: Readonly<
+    Record<BundleFile.ModulePath, Esbuild.Metafile["outputs"][string]>
+  >,
 ) =>
   Result.gen(function* () {
     const { path, outputDirectories } = convexApp;
     const { packageRoot } = outputDirectories;
-    const entriesByPath = Record.fromIterableBy<Entry, string>(
+    const entriesByPath = Record.fromIterableBy<Entry, BundleFile.ModulePath>(
       batch.entries,
       (entry) => {
         if (entry.role === "definition") {
-          return "convex.config.js";
+          return BundleFile.ModulePath.make("convex.config.js");
         }
         const relativePath = path.relative(
           functionsDirectory,
           entry.absoluteFilePath,
         );
-        return String.replace(
-          Array.join(String.split(relativePath, path.sep), "/"),
-          /\.[cm]?[jt]sx?$/u,
-          ".js",
+        return BundleFile.ModulePath.make(
+          String.replace(
+            Array.join(String.split(relativePath, path.sep), "/"),
+            /\.[cm]?[jt]sx?$/u,
+            ".js",
+          ),
         );
       },
     );
@@ -313,7 +323,9 @@ export const outputIdentities = (
       const actualSource =
         metadata?.entryPoint === undefined
           ? undefined
-          : path.resolve(packageRoot, metadata.entryPoint);
+          : Source.FileSystemPath.make(
+              path.resolve(packageRoot, metadata.entryPoint),
+            );
       if (actualSource !== expectedSource) {
         return yield* Result.fail(
           EntryPointError.make({
@@ -335,8 +347,10 @@ export const outputIdentities = (
         return yield* Result.fail(
           EntryExportsError.make({
             path: modulePath,
-            missing,
-            unexpected,
+            missing: Array.map(missing, (name) => Source.ExportName.make(name)),
+            unexpected: Array.map(unexpected, (name) =>
+              Source.ExportName.make(name),
+            ),
           }),
         );
       }

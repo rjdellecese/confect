@@ -9,7 +9,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import * as Project from "../Project";
-import type * as Source from "../Source";
+import * as Source from "../Source";
 import * as ComponentMounts from "./ComponentMounts";
 import * as ConfigImport from "./ConfigImport";
 import * as Evaluation from "./Evaluation";
@@ -55,7 +55,7 @@ export class DuplicateDocumentAliasError extends Schema.TaggedError<DuplicateDoc
   "DuplicateDocumentAliasError",
   {
     documentAlias: Schema.String,
-    tableNames: Schema.NonEmptyArray(Schema.String),
+    tableNames: Schema.NonEmptyArray(Source.TableName),
   },
 ) {
   readonly [DuplicateDocumentAliasErrorTypeId] =
@@ -75,9 +75,9 @@ export class DuplicateDocumentAliasError extends Schema.TaggedError<DuplicateDoc
  * @category Models
  */
 export interface HelperModule {
-  readonly absoluteFilePath: string;
-  readonly logicalModulePath: string;
-  readonly sourceText: string;
+  readonly absoluteFilePath: Source.FileSystemPath;
+  readonly logicalModulePath: Source.LogicalModulePath;
+  readonly sourceText: Source.SourceText;
   /**
    * @internal
    */
@@ -90,8 +90,8 @@ export interface HelperModule {
  * @category Models
  */
 export interface ComponentMount {
-  readonly name: string;
-  readonly componentDefinitionPath: string;
+  readonly name: Source.MountName;
+  readonly componentDefinitionPath: Source.FileSystemPath;
 }
 
 class BootstrapProto {
@@ -102,11 +102,11 @@ class BootstrapProto {
  * @internal
  */
 export interface DefinitionModule {
-  readonly sourceText: string | undefined;
+  readonly sourceText: Source.SourceText | undefined;
   readonly usesNode: boolean;
   readonly imports: ReadonlyArray<{
-    readonly moduleSpecifier: string;
-    readonly absoluteFilePath: string;
+    readonly moduleSpecifier: Source.ModuleSpecifier;
+    readonly absoluteFilePath: Source.FileSystemPath;
     readonly urlSuffix: string;
     readonly kind: "module" | "component" | "unsupportedComponent";
   }>;
@@ -161,14 +161,17 @@ export interface Bootstrap<
         readonly childImports: ReadonlyArray<ConfigImport.ConfigImport>;
       }
     | undefined;
-  readonly definitionModules: HashMap.HashMap<string, DefinitionModule>;
+  readonly definitionModules: HashMap.HashMap<
+    Source.FileSystemPath,
+    DefinitionModule
+  >;
   readonly childDefinitions: ReadonlyArray<{
-    readonly absoluteFilePath: string;
+    readonly absoluteFilePath: Source.FileSystemPath;
     readonly mounts: ReadonlyArray<ComponentMount>;
   }>;
   readonly helperModules: ReadonlyArray<HelperModule>;
   readonly sdkSources: Overlay.Overlay;
-  readonly dependencyPaths: ReadonlyArray<string>;
+  readonly dependencyPaths: ReadonlyArray<Source.FileSystemPath>;
 }
 
 const onlyValidationInputsChanged = (
@@ -222,8 +225,12 @@ export const fromProject = Effect.fn("Bootstrap.fromProject")(function* <
     target === "Conventional"
       ? {}
       : {
-          [path.join(sdkDirectory, "api.js")]: virtualSdk.api,
-          [path.join(sdkDirectory, "server.js")]: virtualSdk.server,
+          [path.join(sdkDirectory, "api.js")]: Source.SourceText.make(
+            virtualSdk.api,
+          ),
+          [path.join(sdkDirectory, "server.js")]: Source.SourceText.make(
+            virtualSdk.server,
+          ),
         };
   const graph = yield* ModuleGraph.fromSources(
     project,
@@ -370,7 +377,7 @@ export const inspectDeclarations = Effect.fn("Bootstrap.inspectDeclarations")(
 const validationSources = (
   project: Project.Project,
   revision: WatchBatch.Revision | undefined,
-  refsFilePath: string,
+  refsFilePath: Source.FileSystemPath,
   applicationDefinitionDependencyPaths: ReadonlyArray<string>,
 ): Evaluation.ValidationSources => {
   const complete = Evaluation.ValidationSources.Complete({
@@ -407,9 +414,9 @@ const validationSources = (
     ({ imported }) => imported,
   );
   const visit = (
-    visited: HashSet.HashSet<string>,
-    filePath: string,
-  ): HashSet.HashSet<string> => {
+    visited: HashSet.HashSet<Source.FileSystemPath>,
+    filePath: Source.FileSystemPath,
+  ): HashSet.HashSet<Source.FileSystemPath> => {
     if (HashSet.has(visited, filePath)) {
       return visited;
     }
@@ -421,7 +428,7 @@ const validationSources = (
   };
   const affectedPaths = Array.reduce(
     revision.changedPaths,
-    HashSet.empty<string>(),
+    HashSet.empty<Source.FileSystemPath>(),
     visit,
   );
   const affected = (source: Source.Source) =>
@@ -492,7 +499,7 @@ export const evaluate = Effect.fn("Bootstrap.evaluate")(function* ({
     graph.refsFilePath,
     dependencyPaths,
   );
-  const applicationPaths = (paths: ReadonlyArray<string>) =>
+  const applicationPaths = (paths: ReadonlyArray<Source.FileSystemPath>) =>
     Array.filter(
       paths,
       (filePath) => !Record.has(graph.virtualSources, filePath),

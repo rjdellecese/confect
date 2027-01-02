@@ -136,6 +136,13 @@ type WithSelection<T, Selected = Selection> = {
  * @category Models
  */
 export type DataSyncPage = typeof SyncResponse.DataSyncResponse.Type;
+
+/**
+ * A signed 64-bit data sync timestamp in nanoseconds.
+ *
+ * @category Models
+ */
+export type SyncTimestamp = DataSyncPage["values"][number]["ts"];
 /**
  * Progress of one active data sync, with the revision timestamp
  * `status.syncedTs` as a `bigint`. Convex considers a sync active for three
@@ -258,7 +265,7 @@ const redactUrl = (url: string | null | undefined) =>
 
 type LogStreamOutput<T> = {
   [K in keyof T]: K extends LogStreamCredential | "hmacSecret"
-    ? Exclude<T[K], string> | Secret
+    ? Exclude<T[K], string> | Redacted.Redacted<Extract<T[K], string>>
     : T[K];
 };
 /**
@@ -1006,11 +1013,8 @@ export const make = (
   HttpClient.HttpClient.pipe(
     Effect.service,
     Effect.map((httpClient): Service => {
-      const address = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(nameOrUrl)
-        ? `https://${nameOrUrl}.convex.cloud`
-        : Client.normalizeBaseUrl(nameOrUrl);
       const request = Client.make(
-        address === undefined ? undefined : `${address}/api/v1`,
+        Client.deploymentBaseUrl(nameOrUrl),
         (baseUrl) =>
           DeploymentApi.make(
             Client.authorize(httpClient, baseUrl, "Convex", token),

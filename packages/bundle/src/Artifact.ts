@@ -13,6 +13,8 @@ import * as Hex from "effect/encoding/Hex";
 import type * as ProjectBundle from "./ProjectBundle";
 import * as ArtifactContents from "./internal/ArtifactContents";
 import * as ArtifactDiff from "./internal/ArtifactDiff";
+import * as DefinitionGraph from "./internal/DefinitionGraph";
+import * as BundleFile from "./internal/BundleFile";
 
 const InvalidArtifactErrorTypeId =
   "~@confect/bundle/Artifact/InvalidArtifactError";
@@ -110,7 +112,75 @@ export interface Contents extends Schema.Schema.Type<
   typeof ArtifactContents.Contents
 > {}
 
+/**
+ * Schema for the lowercase SHA-256 digest of canonical artifact contents.
+ *
+ * @category Schemas
+ */
+export const Digest = Schema.String.check(
+  Schema.isPattern(/^[a-f0-9]{64}$/u),
+).pipe(Schema.brand("@confect/bundle/Digest"));
+
+/**
+ * The lowercase SHA-256 digest of canonical artifact contents.
+ *
+ * @category Models
+ */
+export type Digest = typeof Digest.Type;
+
+/**
+ * The unvalidated fields inside the v1 envelope. This shape does not establish
+ * a digest or a valid module graph. Use {@link decode} on the original bytes to
+ * obtain a checked artifact.
+ *
+ * @category Models
+ */
+export type EncodedContents = typeof ArtifactContents.Contents.Encoded;
+
+/**
+ * A module path in the deployment protocol. Checking the string alone does not
+ * establish membership in an artifact.
+ *
+ * @category Schemas
+ */
+export const ModulePath = BundleFile.ModulePath;
+
+/**
+ * A definition identifier in the deployment protocol, including the root.
+ *
+ * @category Schemas
+ */
+export const DefinitionPath = DefinitionGraph.DefinitionPath;
+
+/**
+ * A component instance path in the deployment protocol, including the root.
+ *
+ * @category Schemas
+ */
+export const ComponentPath = ArtifactDiff.ComponentPath;
+
 const ArtifactBrand = "~@confect/bundle/Artifact";
+/**
+ * Identifies a bundled module within a single definition.
+ *
+ * @category Models
+ */
+export type ModulePath = Contents["modules"][number]["path"];
+
+/**
+ * A component definition identifier, or the empty string for the root.
+ *
+ * @category Models
+ */
+export type DefinitionPath = Contents["components"][number]["definitionPath"];
+
+/**
+ * The chain of mount names from the root to one component instance.
+ *
+ * @category Models
+ */
+export type ComponentPath = typeof ArtifactDiff.ComponentPath.Type;
+
 const ArtifactTypeId = Symbol.for(ArtifactBrand);
 const issuer = Symbol();
 
@@ -124,7 +194,7 @@ class ArtifactProto extends ArtifactPayload implements Artifact {
   readonly #issued: boolean;
   constructor(
     contents: Contents,
-    readonly digest: string,
+    readonly digest: Digest,
     source: typeof issuer,
   ) {
     super();
@@ -153,12 +223,12 @@ class ArtifactProto extends ArtifactPayload implements Artifact {
  */
 export interface Artifact extends ArtifactPayload {
   readonly [ArtifactBrand]: void;
-  readonly digest: string;
+  readonly digest: Digest;
 }
 
 const Envelope = Schema.fromJsonString(
   Schema.Struct({
-    digest: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u)),
+    digest: Digest,
     contents: Schema.Unknown,
   }),
 );
@@ -183,7 +253,10 @@ const canonical = Effect.fnUntraced(function* (input: unknown) {
   const checksum = yield* Effect.promise(() =>
     crypto.subtle.digest("SHA-256", bytes),
   );
-  return { contents, digest: Hex.encode(new Uint8Array(checksum)) };
+  return {
+    contents,
+    digest: Digest.make(Hex.encode(new Uint8Array(checksum))),
+  };
 });
 
 const verify = Effect.fnUntraced(function* ({
@@ -191,7 +264,7 @@ const verify = Effect.fnUntraced(function* ({
   digest,
 }: {
   readonly contents: Contents;
-  readonly digest: string;
+  readonly digest: Digest;
 }) {
   const section = ArtifactContents.validate(contents);
   if (section !== undefined) {
@@ -395,9 +468,9 @@ export type FileChange<Metadata> = Data.TaggedEnum<{
  *
  * @category Models
  */
-export type DefinitionChange = { readonly definitionPath: string } & FileChange<
-  Pick<Contents["definition"], "dependencies" | "mounts">
->;
+export type DefinitionChange = {
+  readonly definitionPath: DefinitionPath;
+} & FileChange<Pick<Contents["definition"], "dependencies" | "mounts">>;
 
 /**
  * A change to one entry point or shared chunk within a definition. Metadata
@@ -408,8 +481,8 @@ export type DefinitionChange = { readonly definitionPath: string } & FileChange<
  * @category Models
  */
 export type ModuleChange = {
-  readonly definitionPath: string;
-  readonly modulePath: string;
+  readonly definitionPath: DefinitionPath;
+  readonly modulePath: ModulePath;
 } & FileChange<ModuleMetadata>;
 
 type ModuleMetadata<Module = Contents["modules"][number]> =
@@ -424,12 +497,18 @@ type ModuleMetadata<Module = Contents["modules"][number]> =
  * @category Models
  */
 export type MountChange = Data.TaggedEnum<{
-  Added: { readonly componentPath: string; readonly definitionPath: string };
-  Removed: { readonly componentPath: string; readonly definitionPath: string };
+  Added: {
+    readonly componentPath: ComponentPath;
+    readonly definitionPath: DefinitionPath;
+  };
+  Removed: {
+    readonly componentPath: ComponentPath;
+    readonly definitionPath: DefinitionPath;
+  };
   Retargeted: {
-    readonly componentPath: string;
-    readonly previousDefinitionPath: string;
-    readonly nextDefinitionPath: string;
+    readonly componentPath: ComponentPath;
+    readonly previousDefinitionPath: DefinitionPath;
+    readonly nextDefinitionPath: DefinitionPath;
   };
 }>;
 
@@ -482,8 +561,8 @@ export type ExternalPackageChange = Data.TaggedEnum<{
  * @category Models
  */
 export interface Diff {
-  readonly previousDigest: string;
-  readonly nextDigest: string;
+  readonly previousDigest: Digest;
+  readonly nextDigest: Digest;
   readonly definitions: ReadonlyArray<DefinitionChange>;
   readonly modules: ReadonlyArray<ModuleChange>;
   readonly mounts: MountDiff;

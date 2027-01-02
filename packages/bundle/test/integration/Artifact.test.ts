@@ -243,7 +243,10 @@ last\`
               decoded.contents.modules,
               (module) =>
                 module.runtime === "Node" &&
-                Array.contains(module.externalPackages, "required"),
+                Array.some(
+                  module.externalPackages,
+                  (name) => name === "required",
+                ),
             ),
           ).toBe(Array.contains(expected, "required@1.0.0"));
           expect(
@@ -270,7 +273,7 @@ last\`
                 (pin) =>
                   pin.name === "peer" &&
                   !pin.imported &&
-                  Array.contains(pin.dependencies, "optional"),
+                  Array.some(pin.dependencies, (name) => name === "optional"),
               ),
             ).toBe(true);
           }

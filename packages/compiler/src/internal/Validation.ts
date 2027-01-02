@@ -26,7 +26,7 @@ const RefsLoadErrorTypeId = "~@confect/compiler/ConfectApp/RefsLoadError";
 export class RefsLoadError extends Schema.TaggedError<RefsLoadError>()(
   "RefsLoadError",
   {
-    refsFilePath: Schema.String,
+    refsFilePath: Source.FileSystemPath,
     cause: Schema.String,
   },
 ) {
@@ -50,7 +50,7 @@ export class InvalidMiddlewareError extends Schema.TaggedError<InvalidMiddleware
   "InvalidMiddlewareError",
   {
     groupSpec: Source.Spec,
-    middlewareKey: Schema.String,
+    middlewareKey: Source.MiddlewareKey,
     cause: Schema.String,
   },
 ) {
@@ -138,10 +138,10 @@ export class RegistrationError extends Schema.TaggedError<RegistrationError>()(
   "RegistrationError",
   {
     groupImpl: Source.Impl,
-    missingFunctionNames: Schema.Array(Schema.String),
-    extraFunctionNames: Schema.Array(Schema.String),
-    missingMiddlewareKeys: Schema.Array(Schema.String),
-    extraMiddlewareKeys: Schema.Array(Schema.String),
+    missingFunctionNames: Schema.Array(Source.FunctionName),
+    extraFunctionNames: Schema.Array(Source.FunctionName),
+    missingMiddlewareKeys: Schema.Array(Source.MiddlewareKey),
+    extraMiddlewareKeys: Schema.Array(Source.MiddlewareKey),
   },
 ) {
   readonly [RegistrationErrorTypeId] = RegistrationErrorTypeId;
@@ -168,7 +168,7 @@ export const Failure = Schema.Union([
 /**
  * @internal
  */
-export const loadRefs = (refsFilePath: string) =>
+export const loadRefs = (refsFilePath: Source.FileSystemPath) =>
   Effect.tryPromise({
     try: (): Promise<object> => import(Overlay.specifier(refsFilePath)),
     catch: (cause) =>
@@ -185,10 +185,12 @@ const importModule = (absoluteFilePath: string) =>
 const checkRegistrations = (
   groupImpl: typeof Source.Impl.Type,
   spec: GroupSpec.AnyWithProps,
-  registeredFunctionNames: ReadonlyArray<string>,
-  registeredMiddlewareKeys: ReadonlyArray<string>,
+  registeredFunctionNames: ReadonlyArray<Source.FunctionName>,
+  registeredMiddlewareKeys: ReadonlyArray<Source.MiddlewareKey>,
 ) => {
-  const expectedFunctionNames = Record.keys(spec.functions);
+  const expectedFunctionNames = Array.map(Record.keys(spec.functions), (name) =>
+    Source.FunctionName.make(name),
+  );
   const expectedMiddlewareKeys = Array.dedupe(
     Array.map(
       [
@@ -198,7 +200,7 @@ const checkRegistrations = (
           (functionSpec) => functionSpec.middlewareSpecs,
         ),
       ],
-      ({ key }) => key,
+      ({ key }) => Source.MiddlewareKey.make(key),
     ),
   );
   const differences = {
@@ -219,7 +221,7 @@ const checkRegistrations = (
       expectedMiddlewareKeys,
     ),
   };
-  return Array.every(Record.values(differences), Array.isArrayEmpty)
+  return Array.every(Record.values(differences), (names) => names.length === 0)
     ? Effect.void
     : Effect.fail(RegistrationError.make({ groupImpl, ...differences }));
 };
@@ -271,7 +273,7 @@ export const validateGroup = Effect.fn("Validation.validateGroup")(function* (
     groupImpl,
     groupSpec,
   }: {
-    readonly groupName: string;
+    readonly groupName: Source.GroupName;
     readonly groupImpl: typeof Source.Impl.Type;
     readonly groupSpec: typeof Source.Spec.Type;
   },
@@ -280,7 +282,7 @@ export const validateGroup = Effect.fn("Validation.validateGroup")(function* (
     refsFilePath,
   }: {
     readonly refsScope: typeof RefsScope.Type;
-    readonly refsFilePath: string;
+    readonly refsFilePath: Source.FileSystemPath;
   },
 ) {
   const [GroupImpl, Registry, GroupSpec, MiddlewareAttachment] =
@@ -326,7 +328,7 @@ export const validateGroup = Effect.fn("Validation.validateGroup")(function* (
     Effect.mapError((failure) =>
       InvalidMiddlewareError.make({
         groupSpec,
-        middlewareKey: failure.middlewareKey,
+        middlewareKey: Source.MiddlewareKey.make(failure.middlewareKey),
         cause: MiddlewareAttachment.formatValidationError(failure),
       }),
     ),
@@ -368,7 +370,11 @@ export const validateGroup = Effect.fn("Validation.validateGroup")(function* (
   yield* checkRegistrations(
     groupImpl,
     spec,
-    finalized.value.registeredFunctionNames,
-    finalized.value.registeredMiddlewareKeys,
+    Array.map(finalized.value.registeredFunctionNames, (name) =>
+      Source.FunctionName.make(name),
+    ),
+    Array.map(finalized.value.registeredMiddlewareKeys, (key) =>
+      Source.MiddlewareKey.make(key),
+    ),
   );
 });

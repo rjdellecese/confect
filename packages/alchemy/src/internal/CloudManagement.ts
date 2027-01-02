@@ -1,4 +1,7 @@
 import type { ManagementApi, ManagementClient } from "@confect/platform";
+import type { Deployment as Direct } from "@confect/deploy";
+import type { DeploymentIdentifier } from "../Functions";
+import { SiteUrl } from "@confect/platform";
 import * as Effect from "effect/Effect";
 import * as String from "effect/String";
 import * as CloudError from "./CloudError";
@@ -8,7 +11,7 @@ import type * as CloudTarget from "./CloudTarget";
  * @internal
  */
 export const request = <A, E extends { readonly _tag: string }>(
-  operation: string,
+  operation: keyof ManagementClient.Service,
   effect: Effect.Effect<A, E>,
 ) =>
   effect.pipe(
@@ -59,7 +62,7 @@ export const verifyProject = Effect.fnUntraced(function* (
 export const attributes = Effect.fnUntraced(function* (
   deployment: ManagementApi.PlatformDeploymentResponse,
   properties: CloudTarget.Properties,
-  reference: string,
+  reference: ManagementApi.DeploymentReference,
 ) {
   if (
     deployment.kind !== "cloud" ||
@@ -84,7 +87,7 @@ export const attributes = Effect.fnUntraced(function* (
     region: deployment.region,
     reference: deployment.reference,
     url,
-    siteUrl: String.replace(/\.cloud$/u, ".site")(url),
+    siteUrl: SiteUrl.SiteUrl.make(String.replace(/\.cloud$/u, ".site")(url)),
     expiresAt: deployment.expiresAt ?? null,
   } satisfies CloudTarget.Attributes;
 });
@@ -95,8 +98,8 @@ export const attributes = Effect.fnUntraced(function* (
 export const verifyDeployment = Effect.fnUntraced(function* (
   client: ManagementClient.Service,
   target: CloudTarget.Identity,
-  deploymentId: number,
-  origin: string,
+  deploymentId: ManagementApi.DeploymentId | (DeploymentIdentifier & number),
+  origin: Direct.Origin | ManagementApi.DeploymentUrl,
 ) {
   const { tokenId } = yield* verifyProject(client, target);
   const deployment = yield* request(

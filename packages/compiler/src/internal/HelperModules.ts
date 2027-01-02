@@ -4,7 +4,7 @@ import type * as Path from "effect/Path";
 import * as Record from "effect/Record";
 import * as String from "effect/String";
 import type * as Project from "../Project";
-import type * as Source from "../Source";
+import * as Source from "../Source";
 import * as ModulePath from "./ModulePath";
 import type * as WatchBatch from "./WatchBatch";
 
@@ -59,7 +59,7 @@ export default schema;`;
 /**
  * @internal
  */
-export const documentAlias = (tableName: string) =>
+export const documentAlias = (tableName: Source.TableName) =>
   `${Array.join(Array.map(String.split(tableName, "_"), String.capitalize), "")}Doc`;
 
 const docsSource = (tables: Project.Project["tables"]) => `${
@@ -299,7 +299,7 @@ export default spec;`;
 const componentsSource = (
   mounts: ReadonlyArray<{
     readonly name: string;
-    readonly typeSpecifier: string | undefined;
+    readonly typeSpecifier: Source.ModuleSpecifier | undefined;
   }>,
 ) =>
   `import { componentsGeneric } from "convex/server";
@@ -343,17 +343,21 @@ export const fromProject = (
     sourceText: string,
     runtimeApplicationImports: ReadonlyArray<Source.Inspectable> = [],
   ) => {
-    const absoluteFilePath = path.join(helperDirectory, fileName);
+    const absoluteFilePath = Source.FileSystemPath.make(
+      path.join(helperDirectory, fileName),
+    );
     return {
       absoluteFilePath,
-      logicalModulePath: Array.join(
-        String.split(
-          path.relative(project.packageRoot, absoluteFilePath),
-          path.sep,
+      logicalModulePath: Source.LogicalModulePath.make(
+        Array.join(
+          String.split(
+            path.relative(project.packageRoot, absoluteFilePath),
+            path.sep,
+          ),
+          "/",
         ),
-        "/",
       ),
-      sourceText: `${sourceText}\n`,
+      sourceText: Source.SourceText.make(`${sourceText}\n`),
       runtimeApplicationImports,
     };
   };

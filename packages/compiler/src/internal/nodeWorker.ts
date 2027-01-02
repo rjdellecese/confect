@@ -8,6 +8,7 @@ import * as Queue from "effect/Queue";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
+import * as Source from "../Source.ts";
 import * as Evaluation from "./Evaluation.ts";
 import * as ModulePath from "./ModulePath.ts";
 import * as Overlay from "./Overlay.ts";
@@ -37,7 +38,7 @@ const registerHooks = (
       ) {
         const wrapperPath =
           requireWrapperPathByComponentPath[
-            NodeUrl.fileURLToPath(resolved.url)
+            Source.FileSystemPath.make(NodeUrl.fileURLToPath(resolved.url))
           ];
         if (wrapperPath !== undefined) {
           const url = NodeUrl.pathToFileURL(wrapperPath).href;

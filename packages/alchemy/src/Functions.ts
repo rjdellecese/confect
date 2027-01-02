@@ -4,12 +4,14 @@
  */
 import { Artifact } from "@confect/bundle";
 import { Deployment } from "@confect/deploy";
+import * as ResourceName from "./internal/ResourceName";
 import * as Diff from "alchemy/Diff";
 import * as Output from "alchemy/Output";
 import * as Provider from "alchemy/Provider";
 import * as Resource from "alchemy/Resource";
 import * as Stack from "alchemy/Stack";
 import * as Array from "effect/Array";
+import * as Brand from "effect/Brand";
 import * as Context from "effect/Context";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
@@ -52,15 +54,48 @@ export interface DeploymentIdentity {
 }
 
 /**
+ * Constructor for a deployment identifier supplied by the stack, including
+ * self-hosted IDs.
+ *
+ * @category Constructors
+ */
+export const DeploymentIdentifier = Brand.nominal<DeploymentIdentifier>();
+
+/**
+ * A deployment identifier supplied by the stack, including self-hosted IDs.
+ *
+ * @category Models
+ */
+export type DeploymentIdentifier = (string | number) &
+  Brand.Brand<"@confect/alchemy/DeploymentIdentifier">;
+
+/**
+ * Schema for the public revision that triggers a push when configuration
+ * changes.
+ *
+ * @category Schemas
+ */
+export const ConfigurationRevision = Schema.String.pipe(
+  Schema.brand("@confect/alchemy/ConfigurationRevision"),
+);
+
+/**
+ * The public revision that triggers a push when configuration changes.
+ *
+ * @category Models
+ */
+export type ConfigurationRevision = typeof ConfigurationRevision.Type;
+
+/**
  * Public inputs Alchemy records before the push. An invalid URL is discarded
  * rather than written to state.
  *
  * @category Models
  */
 export interface Properties {
-  readonly deploymentId: string | number;
-  readonly origin: string | null;
-  readonly configurationRevision: string;
+  readonly deploymentId: DeploymentIdentifier;
+  readonly origin: Deployment.Origin | null;
+  readonly configurationRevision: ConfigurationRevision;
 }
 
 interface CloudProperties extends Properties {
@@ -74,10 +109,10 @@ interface CloudProperties extends Properties {
  * @category Models
  */
 export interface Receipt {
-  readonly deploymentId: string | number;
-  readonly origin: string;
-  readonly configurationRevision: string;
-  readonly digest: string;
+  readonly deploymentId: DeploymentIdentifier;
+  readonly origin: Deployment.Origin;
+  readonly configurationRevision: ConfigurationRevision;
+  readonly digest: Artifact.Digest;
 }
 
 /**
@@ -109,7 +144,7 @@ const MissingReleaseErrorTypeId =
  */
 export class MissingReleaseError extends Schema.TaggedError<MissingReleaseError>()(
   "MissingReleaseError",
-  { resourceName: Schema.String },
+  { resourceName: ResourceName.ResourceName },
 ) {
   readonly [MissingReleaseErrorTypeId] = MissingReleaseErrorTypeId;
   static is(value: unknown): value is MissingReleaseError {
@@ -130,7 +165,7 @@ const ConflictingReleaseErrorTypeId =
  */
 export class ConflictingReleaseError extends Schema.TaggedError<ConflictingReleaseError>()(
   "ConflictingReleaseError",
-  { resourceName: Schema.String },
+  { resourceName: ResourceName.ResourceName },
 ) {
   readonly [ConflictingReleaseErrorTypeId] = ConflictingReleaseErrorTypeId;
   static is(value: unknown): value is ConflictingReleaseError {
@@ -163,23 +198,26 @@ export class TargetMismatchError extends Schema.TaggedError<TargetMismatchError>
   }
 }
 
-const deploymentOrigin = (url: string): string | null => {
+const deploymentOrigin = (url: string): Deployment.Origin | null => {
   const parsed = URL.parse(url);
   return parsed !== null &&
     (url === parsed.origin || url === `${parsed.origin}/`)
-    ? parsed.origin
+    ? Deployment.Origin.make(parsed.origin)
     : null;
 };
 
 type PrivateRelease =
   | Release
-  | (Cloud.Release & { readonly deploymentFqn: string });
+  | (Cloud.Release & { readonly deploymentFqn: ResourceName.ResourceName });
 
 type Destination = Data.TaggedEnum<{
-  Known: { readonly origin: string; readonly target: Release["target"] };
+  Known: {
+    readonly origin: Deployment.Origin;
+    readonly target: Release["target"];
+  };
   Cloud: {
-    readonly origin: string;
-    readonly deploymentId: number;
+    readonly origin: Deployment.Origin;
+    readonly deploymentId: DeploymentIdentifier & number;
     readonly identity: CloudTarget.Identity;
   };
 }>;
@@ -247,12 +285,34 @@ const isCloud = (
 
 class RegisterRelease extends Context.Service<
   RegisterRelease,
-  (resourceName: string, release: PrivateRelease) => Effect.Effect<void>
+  (
+    resourceName: ResourceName.ResourceName,
+    release: PrivateRelease,
+  ) => Effect.Effect<void>
 >()("@confect/alchemy/Functions/RegisterRelease") {}
+
+const RevisionMapTypeId = "~@confect/alchemy/Functions/RevisionMap";
+
+const revisionFromString = Object.assign(
+  (revision: string) => ConfigurationRevision.make(revision),
+  { [RevisionMapTypeId]: RevisionMapTypeId },
+);
+
+const isRevisionMap = (value: unknown): value is { readonly expr: unknown } =>
+  Output.isExpr(value) &&
+  Output.isApplyExpr(value) &&
+  Predicate.hasProperty(value.f, RevisionMapTypeId) &&
+  value.f[RevisionMapTypeId] === RevisionMapTypeId;
 
 const sameRevision = (first: unknown, second: unknown): boolean => {
   if (first === second) {
     return true;
+  }
+  if (isRevisionMap(first)) {
+    return sameRevision(first.expr, second);
+  }
+  if (isRevisionMap(second)) {
+    return sameRevision(first, second.expr);
   }
   if (
     Output.isLiteralExpr<string>(first) &&
@@ -273,11 +333,11 @@ const sameRevision = (first: unknown, second: unknown): boolean => {
   );
 };
 
-type Releases = Readonly<Record<string, PrivateRelease>>;
+type Releases = Readonly<Record<ResourceName.ResourceName, PrivateRelease>>;
 
 const registerRelease = (
   releases: Releases,
-  resourceName: string,
+  resourceName: ResourceName.ResourceName,
   release: PrivateRelease,
 ): readonly [Result.Result<void, ConflictingReleaseError>, Releases] => {
   if (!Record.has(releases, resourceName)) {
@@ -329,12 +389,19 @@ export const Functions = (
       return yield* Effect.die(TargetMismatchError.make({}));
     }
     const functions = yield* resource(id, {
-      deploymentId: deployment.deploymentId,
+      deploymentId: Output.isOutput(deployment.deploymentId)
+        ? Output.map(deployment.deploymentId, (value) =>
+            DeploymentIdentifier(value),
+          )
+        : DeploymentIdentifier(deployment.deploymentId),
       origin:
         typeof deployment.url === "string"
           ? deploymentOrigin(deployment.url)
           : Output.map(deployment.url, deploymentOrigin),
-      configurationRevision,
+      configurationRevision:
+        typeof configurationRevision === "string"
+          ? revisionFromString(configurationRevision)
+          : Output.map(configurationRevision, revisionFromString),
       ...(cloud !== undefined
         ? {
             cloud: {
@@ -355,7 +422,9 @@ export const Functions = (
       )
     ) {
       return yield* Effect.die(
-        ConflictingReleaseError.make({ resourceName: functions.FQN }),
+        ConflictingReleaseError.make({
+          resourceName: ResourceName.ResourceName.make(functions.FQN),
+        }),
       );
     }
     const register = yield* Effect.serviceOption(RegisterRelease);
@@ -364,12 +433,14 @@ export const Functions = (
         Effect.orDie,
       );
       yield* register.value(
-        functions.FQN,
+        ResourceName.ResourceName.make(functions.FQN),
         isCloud(declaration)
           ? {
               _tag: declaration.release._tag,
               artifact,
-              deploymentFqn: declaration.deployment.FQN,
+              deploymentFqn: ResourceName.ResourceName.make(
+                declaration.deployment.FQN,
+              ),
             }
           : { artifact, target: declaration.release.target },
       );
@@ -433,7 +504,9 @@ export const providers = (): Layer.Layer<Provider.Provider<Functions>> =>
             ).pipe(Effect.flatMap(Effect.fromResult), Effect.orDie),
       ),
     );
-    const lookup = Effect.fnUntraced(function* (resourceName: string) {
+    const lookup = Effect.fnUntraced(function* (
+      resourceName: ResourceName.ResourceName,
+    ) {
       const stack = yield* Stack.CurrentStack;
       if (stack === undefined) {
         return yield* MissingReleaseError.make({ resourceName });
@@ -449,12 +522,12 @@ export const providers = (): Layer.Layer<Provider.Provider<Functions>> =>
 
 const lifecycle = (
   lookup: (
-    resourceName: string,
+    resourceName: ResourceName.ResourceName,
   ) => Effect.Effect<PrivateRelease, MissingReleaseError>,
 ): Layer.Layer<Provider.Provider<Functions>> =>
   Provider.succeed(resource, {
     diff: Effect.fn("Functions.diff")(function* ({ fqn, news, output }) {
-      const release = yield* lookup(fqn);
+      const release = yield* lookup(ResourceName.ResourceName.make(fqn));
       if (Diff.isResolved<Properties | CloudProperties>(news)) {
         yield* Effect.fromResult(resolveDestination(release, news));
       }
@@ -477,7 +550,7 @@ const lifecycle = (
       news,
       session,
     }) {
-      const release = yield* lookup(fqn);
+      const release = yield* lookup(ResourceName.ResourceName.make(fqn));
       const destination = yield* Effect.fromResult(
         resolveDestination(release, news),
       );

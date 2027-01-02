@@ -1,9 +1,11 @@
 import { Deployment } from "@confect/deploy";
-import type { ManagementClient } from "@confect/platform";
+import { DeployKeyName } from "@confect/platform";
+import type { ManagementApi, ManagementClient } from "@confect/platform";
 import * as InstanceId from "alchemy/InstanceId";
 import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Equivalence from "effect/Equivalence";
 import * as Exit from "effect/Exit";
 import * as Redacted from "effect/Redacted";
 import * as String from "effect/String";
@@ -11,7 +13,10 @@ import * as CloudError from "./CloudError";
 import * as CloudManagement from "./CloudManagement";
 import type * as CloudTarget from "./CloudTarget";
 
-const matchesName = (requested: string, actual: string) =>
+const matchesName = (
+  requested: ManagementApi.DeployKeyName,
+  actual: ManagementApi.DeployKeyName,
+) =>
   actual === requested ||
   (String.startsWith(requested)(actual) &&
     /^ \([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\)$/u.test(
@@ -20,7 +25,7 @@ const matchesName = (requested: string, actual: string) =>
 
 const issuedFor = (
   target: CloudTarget.Identity,
-  credential: Redacted.Redacted<string>,
+  credential: Redacted.Redacted<ManagementApi.DeployKey>,
   accessToken: Redacted.Redacted<string>,
   keys: ReadonlyArray<ManagementClient.DeployKey>,
 ) => {
@@ -35,7 +40,10 @@ const issuedFor = (
     extra.length === 0 &&
     grant !== secret &&
     !String.endsWith(`|${secret}`)(grant) &&
-    !Array.some(keys, (key) => key.name === fullKey || key.name === secret)
+    !Array.some(
+      keys,
+      (key) => Equivalence.String(key.name, fullKey) || key.name === secret,
+    )
   );
 };
 
@@ -54,7 +62,9 @@ export const withDeployKey = (
         deploymentId,
         origin,
       );
-      const keyName = `confect-${yield* InstanceId.generateInstanceId()}`;
+      const keyName = DeployKeyName.DeployKeyName.make(
+        `confect-${yield* InstanceId.generateInstanceId()}`,
+      );
       const expiresAt = (yield* Clock.currentTimeMillis) + 60 * 60 * 1000;
       const keys = CloudManagement.request(
         "listDeployKeys",
@@ -91,7 +101,7 @@ export const withDeployKey = (
         Effect.mapError(() => issuanceError),
       );
       const verify = Effect.fnUntraced(function* (
-        deployKey: Redacted.Redacted<string>,
+        deployKey: Redacted.Redacted<ManagementApi.DeployKey>,
       ) {
         const listed = yield* keys;
         const added = Array.filter(listed, (key) =>

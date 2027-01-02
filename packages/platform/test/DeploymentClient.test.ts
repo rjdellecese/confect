@@ -1,3 +1,6 @@
+import * as TimestampMillis from "@confect/platform/TimestampMillis";
+import * as Api from "../src/internal/_generated/DeploymentApi";
+import { SyncCursor } from "@confect/platform";
 import type { DeploymentApi } from "@confect/platform";
 import * as DeploymentClient from "@confect/platform/DeploymentClient";
 import * as PlatformError from "@confect/platform/PlatformError";
@@ -772,7 +775,7 @@ it.effect(
         status: { type: "active" },
         logStreamType: "webhook",
         format: "json",
-        hmacSecret: "secret-hmac",
+        hmacSecret: Api.WebhookSecret.make("secret-hmac"),
         url: "https://test.example/secret-path",
       } satisfies DeploymentApi.LogStreamConfig;
       const streams = [
@@ -1006,6 +1009,31 @@ it.effect(
     }),
 );
 
+it("keeps data sync cursors separate from list cursors without changing wire validation", () => {
+  const pagination = Api.DataSyncResponse.fields.pagination;
+  expectTypeOf<
+    Extract<
+      DeploymentApi.DataSyncResponse["pagination"],
+      { readonly hasMore: true }
+    >["nextCursor"]
+  >().toEqualTypeOf<DeploymentApi.SyncCursor>();
+  expect(Schema.is(pagination)({ hasMore: true, nextCursor: "resume" })).toBe(
+    true,
+  );
+  expect(Schema.is(pagination)({ hasMore: true, nextCursor: "" })).toBe(false);
+  expect(Schema.is(pagination)({ hasMore: true })).toBe(false);
+  expect(Schema.is(pagination)({ hasMore: false, nextCursor: null })).toBe(
+    true,
+  );
+  expect(Schema.is(Api.DataSyncArgs)({ cursor: "" })).toBe(true);
+  expectTypeOf<
+    Extract<
+      DeploymentApi.PaginationMetadata,
+      { readonly hasMore: true }
+    >["nextCursor"]
+  >().toEqualTypeOf<string>();
+});
+
 it.effect(
   "follows empty active-sync pages but returns the data-sync protocol response as one step",
   () =>
@@ -1018,7 +1046,7 @@ it.effect(
           numDocumentsSynced: 1,
           syncedTs: 20,
         },
-        lastUpdated: 21,
+        lastUpdated: TimestampMillis.TimestampMillis.make(21),
       } satisfies DeploymentApi.ActiveDataSync;
       const response = {
         syncId: "abc",
@@ -1053,11 +1081,13 @@ it.effect(
         { ...sync, status: { ...sync.status, syncedTs: 20n } },
       ]);
       const step = yield* client.syncData({
-        cursor: "persistent-cursor",
+        cursor: SyncCursor.SyncCursor.make("persistent-cursor"),
         selection,
       });
       expectTypeOf(step.values[0].value.message).toEqualTypeOf<Schema.Json>();
-      expectTypeOf(step.pagination.nextCursor).toEqualTypeOf<string>();
+      expectTypeOf(
+        step.pagination.nextCursor,
+      ).toEqualTypeOf<DeploymentApi.SyncCursor>();
       expect(step.values[0].value.message).toBe("hello");
       expect(step).toEqual({
         ...response,
@@ -1072,7 +1102,7 @@ it.effect(
       );
       const syncBody = yield* Schema.decodeEffect(Json)(syncText);
       expect(syncBody).toStrictEqual({
-        cursor: "persistent-cursor",
+        cursor: SyncCursor.SyncCursor.make("persistent-cursor"),
         selection: wireSelection,
       });
     }),
@@ -1105,7 +1135,9 @@ it.effect("preserves exact wire ticks only at sync metadata paths", () =>
       );
     const client = yield* connect(fetch);
     const page = yield* client.syncData({});
-    expectTypeOf(page.values[0].ts).toEqualTypeOf<bigint>();
+    expectTypeOf(
+      page.values[0].ts,
+    ).toEqualTypeOf<DeploymentClient.SyncTimestamp>();
     expect(Array.map(page.values, ({ ts }) => ts)).toEqual([
       1_700_000_000_000_000_000n,
       1_700_000_000_000_000_001n,
@@ -1120,12 +1152,17 @@ it.effect("preserves exact wire ticks only at sync metadata paths", () =>
       syncs: [{ status: { syncedTs: 14 } }],
     });
     const active = yield* client.getActiveSync(page.syncId);
-    expectTypeOf(active.lastUpdated).toEqualTypeOf<number>();
+    expectTypeOf(
+      active.lastUpdated,
+    ).toEqualTypeOf<TimestampMillis.TimestampMillis>();
+    expectTypeOf(active.lastUpdated).not.toExtend<DeploymentApi.ProjectId>();
     expect(active.lastUpdated).toBe(1_700_000_000_000);
     if (active.status.type !== "upToDate") {
       return expect.unreachable();
     }
-    expectTypeOf(active.status.syncedTs).toEqualTypeOf<bigint>();
+    expectTypeOf(
+      active.status.syncedTs,
+    ).toEqualTypeOf<DeploymentClient.SyncTimestamp>();
     expect(active.status.syncedTs).toBe(1_700_000_000_000_000_001n);
     const listed = yield* client.listActiveSyncs();
     expect(listed.syncs).toEqual([active]);

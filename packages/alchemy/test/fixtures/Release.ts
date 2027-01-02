@@ -8,7 +8,7 @@ import { vi } from "vitest";
 
 const Json = Schema.fromJsonString(Schema.Unknown);
 export const artifact = Effect.fnUntraced(function* (revision: number) {
-  const contents: Artifact.Contents = {
+  const contents: Artifact.EncodedContents = {
     version: 1,
     options: {
       functionsDirectory: "convex",

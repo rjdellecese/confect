@@ -1,3 +1,4 @@
+import * as Source from "@confect/compiler/Source";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -12,30 +13,6 @@ import * as Schema from "effect/Schema";
 import * as SemVer from "effect/SemVer";
 import * as String from "effect/String";
 import type * as Esbuild from "esbuild";
-
-const ExternalManifestErrorTypeId =
-  "~@confect/bundle/Bundle/ExternalManifestError";
-
-/**
- * Direct bundling couldn't read the app's package declarations or determine an
- * installed package's exact version and peer or optional dependencies.
- *
- * @category Errors
- */
-export class ExternalManifestError extends Schema.TaggedError<ExternalManifestError>()(
-  "ExternalManifestError",
-  { packageName: Schema.NullOr(Schema.String) },
-) {
-  readonly [ExternalManifestErrorTypeId] = ExternalManifestErrorTypeId;
-  static is(value: unknown): value is ExternalManifestError {
-    return Predicate.hasProperty(value, ExternalManifestErrorTypeId);
-  }
-  override get message() {
-    return this.packageName === null
-      ? "Check dependency declarations in the app's package.json."
-      : `Check the installed version and dependencies of ${this.packageName}.`;
-  }
-}
 
 const nodeBuiltins = HashSet.fromIterable(
   String.split(
@@ -73,14 +50,38 @@ export const Name = Schema.String.check(
     (name) =>
       name !== "convex" && name !== "node_modules" && name.length <= 214,
   ),
-);
+).pipe(Schema.brand("@confect/bundle/PackageName"));
 
 /**
  * @internal
  */
 export const Version = Schema.String.check(
   Schema.makeFilter((version) => Result.isSuccess(SemVer.parse(version))),
-);
+).pipe(Schema.brand("@confect/bundle/PackageVersion"));
+
+const ExternalManifestErrorTypeId =
+  "~@confect/bundle/Bundle/ExternalManifestError";
+
+/**
+ * Direct bundling couldn't read the app's package declarations or determine an
+ * installed package's exact version and peer or optional dependencies.
+ *
+ * @category Errors
+ */
+export class ExternalManifestError extends Schema.TaggedError<ExternalManifestError>()(
+  "ExternalManifestError",
+  { packageName: Schema.NullOr(Name) },
+) {
+  readonly [ExternalManifestErrorTypeId] = ExternalManifestErrorTypeId;
+  static is(value: unknown): value is ExternalManifestError {
+    return Predicate.hasProperty(value, ExternalManifestErrorTypeId);
+  }
+  override get message() {
+    return this.packageName === null
+      ? "Check dependency declarations in the app's package.json."
+      : `Check the installed version and dependencies of ${this.packageName}.`;
+  }
+}
 
 /**
  * @internal
@@ -148,9 +149,11 @@ const eligibleNames = (app: typeof App.Type, allowed: ReadonlyArray<string>) =>
  * @internal
  */
 export interface Candidates {
-  readonly directories: Readonly<Record<string, string>>;
+  readonly directories: Readonly<
+    Record<typeof Name.Type, Source.FileSystemPath>
+  >;
   readonly plugins: ReadonlyArray<Esbuild.Plugin>;
-  readonly referenced: Effect.Effect<ReadonlyArray<string>>;
+  readonly referenced: Effect.Effect<ReadonlyArray<typeof Name.Type>>;
 }
 
 /**
@@ -179,7 +182,7 @@ export const fromProject = Effect.fn("ExternalPackage.fromProject")(function* (
   const app = yield* fileSystem
     .readFileString(path.join(packageRoot, "package.json"))
     .pipe(Effect.flatMap(Schema.decodeEffect(App)), Effect.mapError(invalid));
-  const directory = (location: string, name: string) =>
+  const directory = (location: string, name: typeof Name.Type) =>
     fileSystem.realPath(path.join(location, "node_modules", name)).pipe(
       Effect.catchIf(
         (error) => error.reason._tag === "NotFound",
@@ -194,7 +197,9 @@ export const fromProject = Effect.fn("ExternalPackage.fromProject")(function* (
         path.join(packageRoot, "node_modules", name, "package.json"),
       );
       return Effect.map(directory(packageRoot, name), (resolved) =>
-        resolved === undefined ? [] : [[name, resolved] as const],
+        resolved === undefined
+          ? []
+          : [[name, Source.FileSystemPath.make(resolved)] as const],
       );
     },
     { concurrency: 1 },
@@ -203,12 +208,12 @@ export const fromProject = Effect.fn("ExternalPackage.fromProject")(function* (
   if (Record.size(directories) === 0) {
     return empty;
   }
-  const references = yield* Queue.unbounded<string>();
+  const references = yield* Queue.unbounded<typeof Name.Type>();
   const context = yield* Effect.context<never>();
   const runPluginEffect = Effect.runPromiseWith(context);
   const resolve = (
     location: string,
-    name: string,
+    name: typeof Name.Type,
   ): Effect.Effect<string | undefined, ExternalManifestError> =>
     Effect.gen(function* () {
       const resolved = yield* directory(location, name);
@@ -269,8 +274,8 @@ export const pins = Effect.fn("ExternalPackage.pins")(function* ({
   const namesFromImports = yield* referenced;
   const imported = HashSet.fromIterable(namesFromImports);
   const collect = (
-    names: ReadonlyArray<string>,
-    visited: HashSet.HashSet<string>,
+    names: ReadonlyArray<typeof Name.Type>,
+    visited: HashSet.HashSet<typeof Name.Type>,
   ): Effect.Effect<ReadonlyArray<typeof Pin.Type>, ExternalManifestError> =>
     Effect.gen(function* () {
       if (names.length === 0) {
@@ -294,7 +299,9 @@ export const pins = Effect.fn("ExternalPackage.pins")(function* ({
                   ...manifest.peerDependencies,
                   ...manifest.optionalDependencies,
                 }),
-                (dependency) => Record.has(directories, dependency),
+                (dependency): dependency is typeof Name.Type =>
+                  Schema.is(Name)(dependency) &&
+                  Record.has(directories, dependency),
               ),
               String.Order,
             );

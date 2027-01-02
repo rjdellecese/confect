@@ -1,3 +1,4 @@
+import * as Source from "@confect/compiler/Source";
 import * as ConvexApp from "@confect/compiler/ConvexApp";
 import type * as ConvexModules from "@confect/compiler/ConvexModules";
 import * as Array from "effect/Array";
@@ -10,10 +11,10 @@ import * as String from "effect/String";
 import type * as Esbuild from "esbuild";
 
 interface VirtualModule {
-  readonly sourceText: string;
+  readonly sourceText: Source.SourceText;
   readonly localImports: ReadonlyArray<{
-    readonly moduleSpecifier: string;
-    readonly absoluteFilePath: string;
+    readonly moduleSpecifier: Source.ModuleSpecifier;
+    readonly absoluteFilePath: Source.FileSystemPath;
     readonly urlSuffix: string;
   }>;
 }
@@ -26,8 +27,8 @@ export const nodeDependencyError = (
   requirement: ConvexApp.NodeDependencyError["requirement"],
 ): Esbuild.OnLoadResult => {
   const error = ConvexApp.NodeDependencyError.make({
-    rootFilePath: absoluteFilePath,
-    absoluteFilePath,
+    rootFilePath: Source.FileSystemPath.make(absoluteFilePath),
+    absoluteFilePath: Source.FileSystemPath.make(absoluteFilePath),
     requirement,
   });
   return { errors: [{ text: error.message }] };
@@ -38,8 +39,8 @@ export const nodeDependencyError = (
  */
 export interface VirtualModules {
   readonly convexApp: ConvexApp.ConvexApp;
-  readonly functionsDirectory: string;
-  readonly physicalPath: (absoluteFilePath: string) => string;
+  readonly functionsDirectory: Source.FunctionsDirectory;
+  readonly physicalPath: (absoluteFilePath: string) => Source.FileSystemPath;
   readonly plugins: (
     runtime: ConvexModules.RenderedModule["runtime"],
   ) => ReadonlyArray<Esbuild.Plugin>;
@@ -72,9 +73,11 @@ export const fromConvexApp = (
   const { outputDirectories, runtimeImports, path } = convexApp;
   const { physicalConfectDirectory, confectDirectory } = outputDirectories;
   const physicalPath: VirtualModules["physicalPath"] = (absoluteFilePath) =>
-    path.resolve(
-      physicalConfectDirectory,
-      path.relative(confectDirectory, absoluteFilePath),
+    Source.FileSystemPath.make(
+      path.resolve(
+        physicalConfectDirectory,
+        path.relative(confectDirectory, absoluteFilePath),
+      ),
     );
   const plugin = (
     runtime: ConvexModules.RenderedModule["runtime"],
@@ -128,13 +131,13 @@ export const fromConvexApp = (
           },
         ] as const,
     );
-    const generatedModules = HashMap.fromIterable<string, VirtualModule>([
-      ...helpers,
-      ...wrappers,
-    ]);
+    const generatedModules = HashMap.fromIterable<
+      Source.FileSystemPath,
+      VirtualModule
+    >([...helpers, ...wrappers]);
     const helperModules = HashMap.fromIterable(helpers);
     const byFilePath = HashMap.union(applicationModules, generatedModules);
-    const isVirtual = (filePath: string) =>
+    const isVirtual = (filePath: Source.FileSystemPath) =>
       HashMap.has(generatedModules, filePath) ||
       HashMap.get(checkedModules, filePath).pipe(
         Option.exists((module) => module.virtual),
@@ -146,7 +149,8 @@ export const fromConvexApp = (
         build.onResolve(
           { filter: /.*/ },
           ({ path: specifier, pluginData, ...options }) => {
-            const { kind, importer } = options;
+            const { kind } = options;
+            const importer = Source.FileSystemPath.make(options.importer);
             if (pluginData === resolvingPackage) {
               return undefined;
             }
@@ -176,7 +180,12 @@ export const fromConvexApp = (
                 /(?:\.[jt]s)?$/u,
                 ".ts",
               );
-              if (HashMap.has(helperModules, generatedPath)) {
+              if (
+                HashMap.has(
+                  helperModules,
+                  Source.FileSystemPath.make(generatedPath),
+                )
+              ) {
                 return { path: generatedPath };
               }
               if (
@@ -239,34 +248,32 @@ export const fromConvexApp = (
             );
           },
         );
-        build.onLoad(
-          { filter: /.*/, namespace: "file" },
-          ({ path: filePath }) => {
-            if (!isVirtual(filePath)) {
-              observeDependency(filePath);
-            }
-            const checked = HashMap.get(checkedModules, filePath).pipe(
-              Option.getOrUndefined,
-            );
-            if (
-              runtime === "Convex" &&
-              checked?.applicationSourceText !== undefined &&
-              checked.nodeRequirement !== undefined
-            ) {
-              return nodeDependencyError(filePath, checked.nodeRequirement);
-            }
-            return HashMap.get(byFilePath, filePath).pipe(
-              Option.map(({ sourceText }): Esbuild.OnLoadResult => ({
-                contents: sourceText,
-                loader: String.endsWith(filePath, "ts") ? "ts" : "js",
-                resolveDir: isVirtual(filePath)
-                  ? physicalConfectDirectory
-                  : path.dirname(filePath),
-              })),
-              Option.getOrUndefined,
-            );
-          },
-        );
+        build.onLoad({ filter: /.*/, namespace: "file" }, ({ path: file }) => {
+          const filePath = Source.FileSystemPath.make(file);
+          if (!isVirtual(filePath)) {
+            observeDependency(filePath);
+          }
+          const checked = HashMap.get(checkedModules, filePath).pipe(
+            Option.getOrUndefined,
+          );
+          if (
+            runtime === "Convex" &&
+            checked?.applicationSourceText !== undefined &&
+            checked.nodeRequirement !== undefined
+          ) {
+            return nodeDependencyError(filePath, checked.nodeRequirement);
+          }
+          return HashMap.get(byFilePath, filePath).pipe(
+            Option.map(({ sourceText }): Esbuild.OnLoadResult => ({
+              contents: sourceText,
+              loader: String.endsWith(filePath, "ts") ? "ts" : "js",
+              resolveDir: isVirtual(filePath)
+                ? physicalConfectDirectory
+                : path.dirname(filePath),
+            })),
+            Option.getOrUndefined,
+          );
+        });
       },
     };
   };

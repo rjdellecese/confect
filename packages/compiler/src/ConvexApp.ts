@@ -31,7 +31,11 @@ const InvalidModulePathErrorTypeId =
  */
 export class InvalidModulePathError extends Schema.TaggedError<InvalidModulePathError>()(
   "InvalidModulePathError",
-  { groupSpec: Source.Spec, groupName: Schema.String, reason: Schema.String },
+  {
+    groupSpec: Source.Spec,
+    groupName: Source.GroupName,
+    reason: Schema.String,
+  },
 ) {
   readonly [InvalidModulePathErrorTypeId] = InvalidModulePathErrorTypeId;
   static is(value: unknown): value is InvalidModulePathError {
@@ -51,7 +55,7 @@ const InvalidFunctionNameErrorTypeId =
  */
 export class InvalidFunctionNameError extends Schema.TaggedError<InvalidFunctionNameError>()(
   "InvalidFunctionNameError",
-  { groupSpec: Source.Spec, functionName: Schema.String },
+  { groupSpec: Source.Spec, functionName: Source.FunctionName },
 ) {
   readonly [InvalidFunctionNameErrorTypeId] = InvalidFunctionNameErrorTypeId;
   static is(value: unknown): value is InvalidFunctionNameError {
@@ -115,7 +119,10 @@ const OutputCollisionErrorTypeId =
  */
 export class OutputCollisionError extends Schema.TaggedError<OutputCollisionError>()(
   "OutputCollisionError",
-  { firstFilePath: Schema.String, secondFilePath: Schema.String },
+  {
+    firstFilePath: Source.FileSystemPath,
+    secondFilePath: Source.FileSystemPath,
+  },
 ) {
   readonly [OutputCollisionErrorTypeId] = OutputCollisionErrorTypeId;
   static is(value: unknown): value is OutputCollisionError {
@@ -135,7 +142,7 @@ const ComponentOwnershipErrorTypeId =
  */
 export class ComponentOwnershipError extends Schema.TaggedError<ComponentOwnershipError>()(
   "ComponentOwnershipError",
-  { groupSpec: Source.Spec, componentDefinitionPath: Schema.String },
+  { groupSpec: Source.Spec, componentDefinitionPath: Source.FileSystemPath },
 ) {
   readonly [ComponentOwnershipErrorTypeId] = ComponentOwnershipErrorTypeId;
   static is(value: unknown): value is ComponentOwnershipError {
@@ -157,8 +164,8 @@ const IncompatibleOutputRootsErrorTypeId =
 export class IncompatibleOutputRootsError extends Schema.TaggedError<IncompatibleOutputRootsError>()(
   "IncompatibleOutputRootsError",
   {
-    physicalFunctionsDirectory: Schema.String,
-    physicalConfectDirectory: Schema.String,
+    physicalFunctionsDirectory: Source.FunctionsDirectory,
+    physicalConfectDirectory: Source.ConfectDirectory,
   },
 ) {
   readonly [IncompatibleOutputRootsErrorTypeId] =
@@ -199,12 +206,12 @@ export interface ConvexApp extends ConvexAppProto {
   /**
    * @internal
    */
-  readonly nodeSourcePaths: HashSet.HashSet<string>;
+  readonly nodeSourcePaths: HashSet.HashSet<Source.FileSystemPath>;
   readonly modules: ReadonlyArray<ConvexModule.ConvexModule>;
   readonly applicationDefinitionSource: ConfectApp.ConfectApp["applicationDefinitionSource"];
   readonly componentMounts: ConfectApp.ConfectApp["componentMounts"];
   readonly helperModules: ConfectApp.ConfectApp["helperModules"];
-  readonly dependencyPaths: ReadonlyArray<string>;
+  readonly dependencyPaths: ReadonlyArray<Source.FileSystemPath>;
   readonly actionOnlySpecsWithContextReuse: ReadonlyArray<
     typeof Source.Spec.Type
   >;

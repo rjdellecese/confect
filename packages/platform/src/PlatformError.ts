@@ -571,14 +571,17 @@ const InvalidTeamConfigurationTypeId =
  * **Example** (Recovering from an invalid team name)
  *
  * ```ts
- * import { ManagementClient } from "@confect/platform";
+ * import { ManagementClient, ProposedTeamName } from "@confect/platform";
  * import * as Effect from "effect/Effect";
  *
  * const tryCreateTeam = (name: string) =>
  *   Effect.gen(function* () {
  *     const client = yield* ManagementClient.ManagementClient;
  *     return yield* client
- *       .createTeam({ name, defaultRegion: "aws-us-east-1" })
+ *       .createTeam({
+ *         name: ProposedTeamName.ProposedTeamName.make(name),
+ *         defaultRegion: "aws-us-east-1",
+ *       })
  *       .pipe(
  *         Effect.map((team) => team.slug),
  *         Effect.catchTag("InvalidTeamConfiguration", () =>
