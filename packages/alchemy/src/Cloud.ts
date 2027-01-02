@@ -12,6 +12,7 @@ import {
 } from "@confect/platform";
 import type { ManagementApi } from "@confect/platform";
 import * as Diff from "alchemy/Diff";
+import * as Output from "alchemy/Output";
 import * as Provider from "alchemy/Provider";
 import * as Resource from "alchemy/Resource";
 import * as Stack from "alchemy/Stack";
@@ -199,6 +200,19 @@ const inspectOncePerPlan = (field: "project" | "deployment") => {
   });
 };
 
+const getResourceState = Effect.fnUntraced(function* (
+  stack: Pick<Stack.StackSpec, "name" | "stage">,
+  resourceName: ResourceName.ResourceName,
+) {
+  const state = yield* yield* State.State;
+  const current = yield* state.get({
+    stack: stack.name,
+    stage: stack.stage,
+    fqn: resourceName,
+  });
+  return State.isActionState(current) ? undefined : current;
+});
+
 const inspectInstance = Effect.fnUntraced(function* (
   resourceName: ResourceName.ResourceName,
   instanceId: State.ResourceState["instanceId"],
@@ -212,15 +226,9 @@ const inspectInstance = Effect.fnUntraced(function* (
   if (stack === undefined) {
     return { ...diff, action: "update" } satisfies Diff.Diff;
   }
-  const state = yield* yield* State.State;
-  const current = yield* state.get({
-    stack: stack.name,
-    stage: stack.stage,
-    fqn: resourceName,
-  });
+  const current = yield* getResourceState(stack, resourceName);
   const settled =
     current !== undefined &&
-    !State.isActionState(current) &&
     current.instanceId === instanceId &&
     (current.status === "created" ||
       current.status === "updated" ||
@@ -377,6 +385,44 @@ const inspectDeployment = Effect.fnUntraced(function* (
   } satisfies Diff.Diff;
 });
 
+const isDifferentProjectProducer = Effect.fnUntraced(function* (
+  projectId: unknown,
+  output: CloudTarget.Attributes,
+) {
+  if (
+    !Output.isPropExpr(projectId) ||
+    projectId.identifier !== "projectId" ||
+    !Output.isResourceExpr(projectId.expr) ||
+    projectId.expr.stables !== undefined
+  ) {
+    return false;
+  }
+  const project = projectId.expr.src;
+  const stack = yield* Stack.CurrentStack;
+  if (
+    stack === undefined ||
+    project.Type !== projectResource.Type ||
+    stack.resources[project.FQN] !== project
+  ) {
+    return false;
+  }
+  for (const fqn of [project.FQN, ...(project.FormerFqns ?? [])]) {
+    const checkpoint = yield* getResourceState(
+      stack,
+      ResourceName.ResourceName.make(fqn),
+    );
+    if (
+      checkpoint?.status === "creating" &&
+      checkpoint.resourceType === project.Type &&
+      checkpoint.attr?.projectId === output.projectId &&
+      checkpoint.attr.teamId === output.teamId
+    ) {
+      return false;
+    }
+  }
+  return true;
+});
+
 const deploymentProvider = (client: ManagementClient.Service) => {
   const inspect = inspectOncePerPlan("deployment");
   return Provider.succeed(deploymentResource, {
@@ -395,9 +441,8 @@ const deploymentProvider = (client: ManagementClient.Service) => {
           (Predicate.hasProperty(news, "type") &&
             typeof news.type === "string" &&
             news.type !== output.type) ||
-          (Predicate.hasProperty(news, "projectFqn") &&
-            typeof news.projectFqn === "string" &&
-            news.projectFqn !== olds.projectFqn)
+          (Predicate.hasProperty(news, "projectId") &&
+            (yield* isDifferentProjectProducer(news.projectId, output)))
         ) {
           return { action: "replace" } satisfies Diff.Diff;
         }
