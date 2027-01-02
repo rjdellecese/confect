@@ -415,9 +415,16 @@ const linkedProject = Effect.gen(function* () {
     absolutePath("confect"),
   );
   yield* writeFile(
+    "confect/tables/nested#queue/jobs.ts",
+    `import { Table } from "@confect/core";
+export default Table.make(() => { throw new Error("forced fields"); });`,
+  );
+  yield* writeFile(
     "confect/jobs.spec.ts",
     `import { GroupSpec } from "@confect/core";
 import { Id } from "./_generated/id";
+import jobs from "./_generated/tables/jobs";
+if (jobs.tableName !== "jobs") throw new Error("missing table handle");
 if (!Id("jobs")) throw new Error("missing virtual helper");
 export default GroupSpec.make();`,
   );
@@ -435,6 +442,25 @@ export default GroupImpl.finalize(GroupImpl.make(spec));`,
   );
   NodeAssert.ok(
     !Array.some(app.dependencyPaths, String.includes("_generated")),
+  );
+  yield* writeFile(
+    "confect/jobs.impl.ts",
+    `import spec from "./jobs.spec";
+export const load = () => import("./tables/nested%23queue/jobs");
+export default spec;`,
+  );
+  const dynamicImport = yield* Effect.flip(ConfectApp.fromProject(project));
+  NodeAssert.ok(
+    ConfectApp.StaticImportRequiredError.is(dynamicImport),
+    dynamicImport.message,
+  );
+  NodeAssert.equal(
+    dynamicImport.importerFilePath,
+    absolutePath("src/confect/jobs.impl.ts"),
+  );
+  NodeAssert.equal(
+    dynamicImport.moduleSpecifier,
+    "./tables/nested%23queue/jobs",
   );
 });
 
