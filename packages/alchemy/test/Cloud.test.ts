@@ -57,6 +57,13 @@ const Environment = Resource.Resource<
 
 interface Run {
   readonly project?: string;
+  readonly formerProject?: string;
+  readonly archiveProject?: string;
+  readonly creatingProject?: string;
+  readonly observedProjectName?: string;
+  readonly projectNameAtApply?: string;
+  readonly projectNameRevision?: boolean;
+  readonly renameBetweenReads?: boolean;
   readonly interruption?: {
     readonly started: Deferred.Deferred<void>;
     readonly revoked: (exact: boolean) => void;
@@ -91,12 +98,26 @@ interface Run {
   readonly rejectEnvironment?: boolean;
 }
 
+const seedProjectCheckpoint = Effect.fnUntraced(function* (fqn: string) {
+  const state = yield* yield* State.State;
+  const key = { stack: "Test", stage: "test", fqn };
+  const current = yield* state.get(key);
+  if (
+    current === undefined ||
+    State.isActionState(current) ||
+    current.status !== "created"
+  ) {
+    return yield* Effect.die("Expected a created project");
+  }
+  yield* state.set({ ...key, value: { ...current, status: "creating" } });
+});
+
 const harness = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const dotAlchemy = yield* fileSystem.makeTempDirectoryScoped();
   const previewExpiration = (yield* Clock.currentTimeMillis) + 3_600_000;
   const createProject = vi.fn<(name: string) => void>();
-  const projectId = () => 11 + createProject.mock.calls.length;
+  const projectId = (count = createProject.mock.calls.length) => 11 + count;
   const createDeployment =
     vi.fn<(input: typeof DeploymentInput.Type) => void>();
   const deployment = () => {
@@ -133,6 +154,18 @@ const harness = Effect.gen(function* () {
     const issue = vi.fn<(text: string) => void>();
     const route = vi.fn<(path: string) => void>();
     const beginApply = vi.fn<() => void>();
+    const readProjectName = vi.fn<() => string | undefined>(() =>
+      beginApply.mock.calls.length === 0
+        ? options.observedProjectName
+        : (options.projectNameAtApply ?? options.observedProjectName),
+    );
+    if (options.renameBetweenReads === true) {
+      readProjectName
+        .mockReturnValueOnce(undefined)
+        .mockImplementation(() =>
+          beginApply.mock.calls.length === 0 ? "renamed" : "renamed-again",
+        );
+    }
     const upload = push(
       options.lostFinish === true ? Response.json({}) : undefined,
     );
@@ -186,15 +219,35 @@ const harness = Effect.gen(function* () {
               init?.body === undefined || init.body === null
                 ? undefined
                 : yield* Effect.promise(() => new Response(init.body).json());
-            const project = {
-              id: projectId(),
-              teamId: 8,
-              slug: "notes",
-              teamSlug: "team",
-              name: createProject.mock.lastCall?.[0],
-              createTime: 1,
-              tags: [],
-            };
+            const projects = Array.map(
+              createProject.mock.calls,
+              ([name], index) => ({
+                id: projectId(index + 1),
+                teamId: 8,
+                slug: "notes",
+                teamSlug: "team",
+                name,
+                createTime: 1,
+                tags: [],
+              }),
+            );
+            const project = Array.findFirst(
+              projects,
+              ({ id }) => path === `/v1/projects/${id}`,
+            );
+            if (project._tag === "Some") {
+              expect(init?.method).toBe("GET");
+              if (
+                options.failProjectReconcile === true &&
+                beginApply.mock.calls.length > 0
+              ) {
+                return Response.json({ message: token }, { status: 503 });
+              }
+              return Response.json({
+                ...project.value,
+                name: readProjectName() ?? project.value.name,
+              });
+            }
             switch (path) {
               case "/v1/token_details":
                 return Response.json({
@@ -206,7 +259,7 @@ const harness = Effect.gen(function* () {
                 });
               case "/v1/teams/8/projects":
                 return Response.json({
-                  items: project.name === undefined ? [] : [project],
+                  items: projects,
                   pagination: { hasMore: false },
                 });
               case "/v1/teams/8/create_project": {
@@ -223,14 +276,6 @@ const harness = Effect.gen(function* () {
                       },
                 );
               }
-              case `/v1/projects/${projectId()}`:
-                if (
-                  options.failProjectReconcile === true &&
-                  beginApply.mock.calls.length > 0
-                ) {
-                  return Response.json({ message: token }, { status: 503 });
-                }
-                return Response.json(project);
               case `/v1/projects/${projectId()}/list_deployments`:
                 return Response.json(
                   options.missing === true ||
@@ -341,14 +386,25 @@ const harness = Effect.gen(function* () {
           if (options.remove === true) {
             return {};
           }
-          const project = yield* Cloud.Project(options.project ?? "Notes");
+          if (options.archiveProject !== undefined) {
+            yield* Cloud.Project("Archive").pipe(
+              Alchemy.renamedFrom(options.archiveProject),
+            );
+          }
+          const declaration = Cloud.Project(options.project ?? "Notes");
+          const project = yield* options.formerProject === undefined
+            ? declaration
+            : declaration.pipe(Alchemy.renamedFrom(options.formerProject));
           const backend = yield* Cloud.Deployment("Backend", {
             project,
             type: options.type ?? "dev",
           });
           const environment = yield* Environment("Environment", {
             deploymentId: backend.deploymentId,
-            revision: options.revision ?? "a",
+            revision:
+              options.projectNameRevision === true
+                ? project.name
+                : (options.revision ?? "a"),
           });
           const code = yield* Confect.Functions("Code", {
             deployment: backend,
@@ -356,6 +412,7 @@ const harness = Effect.gen(function* () {
             configurationRevision: environment.appliedRevision,
           });
           return {
+            projectName: project.name,
             url: code.origin,
             siteUrl: backend.siteUrl,
             digest: code.digest,
@@ -363,6 +420,16 @@ const harness = Effect.gen(function* () {
         }),
       );
       return yield* Effect.gen(function* () {
+        if (options.creatingProject !== undefined) {
+          yield* seedProjectCheckpoint(options.creatingProject);
+        }
+        if (options.renameBetweenReads === true) {
+          const beforeRename = yield* Alchemy.Plan.make(stack);
+          expect(beforeRename.resources.Notes.action).toBe("noop");
+          expect(beforeRename.resources.Environment.action).toBe("noop");
+          expect(beforeRename.resources.Code.action).toBe("noop");
+          expect(readProjectName).toHaveBeenCalledTimes(2);
+        }
         if (options.expireBetweenReads === true) {
           const beforeExpiry = yield* Alchemy.Plan.make(stack);
           expect(beforeExpiry.resources.Backend.action).toBe("noop");
@@ -454,6 +521,73 @@ const harness = Effect.gen(function* () {
 });
 
 layer(NodeServices.layer)("Cloud lifecycle", (it) => {
+  it.effect.each(["A", "B"])(
+    "replaces the backend when a fresh project reuses B as it moves to Archive (initial project: %s)",
+    (project) =>
+      Effect.gen(function* () {
+        const run = yield* harness;
+        const created = yield* run({ project });
+        yield* created.outcome;
+        if (project === "A") {
+          const moved = yield* run({ project: "B", formerProject: "A" });
+          yield* moved.outcome;
+          expect(moved.upload).not.toHaveBeenCalled();
+        }
+        const reuse = { project: "B", archiveProject: "B" };
+        const replacement = yield* run(reuse);
+        expect(replacement.description?.resources).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ fqn: "Archive", action: "update" }),
+            expect.objectContaining({ fqn: "B", action: "create" }),
+            expect.objectContaining({ fqn: "Backend", action: "replace" }),
+          ]),
+        );
+        yield* replacement.outcome;
+        expect(replacement.createProject).toHaveBeenCalledTimes(2);
+        expect(replacement.createDeployment).toHaveBeenCalledTimes(2);
+        expect(replacement.projectRow).toMatchObject({
+          attr: { projectId: 13 },
+        });
+        expect(replacement.route).toHaveBeenCalledWith(
+          "/v1/projects/13/create_deployment",
+        );
+        expect(replacement.acquire).toHaveBeenCalledTimes(1);
+        expect(replacement.upload).toHaveBeenCalledTimes(3);
+        expect(replacement.row).toMatchObject({ attr: { deploymentId: 2 } });
+        const settled = yield* run(reuse);
+        yield* settled.outcome;
+        expect(settled.createDeployment).toHaveBeenCalledTimes(2);
+        expect(settled.upload).not.toHaveBeenCalled();
+        const resumed = yield* run({ ...reuse, creatingProject: "B" });
+        yield* resumed.outcome;
+        expect(resumed.createDeployment).toHaveBeenCalledTimes(2);
+        expect(resumed.row).toMatchObject({ attr: { deploymentId: 2 } });
+      }),
+  );
+  it.effect.each(["Notes", "Moved"])(
+    "keeps the backend when a creation checkpoint already has the identity for %s",
+    (project) =>
+      Effect.gen(function* () {
+        const run = yield* harness;
+        const created = yield* run();
+        yield* created.outcome;
+        const resumed = yield* run({
+          creatingProject: "Notes",
+          project,
+          ...(project === "Notes" ? null : { formerProject: "Notes" }),
+        });
+        expect(resumed.description?.resources).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ fqn: project, action: "create" }),
+            expect.objectContaining({ fqn: "Backend", action: "update" }),
+          ]),
+        );
+        yield* resumed.outcome;
+        expect(resumed.createProject).toHaveBeenCalledTimes(1);
+        expect(resumed.createDeployment).toHaveBeenCalledTimes(1);
+        expect(resumed.row).toMatchObject({ attr: { deploymentId: 1 } });
+      }),
+  );
   it.effect(
     "rejects conflicting code releases and revisions before a new stack can provision",
     () =>
@@ -538,6 +672,179 @@ layer(NodeServices.layer)("Cloud lifecycle", (it) => {
             );
           }
         }
+      }),
+  );
+  it.effect(
+    "propagates a name read at apply when a project moves to another logical ID",
+    () =>
+      Effect.gen(function* () {
+        const run = yield* harness;
+        const created = yield* run({ projectNameRevision: true });
+        yield* created.outcome;
+        const move = {
+          project: "Moved",
+          formerProject: "Notes",
+          projectNameRevision: true,
+        };
+        const moved = yield* run({ ...move, projectNameAtApply: "renamed" });
+        const outputs = yield* moved.outcome;
+        expect(outputs).toMatchObject({ projectName: "renamed" });
+        expect(moved.projectRow).toMatchObject({
+          attr: { projectId: 12, teamId: 8, name: "renamed" },
+        });
+        expect(moved.syncEnvironment).toHaveBeenCalledExactlyOnceWith(
+          "renamed",
+        );
+        expect(moved.upload).toHaveBeenCalledTimes(3);
+        expect(moved.row).toMatchObject({
+          attr: { configurationRevision: "renamed" },
+        });
+        const settled = yield* run({ ...move, observedProjectName: "renamed" });
+        yield* settled.outcome;
+        expect(settled.description?.resources).toContainEqual(
+          expect.objectContaining({ fqn: "Moved", action: "noop" }),
+        );
+        expect(settled.syncEnvironment).not.toHaveBeenCalled();
+        expect(settled.upload).not.toHaveBeenCalled();
+        expect(settled.createProject).toHaveBeenCalledTimes(1);
+        expect(settled.createDeployment).toHaveBeenCalledTimes(1);
+      }),
+  );
+  it.effect(
+    "keeps name-driven configuration consistent during a project rename",
+    () =>
+      Effect.gen(function* () {
+        const run = yield* harness;
+        const created = yield* run({ projectNameRevision: true });
+        yield* created.outcome;
+        const renamed = yield* run({
+          projectNameRevision: true,
+          renameBetweenReads: true,
+        });
+        const outputs = yield* renamed.outcome;
+        expect(outputs).toMatchObject({ projectName: "renamed-again" });
+        expect(renamed.syncEnvironment).toHaveBeenCalledExactlyOnceWith(
+          "renamed-again",
+        );
+        expect(renamed.syncEnvironment).toHaveBeenCalledBefore(renamed.acquire);
+        expect(renamed.upload).toHaveBeenCalledTimes(3);
+        expect(renamed.row).toMatchObject({
+          attr: { configurationRevision: "renamed-again" },
+        });
+        const unchanged = yield* run({
+          projectNameRevision: true,
+          observedProjectName: "renamed-again",
+        });
+        yield* unchanged.outcome;
+        expect(unchanged.syncEnvironment).not.toHaveBeenCalled();
+        expect(unchanged.upload).not.toHaveBeenCalled();
+      }),
+  );
+  it.effect(
+    "refreshes a renamed project without replacing its deployment or pushing code",
+    () =>
+      Effect.gen(function* () {
+        const run = yield* harness;
+        const created = yield* run();
+        yield* created.outcome;
+        const renamed = yield* run({ observedProjectName: "renamed" });
+        const renamedOutputs = yield* renamed.outcome;
+        expect(renamedOutputs).toMatchObject({
+          projectName: "renamed",
+        });
+        expect(renamed.description?.resources).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ fqn: "Notes", action: "update" }),
+            expect.objectContaining({ fqn: "Backend", action: "noop" }),
+            expect.objectContaining({ fqn: "Code", action: "noop" }),
+          ]),
+        );
+        expect(renamed.projectRow).toMatchObject({
+          attr: { projectId: 12, teamId: 8, name: "renamed" },
+        });
+        expect(renamed.acquire).not.toHaveBeenCalled();
+        expect(renamed.upload).not.toHaveBeenCalled();
+        const unchanged = yield* run({ observedProjectName: "renamed" });
+        yield* unchanged.outcome;
+        expect(unchanged.description?.resources).toContainEqual(
+          expect.objectContaining({ fqn: "Notes", action: "noop" }),
+        );
+        const forced = yield* run({
+          observedProjectName: "newer",
+          force: true,
+        });
+        const forcedOutputs = yield* forced.outcome;
+        expect(forcedOutputs).toMatchObject({ projectName: "newer" });
+        expect(forced.createProject).toHaveBeenCalledTimes(1);
+        expect(forced.createDeployment).toHaveBeenCalledTimes(1);
+      }),
+  );
+  it.effect(
+    "retries an interrupted deployment metadata update without pushing",
+    () =>
+      Effect.gen(function* () {
+        const run = yield* harness;
+        const created = yield* run();
+        yield* created.outcome;
+        const move = { project: "Moved", formerProject: "Notes" };
+        const interrupted = yield* run({ ...move, mismatch: { id: 2 } });
+        expect(Exit.isFailure(interrupted.outcome)).toBe(true);
+        const recovered = yield* run(move);
+        yield* recovered.outcome;
+        expect(recovered.createDeployment).toHaveBeenCalledTimes(1);
+        expect(recovered.upload.mock.calls.length).toBe(0);
+      }),
+  );
+  it.effect(
+    "replaces the backend when a new project reuses a former logical ID",
+    () =>
+      Effect.gen(function* () {
+        const run = yield* harness;
+        const created = yield* run();
+        yield* created.outcome;
+        const moved = yield* run({ project: "Moved", formerProject: "Notes" });
+        yield* moved.outcome;
+        expect(moved.upload).not.toHaveBeenCalled();
+        expect(moved.createDeployment).toHaveBeenCalledTimes(1);
+        const replacement = yield* run({ project: "Notes" });
+        expect(replacement.description?.resources).toContainEqual(
+          expect.objectContaining({ fqn: "Backend", action: "replace" }),
+        );
+        yield* replacement.outcome;
+        expect(replacement.createProject).toHaveBeenCalledTimes(2);
+        expect(replacement.createDeployment).toHaveBeenCalledTimes(2);
+        expect(replacement.row).toMatchObject({ attr: { deploymentId: 2 } });
+      }),
+  );
+  it.effect.each([true, false])(
+    "keeps the backend after a moved project's failed rename reverts (keep renamedFrom: %s)",
+    (keepFormerProject) =>
+      Effect.gen(function* () {
+        const run = yield* harness;
+        const created = yield* run();
+        yield* created.outcome;
+        const move = { project: "Moved", formerProject: "Notes" };
+        const moved = yield* run(move);
+        yield* moved.outcome;
+        const declaration = keepFormerProject ? move : { project: "Moved" };
+        const failed = yield* run({
+          ...declaration,
+          observedProjectName: "temporary",
+          failProjectReconcile: true,
+        });
+        expect(Exit.isFailure(failed.outcome)).toBe(true);
+        expect(failed.projectRow).toMatchObject({ status: "updating" });
+        const recovered = yield* run(declaration);
+        yield* recovered.outcome;
+        expect(recovered.projectRow).toMatchObject({ status: "updated" });
+        expect(recovered.description?.resources).toContainEqual(
+          expect.objectContaining({ fqn: "Backend", action: "noop" }),
+        );
+        expect(recovered.createProject).toHaveBeenCalledTimes(1);
+        expect(recovered.createDeployment).toHaveBeenCalledTimes(1);
+        expect(recovered.acquire).not.toHaveBeenCalled();
+        expect(recovered.upload).not.toHaveBeenCalled();
+        expect(recovered.row).toMatchObject({ attr: { deploymentId: 1 } });
       }),
   );
   it.effect(
@@ -872,6 +1179,7 @@ layer(NodeServices.layer)("Cloud lifecycle", (it) => {
         const first = yield* run();
         const outputs = yield* first.outcome;
         expect(outputs).toEqual({
+          projectName: first.createProject.mock.lastCall?.[0],
           url: "https://synthetic-test-1.eu-west-1.convex.cloud",
           siteUrl: "https://synthetic-test-1.eu-west-1.convex.site",
           digest: first.digest,

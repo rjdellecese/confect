@@ -207,7 +207,7 @@ const deploymentOrigin = (url: string): Deployment.Origin | null => {
 };
 
 type PrivateRelease =
-  | Release
+  | (Release & { readonly deployment: DeploymentIdentity })
   | (Cloud.Release & { readonly deploymentFqn: ResourceName.ResourceName });
 
 type Destination = Data.TaggedEnum<{
@@ -304,26 +304,20 @@ const isRevisionMap = (value: unknown): value is { readonly expr: unknown } =>
   Predicate.hasProperty(value.f, RevisionMapTypeId) &&
   value.f[RevisionMapTypeId] === RevisionMapTypeId;
 
-const sameRevision = (first: unknown, second: unknown): boolean => {
+const sameInput = (first: unknown, second: unknown): boolean => {
   if (first === second) {
     return true;
   }
-  if (isRevisionMap(first)) {
-    return sameRevision(first.expr, second);
-  }
-  if (isRevisionMap(second)) {
-    return sameRevision(first, second.expr);
-  }
   if (
-    Output.isLiteralExpr<string>(first) &&
-    Output.isLiteralExpr<string>(second)
+    Output.isLiteralExpr<unknown>(first) &&
+    Output.isLiteralExpr<unknown>(second)
   ) {
     return first.value === second.value;
   }
   if (Output.isPropExpr(first) && Output.isPropExpr(second)) {
     return (
       first.identifier === second.identifier &&
-      sameRevision(first.expr, second.expr)
+      sameInput(first.expr, second.expr)
     );
   }
   return (
@@ -331,6 +325,36 @@ const sameRevision = (first: unknown, second: unknown): boolean => {
     Output.isResourceExpr(second) &&
     first.src === second.src
   );
+};
+
+const sameRevision = (first: unknown, second: unknown): boolean => {
+  if (isRevisionMap(first)) {
+    return sameRevision(first.expr, second);
+  }
+  if (isRevisionMap(second)) {
+    return sameRevision(first, second.expr);
+  }
+  return sameInput(first, second);
+};
+
+const sameDeploymentUrl = (
+  first: DeploymentIdentity["url"],
+  second: DeploymentIdentity["url"],
+): boolean => {
+  if (
+    Output.isLiteralExpr<string>(first) &&
+    Output.isLiteralExpr<string>(second)
+  ) {
+    return sameDeploymentUrl(first.value, second.value);
+  }
+  if (typeof first === "string" && typeof second === "string") {
+    const origin = deploymentOrigin(first);
+    return (
+      first === second ||
+      (origin !== null && origin === deploymentOrigin(second))
+    );
+  }
+  return sameInput(first, second);
 };
 
 type Releases = Readonly<Record<ResourceName.ResourceName, PrivateRelease>>;
@@ -350,6 +374,11 @@ const registerRelease = (
   return current.artifact.digest === release.artifact.digest &&
     ("target" in release
       ? "target" in current &&
+        sameInput(
+          current.deployment.deploymentId,
+          release.deployment.deploymentId,
+        ) &&
+        sameDeploymentUrl(current.deployment.url, release.deployment.url) &&
         current.target.url === release.target.url &&
         Equal.equals(current.target.adminKey, release.target.adminKey)
       : !("target" in current) &&
@@ -368,8 +397,8 @@ const registerRelease = (
  * Change `configurationRevision` to reapply the same artifact after an external
  * configuration change, not when rotating the key. Multiple declarations of the
  * same qualified name must agree on the artifact, configuration revision and
- * either the target URL and key or the Cloud deployment. Reuse the same output
- * expression for a computed revision.
+ * either the deployment ID, origin and target credentials or the Cloud
+ * deployment. Reuse the same output expression for each computed input.
  *
  * @category Constructors
  *
@@ -380,7 +409,7 @@ export const Functions = (
   declaration: FunctionsDeclaration | CloudFunctionsDeclaration,
 ): Effect.Effect<Functions, never, Provider.Provider<Functions>> =>
   Effect.gen(function* () {
-    const { deployment, configurationRevision = "" } = declaration;
+    const { configurationRevision = "" } = declaration;
     const cloud = isCloud(declaration) ? declaration.deployment : undefined;
     if (
       cloud !== undefined &&
@@ -388,16 +417,15 @@ export const Functions = (
     ) {
       return yield* Effect.die(TargetMismatchError.make({}));
     }
+    const { deploymentId, url } = declaration.deployment;
     const functions = yield* resource(id, {
-      deploymentId: Output.isOutput(deployment.deploymentId)
-        ? Output.map(deployment.deploymentId, (value) =>
-            DeploymentIdentifier(value),
-          )
-        : DeploymentIdentifier(deployment.deploymentId),
+      deploymentId: Output.isOutput(deploymentId)
+        ? Output.map(deploymentId, (value) => DeploymentIdentifier(value))
+        : DeploymentIdentifier(deploymentId),
       origin:
-        typeof deployment.url === "string"
-          ? deploymentOrigin(deployment.url)
-          : Output.map(deployment.url, deploymentOrigin),
+        typeof url === "string"
+          ? deploymentOrigin(url)
+          : Output.map(url, deploymentOrigin),
       configurationRevision:
         typeof configurationRevision === "string"
           ? revisionFromString(configurationRevision)
@@ -442,7 +470,11 @@ export const Functions = (
                 declaration.deployment.FQN,
               ),
             }
-          : { artifact, target: declaration.release.target },
+          : {
+              artifact,
+              target: declaration.release.target,
+              deployment: { deploymentId, url },
+            },
       );
     }
     return functions;
